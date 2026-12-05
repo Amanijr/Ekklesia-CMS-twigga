@@ -204,8 +204,66 @@ export async function createAnnouncement(ctx: Ctx, body: CreateAnnouncementBody)
 }
 
 export async function getAnnouncement(ctx: Ctx, id: string) {
-  assertCanWriteAnnouncements(ctx);
+  if (can(ctx, 'announcements:write')) {
+    return announcementResponse(ctx, id);
+  }
+
+  // Members may read published announcements they are eligible to see.
+  const db = getDb();
+  const row = await repo.getAnnouncement(db, ctx, id);
+  if (!row || row.status !== 'published') throw notFound();
+
+  let personId: string | null = ctx.actor.personId ?? null;
+  if (!personId) {
+    const { findPersonIdForUser } = await import('@/modules/people/repository');
+    personId = await findPersonIdForUser(db, ctx);
+  }
+
+  if (personId) {
+    const visible = await repo.listAnnouncementsForMember(db, ctx, personId);
+    if (!visible.some((a) => a.id === id)) throw forbidden();
+    await repo.upsertAnnouncementRead(db, ctx, id, personId);
+  } else {
+    // Session without person link: only all_members published items.
+    const audiences = await repo.listAudiencesForAnnouncement(db, id);
+    const openToAll = audiences.some((a) => a.audienceType === 'all_members');
+    if (!openToAll) throw forbidden();
+  }
+
   return announcementResponse(ctx, id);
+}
+
+/** Unread church announcements for the authenticated member. */
+export async function listMyUnreadAnnouncements(ctx: Ctx) {
+  const db = getDb();
+  let personId: string | null = ctx.actor.personId ?? null;
+  if (!personId) {
+    const { findPersonIdForUser } = await import('@/modules/people/repository');
+    personId = await findPersonIdForUser(db, ctx);
+  }
+  if (!personId) return { data: [], unreadCount: 0 };
+
+  const rows = await repo.listUnreadAnnouncementsForMember(db, ctx, personId, 20);
+  const unreadCount = await repo.countUnreadAnnouncementsForMember(
+    db,
+    ctx,
+    personId,
+  );
+  return {
+    data: rows.map((row) => toAnnouncementResponse(row, [])),
+    unreadCount,
+  };
+}
+
+export async function countMyUnreadAnnouncements(ctx: Ctx): Promise<number> {
+  const db = getDb();
+  let personId: string | null = ctx.actor.personId ?? null;
+  if (!personId) {
+    const { findPersonIdForUser } = await import('@/modules/people/repository');
+    personId = await findPersonIdForUser(db, ctx);
+  }
+  if (!personId) return 0;
+  return repo.countUnreadAnnouncementsForMember(db, ctx, personId);
 }
 
 /** Edit title/body while still a draft or after rejection. */
@@ -385,7 +443,13 @@ export async function getMyPreferences(ctx: Ctx) {
   }
   const row = await repo.getPreferences(getDb(), ctx, personId);
   if (!row) {
-    return { personId, smsOptIn: true, whatsappOptIn: true, emailOptIn: true };
+    return {
+      personId,
+      smsOptIn: true,
+      whatsappOptIn: true,
+      emailOptIn: true,
+      pastoralOptIn: true,
+    };
   }
   return toPreferencesResponse(row);
 }
@@ -480,16 +544,22 @@ export async function createMessageJob(ctx: Ctx, body: CreateMessageJobBody) {
     const optedIn =
       body.channel === 'sms'
         ? c.smsOptIn !== false
-        : c.whatsappOptIn !== false;
+        : body.channel === 'whatsapp'
+          ? c.whatsappOptIn !== false
+          : body.channel === 'email'
+            ? c.emailOptIn !== false
+            : true; // in_app — no channel opt-out yet
     if (!optedIn) {
       skippedOptOut += 1;
       continue;
     }
-    if (!c.toAddress) {
+    const toAddress =
+      body.channel === 'email' ? c.emailAddress || '' : c.toAddress;
+    if (!toAddress) {
       skippedNoContact += 1;
       continue;
     }
-    recipients.push({ personId: c.personId, toAddress: c.toAddress });
+    recipients.push({ personId: c.personId, toAddress });
   }
 
   const jobId = await repo.insertMessageJob(db, ctx, {
