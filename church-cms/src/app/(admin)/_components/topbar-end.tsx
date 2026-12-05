@@ -119,7 +119,16 @@ export function TopbarEnd(): React.ReactElement {
           </p>
         </div>
         <MenuSeparator />
-        <MenuItem icon="settings" onClick={() => router.push('/admin/settings')}>
+        <MenuItem
+          icon="church"
+          onClick={() => router.push('/admin/church-profile')}
+        >
+          {t('churchProfile')}
+        </MenuItem>
+        <MenuItem
+          icon="settings"
+          onClick={() => router.push('/admin/settings')}
+        >
           {t('churchSettings')}
         </MenuItem>
         <MenuItem
