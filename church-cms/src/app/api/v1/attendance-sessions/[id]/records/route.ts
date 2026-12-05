@@ -6,7 +6,9 @@ import {
 } from '@/platform/http';
 import {
   recordAttendanceBodySchema,
+  batchRecordAttendanceBodySchema,
   recordAttendance,
+  batchRecordAttendance,
   listSessionRecords,
 } from '@/modules/events';
 
@@ -22,5 +24,12 @@ export const POST = withApiHandler(async (ctx, request, routeCtx) => {
   const id = (await routeCtx!.params).id;
   const body = await parseJsonBody(request, recordAttendanceBodySchema);
   const session = await recordAttendance(ctx, id, body);
+  return jsonOk(session, ctx.requestId);
+});
+
+export const PUT = withApiHandler(async (ctx, request, routeCtx) => {
+  const id = (await routeCtx!.params).id;
+  const body = await parseJsonBody(request, batchRecordAttendanceBodySchema);
+  const session = await batchRecordAttendance(ctx, id, body);
   return jsonOk(session, ctx.requestId);
 });
