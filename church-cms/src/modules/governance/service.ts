@@ -4,8 +4,28 @@ import { writeAudit } from '@/platform/audit';
 import { conflict, forbidden, notFound, validationFailed } from '@/platform/errors';
 import { can } from '@/modules/access-control/can';
 import { assertAssignerMayGrantPermissions } from '@/modules/access-control/delegation';
+import { getChurchSettings } from '@/modules/churches/repository';
+import { resolveChurchSettings } from '@/modules/churches/settings-schema';
+import {
+  getFinanceCategory,
+  getFinancialAccount,
+  getFund,
+  getProject,
+  setProjectLifecycleStatus,
+} from '@/modules/finance/repository';
+import { isRestrictedLikeFundType } from '@/modules/finance/fund-guards';
+import {
+  accountActivityFromPosted,
+  budgetVsActualFromPosted,
+  cashFlowFromPosted,
+  fundBalancesFromPosted,
+  incomeExpenditureFromPosted,
+  projectFinancialReport,
+  statementOfFinancialPosition,
+} from '@/modules/finance/report-queries';
 import { postApprovedExpense } from '@/modules/finance/service';
 import { applyAnnouncementApprovalDecision } from '@/modules/messaging/service';
+import { applyPastoralContentApprovalDecision } from '@/modules/pastoral/service';
 import { getPersonInChurch } from '@/modules/people/repository';
 import {
   countActiveAppointmentsForPosition,
@@ -24,9 +44,11 @@ import {
   toSavedReportResponse,
 } from './mappers';
 import {
+  assertCanApproveBudgets,
   assertCanApproveDisbursement,
   assertCanDecideAppointment,
   assertCanManageDelegations,
+  assertCanPayDisbursement,
   assertCanReadApprovals,
   assertCanReadBudgets,
   assertCanReadLeadershipReports,
@@ -49,6 +71,7 @@ import type {
   ListApprovalsQuery,
   ListExpensesQuery,
   ListDelegationsQuery,
+  PayExpenseBody,
   ReportQuery,
 } from './schemas';
 import * as repo from './repository';
@@ -60,7 +83,46 @@ export async function createExpense(ctx: Ctx, body: CreateExpenseBody) {
     const unit = await getUnitById(db, ctx, body.organisationalUnitId);
     if (!unit) throw notFound();
   }
-  const id = await repo.insertExpense(db, ctx, body);
+
+  let accountId = body.accountId;
+  let paymentAccountId = body.paymentAccountId;
+  let fundId = body.fundId;
+
+  if (body.categoryId) {
+    const cat = await getFinanceCategory(db, ctx, body.categoryId);
+    if (!cat || cat.kind !== 'expense') throw notFound();
+    if (!accountId) accountId = cat.defaultAccountId;
+    if (!fundId && cat.defaultFundId) fundId = cat.defaultFundId;
+  }
+  if (body.financialAccountId) {
+    const fa = await getFinancialAccount(db, ctx, body.financialAccountId);
+    if (!fa) throw notFound();
+    if (!paymentAccountId) paymentAccountId = fa.ledgerAccountId;
+  }
+  if (body.projectId) {
+    const project = await getProject(db, ctx, body.projectId);
+    if (!project) throw notFound();
+    if (project.status !== 'active') {
+      throw conflict('Expenses can only be linked to active projects.');
+    }
+    if (!fundId && project.fundId) fundId = project.fundId;
+    if (project.fundId && fundId && fundId !== project.fundId) {
+      const projectFund = await getFund(db, ctx, project.fundId);
+      if (projectFund && isRestrictedLikeFundType(projectFund.fundType)) {
+        throw conflict(
+          'Restricted project funds cannot be redirected on an expense. Use the project fund.',
+        );
+      }
+    }
+  }
+
+  const resolved: CreateExpenseBody = {
+    ...body,
+    accountId,
+    paymentAccountId,
+    fundId,
+  };
+  const id = await repo.insertExpense(db, ctx, resolved);
   await writeAudit(db, ctx, {
     action: 'governance.expense.created',
     entityType: 'expense',
@@ -77,6 +139,17 @@ export async function listExpenses(ctx: Ctx, query: ListExpensesQuery) {
   return { data: rows.map(toExpenseResponse) };
 }
 
+async function financeApprovalCaps(ctx: Ctx) {
+  const settingsRow = await getChurchSettings(getDb(), ctx);
+  const raw =
+    (settingsRow?.settings as Record<string, unknown> | undefined) ?? {};
+  const thresholds = resolveChurchSettings(raw).thresholds;
+  return {
+    expenseAutoApproveMaxMinor: thresholds.expenseAutoApproveMaxMinor,
+    budgetAutoApproveMaxMinor: thresholds.budgetAutoApproveMaxMinor,
+  };
+}
+
 export async function submitExpense(ctx: Ctx, expenseId: string) {
   assertCanRequestDisbursement(ctx);
   const db = getDb();
@@ -88,24 +161,49 @@ export async function submitExpense(ctx: Ctx, expenseId: string) {
   if (expense.createdBy && expense.createdBy !== ctx.actor.userAccountId) {
     // allow same church finance officers; still require request perm
   }
+
+  const caps = await financeApprovalCaps(ctx);
+  const autoApprove =
+    caps.expenseAutoApproveMaxMinor != null &&
+    expense.amountMinor <= caps.expenseAutoApproveMaxMinor;
+
   const approvalId = await repo.insertApprovalRequest(
     db,
     ctx,
     'expense',
     expenseId,
   );
-  await repo.setExpenseStatus(db, ctx, expenseId, 'pending_approval');
-  await writeAudit(db, ctx, {
-    action: 'governance.expense.submitted',
-    entityType: 'expense',
-    entityId: expenseId,
-    metadata: { approvalRequestId: approvalId },
-  });
+
+  if (autoApprove) {
+    // Dual-control inbox skipped under church threshold; pay step still required.
+    await repo.recordApprovalDecision(db, ctx, approvalId, 'approve', 'Auto-approved under church threshold');
+    await repo.setExpenseStatus(db, ctx, expenseId, 'approved');
+    await writeAudit(db, ctx, {
+      action: 'governance.expense.auto_approved',
+      entityType: 'expense',
+      entityId: expenseId,
+      metadata: {
+        approvalRequestId: approvalId,
+        thresholdMinor: caps.expenseAutoApproveMaxMinor,
+        amountMinor: expense.amountMinor,
+      },
+    });
+  } else {
+    await repo.setExpenseStatus(db, ctx, expenseId, 'pending_approval');
+    await writeAudit(db, ctx, {
+      action: 'governance.expense.submitted',
+      entityType: 'expense',
+      entityId: expenseId,
+      metadata: { approvalRequestId: approvalId },
+    });
+  }
+
   const row = await repo.getExpense(db, ctx, expenseId);
   if (!row) throw notFound();
   return {
     expense: toExpenseResponse(row),
     approvalRequestId: approvalId,
+    autoApproved: autoApprove,
   };
 }
 
@@ -129,8 +227,21 @@ export async function decideApproval(
 
   if (approval.subjectType === 'expense') {
     assertCanApproveDisbursement(ctx);
+  } else if (approval.subjectType === 'budget') {
+    assertCanApproveBudgets(ctx);
   } else if (approval.subjectType === 'announcement') {
     if (!can(ctx, 'announcements:publish')) throw forbidden();
+  } else if (approval.subjectType === 'pastoral_content') {
+    if (
+      !can(ctx, 'pastoral_content:approve') &&
+      !can(ctx, 'pastoral_content:publish')
+    ) {
+      throw forbidden();
+    }
+  } else if (approval.subjectType === 'project') {
+    if (!can(ctx, 'projects:write') && !can(ctx, 'disbursements:approve')) {
+      throw forbidden();
+    }
   } else {
     assertCanReadApprovals(ctx);
   }
@@ -142,23 +253,41 @@ export async function decideApproval(
 
   await repo.recordApprovalDecision(db, ctx, approvalId, body.action, body.note);
 
-  let journalId: string | null = null;
   if (approval.subjectType === 'expense') {
     if (body.action === 'approve') {
+      // Approve only — payment / ledger post is a separate pay step (FIN-EXP-01).
       await repo.setExpenseStatus(db, ctx, approval.subjectId, 'approved');
-      const expense = await repo.getExpense(db, ctx, approval.subjectId);
-      if (expense?.accountId && expense.paymentAccountId) {
-        const posted = await postApprovedExpense(ctx, expense);
-        journalId = posted.journalId;
-        if (!posted.alreadyPosted) {
-          await repo.linkExpenseJournal(db, ctx, expense.id, posted.journalId);
-        }
-      }
     } else {
       await repo.setExpenseStatus(db, ctx, approval.subjectId, 'rejected');
     }
+  } else if (approval.subjectType === 'budget') {
+    await repo.setBudgetStatus(
+      db,
+      ctx,
+      approval.subjectId,
+      body.action === 'approve' ? 'approved' : 'rejected',
+    );
   } else if (approval.subjectType === 'announcement') {
     await applyAnnouncementApprovalDecision(ctx, approval.subjectId, body.action);
+  } else if (approval.subjectType === 'pastoral_content') {
+    await applyPastoralContentApprovalDecision(
+      ctx,
+      approval.subjectId,
+      body.action,
+    );
+  } else if (approval.subjectType === 'project') {
+    const project = await getProject(db, ctx, approval.subjectId);
+    if (!project) throw notFound();
+    if (project.status !== 'pending_approval') {
+      throw conflict('Project is not awaiting approval.');
+    }
+    if (body.action === 'approve') {
+      await setProjectLifecycleStatus(db, ctx, approval.subjectId, 'active', {
+        publishedAt: new Date(),
+      });
+    } else {
+      await setProjectLifecycleStatus(db, ctx, approval.subjectId, 'draft');
+    }
   }
 
   await writeAudit(db, ctx, {
@@ -169,13 +298,12 @@ export async function decideApproval(
       subjectType: approval.subjectType,
       subjectId: approval.subjectId,
       note: body.note ?? null,
-      journalId,
     },
   });
 
   const updated = await repo.getApprovalRequest(db, ctx, approvalId);
   if (!updated) throw notFound();
-  return { ...toApprovalResponse(updated), journalId };
+  return toApprovalResponse(updated);
 }
 
 function reportEnvelope(reportId: keyof typeof REPORT_CATALOGUE, data: unknown) {
@@ -248,7 +376,7 @@ export async function getLeadershipReport(
     return reportEnvelope('R-SP-04', data);
   }
 
-  if (reportId === 'R-SP-05' || reportId === 'R-FIN-03') {
+  if (reportId === 'R-SP-05') {
     const data = await repo.moneyFlow(db, ctx, query.from, query.to);
     return reportEnvelope(reportId, data);
   }
@@ -364,8 +492,33 @@ export async function getLeadershipReport(
   }
 
   if (reportId === 'R-FIN-02') {
-    const data = await repo.moneyFlow(db, ctx, query.from, query.to);
-    return reportEnvelope('R-FIN-02', { funds: data.funds });
+    if (!can(ctx, 'finance_reports:read') && !can(ctx, 'journals:read')) {
+      throw forbidden();
+    }
+    const funds = await fundBalancesFromPosted(db, ctx, query.from, query.to);
+    return reportEnvelope('R-FIN-02', {
+      source: 'posted_journals',
+      from: query.from ?? null,
+      to: query.to ?? null,
+      funds,
+    });
+  }
+
+  if (reportId === 'R-FIN-03') {
+    if (!can(ctx, 'finance_reports:read') && !can(ctx, 'journals:read')) {
+      throw forbidden();
+    }
+    if (!query.from || !query.to) {
+      throw validationFailed([
+        {
+          field: 'from',
+          code: 'required',
+          message: 'from and to are required for income & expenditure',
+        },
+      ]);
+    }
+    const data = await incomeExpenditureFromPosted(db, ctx, query.from, query.to);
+    return reportEnvelope('R-FIN-03', data);
   }
 
   if (reportId === 'R-FIN-04') {
@@ -381,8 +534,111 @@ export async function getLeadershipReport(
   }
 
   if (reportId === 'R-FIN-06') {
-    const data = await repo.budgetVsActual(db, ctx);
-    return reportEnvelope('R-FIN-06', { budgets: data });
+    if (!can(ctx, 'finance_reports:read') && !can(ctx, 'budgets:read')) {
+      throw forbidden();
+    }
+    const budgets = await budgetVsActualFromPosted(db, ctx, query.unitId);
+    return reportEnvelope('R-FIN-06', {
+      source: 'posted_journals',
+      budgets,
+    });
+  }
+
+  if (reportId === 'R-FIN-07') {
+    if (!can(ctx, 'finance_reports:read') && !can(ctx, 'journals:read')) {
+      throw forbidden();
+    }
+    if (!query.accountId || !query.from || !query.to) {
+      throw validationFailed([
+        {
+          field: 'accountId',
+          code: 'required',
+          message: 'accountId, from and to are required for account activity',
+        },
+      ]);
+    }
+    const data = await accountActivityFromPosted(
+      db,
+      ctx,
+      query.accountId,
+      query.from,
+      query.to,
+    );
+    return reportEnvelope('R-FIN-07', data);
+  }
+
+  if (reportId === 'R-FIN-08') {
+    if (!can(ctx, 'finance_reports:read') && !can(ctx, 'journals:read')) {
+      throw forbidden();
+    }
+    const asOf = query.asOf ?? query.to;
+    if (!asOf) {
+      throw validationFailed([
+        {
+          field: 'asOf',
+          code: 'required',
+          message: 'asOf (or to) is required for statement of financial position',
+        },
+      ]);
+    }
+    const data = await statementOfFinancialPosition(db, ctx, asOf);
+    return reportEnvelope('R-FIN-08', data);
+  }
+
+  if (reportId === 'R-FIN-09') {
+    if (!can(ctx, 'finance_reports:read') && !can(ctx, 'journals:read')) {
+      throw forbidden();
+    }
+    if (!query.from || !query.to) {
+      throw validationFailed([
+        {
+          field: 'from',
+          code: 'required',
+          message: 'from and to are required for cash flow',
+        },
+      ]);
+    }
+    const data = await cashFlowFromPosted(db, ctx, query.from, query.to);
+    return reportEnvelope('R-FIN-09', data);
+  }
+
+  if (reportId === 'R-FIN-10') {
+    if (!can(ctx, 'finance_reports:read') && !can(ctx, 'projects:read')) {
+      throw forbidden();
+    }
+    const projects = await projectFinancialReport(db, ctx, query.projectId);
+    return reportEnvelope('R-FIN-10', { projects });
+  }
+
+  if (reportId === 'R-FIN-11') {
+    if (
+      !can(ctx, 'finance_reports:read') &&
+      !can(ctx, 'budgets:read') &&
+      !can(ctx, 'projects:read')
+    ) {
+      throw forbidden();
+    }
+    if (!query.unitId) {
+      throw validationFailed([
+        {
+          field: 'unitId',
+          code: 'required',
+          message: 'unitId is required for ministry financial report',
+        },
+      ]);
+    }
+    const budgets = await budgetVsActualFromPosted(db, ctx, query.unitId);
+    const projects = (await projectFinancialReport(db, ctx)).filter(
+      (p) => p.organisationalUnitId === query.unitId,
+    );
+    return reportEnvelope('R-FIN-11', {
+      organisationalUnitId: query.unitId,
+      source: 'posted_journals',
+      privacyNote:
+        'Excludes individual tithe attribution and Silent Ministry Partnership identities.',
+      budgets,
+      projects,
+    });
   }
 
   throw validationFailed([
@@ -454,22 +710,70 @@ export async function revokeDelegation(ctx: Ctx, id: string) {
   return toDelegationResponse(row);
 }
 
-/** Retry / manual post for an already-approved expense missing a journal. */
-export async function postExpense(ctx: Ctx, expenseId: string) {
-  assertCanApproveDisbursement(ctx);
+/**
+ * Pay an approved expense: posts the ledger journal.
+ * SoD: payer ≠ approver (FIN-EXP-01).
+ */
+export async function payExpense(
+  ctx: Ctx,
+  expenseId: string,
+  body: PayExpenseBody = {},
+) {
+  assertCanPayDisbursement(ctx);
   const db = getDb();
   const expense = await repo.getExpense(db, ctx, expenseId);
   if (!expense) throw notFound();
-  if (expense.status !== 'approved' && expense.status !== 'posted') {
-    throw conflict('Only approved expenses can be posted.');
+  if (expense.journalId || expense.status === 'posted') {
+    return toExpenseResponse(expense);
   }
-  const posted = await postApprovedExpense(ctx, expense);
+  if (expense.status !== 'approved') {
+    throw conflict('Only approved expenses can be paid.');
+  }
+
+  const approverId = await repo.findExpenseApproverUserId(db, ctx, expenseId);
+  if (approverId && approverId === ctx.actor.userAccountId) {
+    throw forbidden('You cannot pay an expense you approved.');
+  }
+
+  let paymentAccountId = expense.paymentAccountId ?? undefined;
+  let financialAccountId = expense.financialAccountId ?? undefined;
+  if (body.financialAccountId) {
+    const fa = await getFinancialAccount(db, ctx, body.financialAccountId);
+    if (!fa) throw notFound();
+    financialAccountId = fa.id;
+    paymentAccountId = fa.ledgerAccountId;
+  }
+
+  const forPost = {
+    ...expense,
+    paymentAccountId: paymentAccountId ?? null,
+  };
+  const posted = await postApprovedExpense(ctx, forPost);
   if (!posted.alreadyPosted) {
-    await repo.linkExpenseJournal(db, ctx, expense.id, posted.journalId);
+    await repo.linkExpenseJournal(db, ctx, expense.id, posted.journalId, {
+      paymentMethod: body.paymentMethod,
+      paymentReference: body.paymentReference,
+      financialAccountId,
+      paymentAccountId,
+    });
   }
+  await writeAudit(db, ctx, {
+    action: 'governance.expense.paid',
+    entityType: 'expense',
+    entityId: expenseId,
+    metadata: {
+      journalId: posted.journalId,
+      paymentMethod: body.paymentMethod ?? null,
+    },
+  });
   const row = await repo.getExpense(db, ctx, expenseId);
   if (!row) throw notFound();
   return toExpenseResponse(row);
+}
+
+/** @deprecated Prefer payExpense — kept as alias for /post route. */
+export async function postExpense(ctx: Ctx, expenseId: string) {
+  return payExpense(ctx, expenseId, {});
 }
 
 export async function createBudget(ctx: Ctx, body: CreateBudgetBody) {
@@ -512,6 +816,60 @@ export async function listBudgets(ctx: Ctx) {
         toBudgetResponse(row, await repo.listBudgetLines(getDb(), row.id)),
       ),
     ),
+  };
+}
+
+export async function submitBudget(ctx: Ctx, budgetId: string) {
+  assertCanWriteBudgets(ctx);
+  const db = getDb();
+  const budget = await repo.getBudget(db, ctx, budgetId);
+  if (!budget) throw notFound();
+  if (budget.status !== 'draft' && budget.status !== 'rejected') {
+    throw conflict('Only draft or rejected budgets can be submitted.');
+  }
+  const lines = await repo.listBudgetLines(db, budgetId);
+  if (lines.length === 0) {
+    throw conflict('Add at least one budget line before submitting.');
+  }
+  const plannedMinor = lines.reduce((s, l) => s + l.amountMinor, 0);
+  const caps = await financeApprovalCaps(ctx);
+  const autoApprove =
+    caps.budgetAutoApproveMaxMinor != null &&
+    plannedMinor <= caps.budgetAutoApproveMaxMinor;
+
+  const approvalId = await repo.insertApprovalRequest(db, ctx, 'budget', budgetId);
+  if (autoApprove) {
+    await repo.recordApprovalDecision(
+      db,
+      ctx,
+      approvalId,
+      'approve',
+      'Auto-approved under church threshold',
+    );
+    await repo.setBudgetStatus(db, ctx, budgetId, 'approved');
+    await writeAudit(db, ctx, {
+      action: 'governance.budget.auto_approved',
+      entityType: 'budget',
+      entityId: budgetId,
+      metadata: {
+        approvalRequestId: approvalId,
+        thresholdMinor: caps.budgetAutoApproveMaxMinor,
+        plannedMinor,
+      },
+    });
+  } else {
+    await repo.setBudgetStatus(db, ctx, budgetId, 'pending_approval');
+    await writeAudit(db, ctx, {
+      action: 'governance.budget.submitted',
+      entityType: 'budget',
+      entityId: budgetId,
+      metadata: { approvalRequestId: approvalId },
+    });
+  }
+  return {
+    budget: await getBudget(ctx, budgetId),
+    approvalRequestId: approvalId,
+    autoApproved: autoApprove,
   };
 }
 
