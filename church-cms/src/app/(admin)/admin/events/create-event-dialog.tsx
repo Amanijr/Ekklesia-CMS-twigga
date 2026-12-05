@@ -9,6 +9,7 @@ import {
   Dialog,
   DialogFooter,
   Field,
+  FilePickerButton,
   Input,
   Select,
   Textarea,
@@ -45,6 +46,7 @@ export function CreateEventDialog({
   const formId = useId();
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
+  const [location, setLocation] = useState('');
   // Empty until the dialog opens: reading the clock during render breaks
   // Cache Components prerendering of /admin/events.
   const [serviceDate, setServiceDate] = useState('');
@@ -75,6 +77,7 @@ export function CreateEventDialog({
   const reset = (): void => {
     setTitle('');
     setDescription('');
+    setLocation('');
     setServiceDate('');
     setEventTypeCode('');
     setPosterFile(null);
@@ -116,6 +119,7 @@ export function CreateEventDialog({
         eventTypeCode: selectedTypeCode,
       };
       if (description.trim()) payload.description = description.trim();
+      if (location.trim()) payload.location = location.trim();
       if (posterMediaId) payload.posterMediaId = posterMediaId;
 
       const created = await apiFetch<EventRow>('/api/v1/events', {
@@ -231,6 +235,19 @@ export function CreateEventDialog({
           </Field>
 
           <Field
+            label={te('location')}
+            hint={te('locationHint')}
+            error={fieldErrors.location}
+          >
+            <Input
+              value={location}
+              onChange={(e) => setLocation(e.target.value)}
+              maxLength={300}
+              placeholder={te('locationPlaceholder')}
+            />
+          </Field>
+
+          <Field
             label={te('description')}
             hint={te('descriptionHint')}
             error={fieldErrors.description}
@@ -250,11 +267,8 @@ export function CreateEventDialog({
             label={te('posterImage')}
             hint={te('posterHint')}
           >
-            <input
-              type="file"
-              accept="image/jpeg,image/png,image/webp,image/gif"
-              onChange={(e) => setPosterFile(e.target.files?.[0] ?? null)}
-              className="block w-full text-sm text-foreground file:mr-3 file:rounded-md file:border-0 file:bg-surface-muted file:px-3 file:py-2 file:text-sm file:text-foreground hover:file:bg-border focus-ring"
+            <FilePickerButton
+              onFiles={(files) => setPosterFile(files[0] ?? null)}
             />
           </Field>
           <div className="aspect-[3/4] w-full overflow-hidden rounded-md border border-dashed border-border bg-surface-muted">
