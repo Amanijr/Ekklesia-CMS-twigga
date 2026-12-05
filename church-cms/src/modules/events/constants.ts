@@ -18,6 +18,13 @@ export type SessionStatus = (typeof SESSION_STATUSES)[number];
 export const PRESENCE_VALUES = ['present', 'absent', 'late'] as const;
 export type Presence = (typeof PRESENCE_VALUES)[number];
 
+/** Explicit adulthood band for attendance demography (18+). */
+export const AGE_BANDS = ['adult', 'child'] as const;
+export type AgeBand = (typeof AGE_BANDS)[number];
+
+export const GENDERS = ['female', 'male'] as const;
+export type Gender = (typeof GENDERS)[number];
+
 export const RECORD_SOURCES = ['roll_call', 'manual', 'qr'] as const;
 export type RecordSource = (typeof RECORD_SOURCES)[number];
 
