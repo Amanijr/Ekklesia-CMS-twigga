@@ -16,6 +16,12 @@ const HIGH_RISK = new Set([
   'funds:write',
   'accounts:write',
   'periods:write',
+  'partnerships:confidential_read',
+  'partnerships:approve',
+  'partnerships:payment_verify',
+  'budgets:approve',
+  'transfers:write',
+  'reconciliations:write',
 ]);
 
 export function isHighRiskPermission(code: string): boolean {
