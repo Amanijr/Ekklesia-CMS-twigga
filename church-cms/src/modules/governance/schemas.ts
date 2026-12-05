@@ -19,13 +19,38 @@ export const createExpenseBodySchema = z
     accountId: z.guid().optional(),
     paymentAccountId: z.guid().optional(),
     fundId: z.guid().optional(),
+    /** Optional link to a church project (expenditure still uses expense approval). */
+    projectId: z.guid().optional(),
+    supplierId: z.guid().optional(),
+    /** Member reimbursement — person being repaid. */
+    reimbursementPersonId: z.guid().optional(),
+    attachmentMediaId: z.guid().optional(),
+    isRecurring: z.boolean().optional(),
+    /** Optional expense category — resolves accountId / fundId when omitted. */
+    categoryId: z.guid().optional(),
+    /** Optional financial account — resolves paymentAccountId when omitted. */
+    financialAccountId: z.guid().optional(),
   })
   .strict();
 export type CreateExpenseBody = z.infer<typeof createExpenseBodySchema>;
 
+export const payExpenseBodySchema = z
+  .object({
+    paymentMethod: z
+      .enum(['cash', 'bank_transfer', 'mobile_money', 'cheque', 'other'])
+      .optional(),
+    paymentReference: z.string().trim().max(120).optional(),
+    /** Override paying FA at pay time (resolves paymentAccountId). */
+    financialAccountId: z.guid().optional(),
+  })
+  .strict();
+export type PayExpenseBody = z.infer<typeof payExpenseBodySchema>;
+
 export const listExpensesQuerySchema = z
   .object({
     status: z.enum(EXPENSE_STATUSES).optional(),
+    organisationalUnitId: z.guid().optional(),
+    projectId: z.guid().optional(),
     limit: z.coerce.number().int().min(1).max(100).default(50),
   })
   .strict();
@@ -71,6 +96,10 @@ export const reportQuerySchema = z
     from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
     to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
     unitId: z.guid().optional(),
+    accountId: z.guid().optional(),
+    projectId: z.guid().optional(),
+    /** As-of date for statement of financial position (defaults to `to`). */
+    asOf: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   })
   .strict();
 export type ReportQuery = z.infer<typeof reportQuerySchema>;
@@ -149,6 +178,9 @@ export const createSavedReportBodySchema = z
         from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
         to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
         unitId: z.guid().optional(),
+        accountId: z.guid().optional(),
+        projectId: z.guid().optional(),
+        asOf: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
       })
       .strict()
       .optional(),
