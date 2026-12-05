@@ -4,6 +4,7 @@ export {
   forbidden,
   notFound,
   conflict,
+  requiresApproval,
   rateLimited,
   validationFailed,
   internalError,
