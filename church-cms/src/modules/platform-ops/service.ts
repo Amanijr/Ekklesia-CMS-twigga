@@ -337,6 +337,7 @@ export async function getPlatformChurch(ctx: PlatformCtx, churchId: string) {
   });
 
   const recentAudit = await repo.listPlatformAudit(db, {
+    scope: 'platform',
     churchId,
     limit: 15,
   });
@@ -564,7 +565,7 @@ export async function getPlatformAuditEvent(
         entityType: r.entityType,
         href: `/platform/audit/${r.id}?scope=platform`,
         createdAt: r.createdAt.toISOString(),
-      })),
+    })),
   };
 }
 
