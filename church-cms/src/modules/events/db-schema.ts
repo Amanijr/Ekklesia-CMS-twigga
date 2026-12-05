@@ -45,6 +45,8 @@ export const events = pgTable('events', {
   ),
   title: text('title').notNull(),
   description: text('description'),
+  /** Member-facing place label (e.g. Main Sanctuary, Chapel). */
+  location: text('location'),
   serviceDate: date('service_date').notNull(),
   startsAt: timestamp('starts_at', { withTimezone: true }),
   endsAt: timestamp('ends_at', { withTimezone: true }),
@@ -109,6 +111,10 @@ export const attendanceRecords = pgTable(
     checkedInAt: timestamp('checked_in_at', { withTimezone: true }).notNull().defaultNow(),
     checkInName: text('check_in_name'),
     checkInPhone: text('check_in_phone'),
+    /** adult (18+) | child (under 18) — snapshot at check-in */
+    ageBand: text('age_band'),
+    /** female | male — snapshot at check-in */
+    gender: text('gender'),
     ...auditColumns,
   },
   (table) => [
