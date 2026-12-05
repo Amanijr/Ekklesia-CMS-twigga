@@ -31,6 +31,7 @@ import {
 } from '@/app/_ekklesia/ui';
 import { Icon } from '@/app/_ekklesia/icons';
 import { syncLocaleCookie } from '@/i18n/sync-locale-cookie';
+import { MediaPlayerProvider } from './_shared/media-player-context';
 
 /** Shape returned by `/api/v1/auth/me`. */
 interface AuthMeResponse {
@@ -44,11 +45,15 @@ interface AuthMeResponse {
   church: {
     id: string;
     name: string | null;
+    shortName?: string | null;
+    displayName?: string | null;
     slug: string | null;
     timezone: string | null;
     defaultLocale: string | null;
     logoMediaId?: string | null;
     logoUrl?: string | null;
+    coverMediaId?: string | null;
+    coverUrl?: string | null;
   };
   roles: Array<{
     assignmentId: string;
@@ -59,6 +64,9 @@ interface AuthMeResponse {
   permissions: string[];
   locale: string | null;
   authMode: string;
+  organisationUser?: {
+    onboardingCompleted?: boolean;
+  } | null;
 }
 
 /**
@@ -75,10 +83,17 @@ function toSession(me: AuthMeResponse, youLabel: string, yourChurchLabel: string
   const activeChurch: SessionChurch | null = me.church?.id
     ? {
         id: me.church.id,
-        name: me.church.name ?? yourChurchLabel,
+        name:
+          me.church.displayName?.trim() ||
+          me.church.name?.trim() ||
+          yourChurchLabel,
+        shortName: me.church.shortName ?? null,
+        displayName: me.church.displayName ?? null,
         slug: me.church.slug ?? undefined,
         logoMediaId: me.church.logoMediaId ?? null,
         logoUrl: me.church.logoUrl ?? null,
+        coverMediaId: me.church.coverMediaId ?? null,
+        coverUrl: me.church.coverUrl ?? null,
       }
     : null;
   return {
@@ -137,6 +152,11 @@ export function MemberShellMount({ children }: MemberShellMountProps): React.Rea
       { label: tNav('home'), href: '/home', icon: 'home' },
       { label: tNav('community'), href: '/community', icon: 'users' },
       { label: tNav('events'), href: '/events', icon: 'calendar' },
+      {
+        label: tNav('spiritualGrowth'),
+        href: '/spiritual-growth',
+        icon: 'book',
+      },
       { label: tNav('profile'), href: '/profile', icon: 'user' },
     ],
     [tNav],
@@ -160,6 +180,12 @@ export function MemberShellMount({ children }: MemberShellMountProps): React.Rea
         label: tNav('groupMe'),
         items: [
           { label: tNav('home'), href: '/home', icon: 'home', hint: tNav('hintHome') },
+          {
+            label: tNav('spiritualGrowth'),
+            href: '/spiritual-growth',
+            icon: 'book',
+            hint: tNav('hintSpiritualGrowth'),
+          },
           { label: tNav('myProfile'), href: '/profile', icon: 'user', hint: tNav('hintProfile') },
           {
             label: tNav('myAttendance'),
@@ -218,6 +244,16 @@ export function MemberShellMount({ children }: MemberShellMountProps): React.Rea
           window.location.reload();
           return;
         }
+        const needsOnboarding =
+          me.organisationUser != null &&
+          me.organisationUser.onboardingCompleted !== true;
+        if (
+          needsOnboarding &&
+          pathname !== '/onboarding' &&
+          !pathname.startsWith('/onboarding/')
+        ) {
+          router.replace('/onboarding');
+        }
         setRedirecting(false);
         setLoading(false);
       } catch (e) {
@@ -261,18 +297,62 @@ export function MemberShellMount({ children }: MemberShellMountProps): React.Rea
     !session &&
     (loading || redirecting || Boolean(loadError));
 
-  const churchName = session?.church?.name ?? undefined;
+  const churchName =
+    session?.church?.displayName?.trim() ||
+    session?.church?.shortName?.trim() ||
+    session?.church?.name ||
+    undefined;
+  const churchLogoUrl = session?.church?.logoUrl ?? null;
   const displayName = session?.user.displayName ?? tShell('you');
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  useEffect(() => {
+    if (!session) {
+      setUnreadCount(0);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      try {
+        const [announcements, pastoral] = await Promise.all([
+          apiFetch<{ unreadCount?: number; data?: unknown[] }>(
+            '/api/v1/announcements/unread',
+          ),
+          apiFetch<{ unreadCount?: number }>('/api/v1/member/pastoral/notices'),
+        ]);
+        if (!cancelled) {
+          const announcementCount =
+            announcements.unreadCount ??
+            (Array.isArray(announcements.data) ? announcements.data.length : 0);
+          const pastoralCount = pastoral.unreadCount ?? 0;
+          setUnreadCount(announcementCount + pastoralCount);
+        }
+      } catch {
+        if (!cancelled) setUnreadCount(0);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [session]);
 
   const topbarEnd = (
     <>
-      <LocaleSwitcher tone="light" persistProfile />
+      <div className="hidden lg:block">
+        <LocaleSwitcher tone="light" persistProfile />
+      </div>
       <Link
         href="/notifications"
         aria-label={tNav('notificationSettings')}
-        className="inline-flex h-10 w-10 items-center justify-center rounded-md text-muted-foreground hover:bg-surface-muted hover:text-foreground focus-ring"
+        className="relative inline-flex h-10 w-10 items-center justify-center rounded-full text-muted-foreground hover:bg-surface-muted hover:text-foreground focus-ring"
       >
-        <Icon name="bell" size={18} />
+        <Icon name="bell" size={20} />
+        {unreadCount > 0 ? (
+          <span
+            aria-hidden
+            className="absolute right-1.5 top-1.5 size-2 rounded-full bg-[color:var(--danger)] ring-2 ring-[color:var(--surface)]"
+          />
+        ) : null}
       </Link>
       <Menu
         align="end"
@@ -280,11 +360,9 @@ export function MemberShellMount({ children }: MemberShellMountProps): React.Rea
           <button
             type="button"
             aria-label={tNav('account')}
-            className="inline-flex items-center gap-2 rounded-md px-1.5 py-1 text-sm font-medium text-foreground hover:bg-surface-muted focus-ring"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-full text-foreground hover:bg-surface-muted focus-ring"
           >
-            <Avatar name={displayName} size="sm" />
-            <span className="hidden max-w-[10rem] truncate md:inline">{displayName}</span>
-            <Icon name="chevron-down" size={14} className="hidden md:inline text-muted-foreground" />
+            <Avatar name={displayName} size="sm" ring />
           </button>
         }
       >
@@ -295,6 +373,12 @@ export function MemberShellMount({ children }: MemberShellMountProps): React.Rea
         <MenuSeparator />
         <MenuItem icon="user" onClick={() => router.push('/profile')}>
           {tNav('myProfile')}
+        </MenuItem>
+        <MenuItem icon="building" onClick={() => router.push('/church')}>
+          {tNav('myChurch')}
+        </MenuItem>
+        <MenuItem icon="hand" onClick={() => router.push('/giving')}>
+          {tNav('giving')}
         </MenuItem>
         <MenuItem icon="bell" onClick={() => router.push('/notifications')}>
           {tNav('notifications')}
@@ -365,6 +449,15 @@ export function MemberShellMount({ children }: MemberShellMountProps): React.Rea
             desktopItems={desktopItems}
             topbarEnd={topbarEnd}
             churchName={churchName}
+            churchLogoUrl={churchLogoUrl}
+            drawerFooter={
+              <div className="flex flex-col gap-2">
+                <p className="px-1 text-xs text-[color:var(--sidebar-muted)]">
+                  {tNav('language')}
+                </p>
+                <LocaleSwitcher tone="dark" persistProfile />
+              </div>
+            }
             footerProps={{
               tagline: (
                 <>
@@ -374,7 +467,7 @@ export function MemberShellMount({ children }: MemberShellMountProps): React.Rea
               ),
             }}
           >
-            {children}
+            <MediaPlayerProvider>{children}</MediaPlayerProvider>
           </MemberShell>
         )}
       </ToastProvider>
