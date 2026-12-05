@@ -88,6 +88,7 @@ export const updatePreferencesBodySchema = z.object({
   smsOptIn: z.boolean().optional(),
   whatsappOptIn: z.boolean().optional(),
   emailOptIn: z.boolean().optional(),
+  pastoralOptIn: z.boolean().optional(),
 }).strict();
 export type UpdatePreferencesBody = z.infer<typeof updatePreferencesBodySchema>;
 
