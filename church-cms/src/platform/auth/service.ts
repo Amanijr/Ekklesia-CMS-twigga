@@ -1,10 +1,18 @@
 import { and, eq, isNull } from 'drizzle-orm';
+import { verifyPassword } from 'better-auth/crypto';
 import { z } from 'zod';
 
 import type { Ctx } from '@/platform/auth/ctx';
 import { getDb } from '@/platform/db/client';
 import { writeAudit } from '@/platform/audit';
-import { forbidden, unauthorized, validationFailed } from '@/platform/errors';
+import { sanitizeAuditMetadata } from '@/platform/audit/sanitize';
+import {
+  forbidden,
+  unauthorized,
+  validationFailed,
+} from '@/platform/errors';
+import { account } from './db-schema';
+import { updateCredentialPin } from './provision-credentials';
 import {
   churchLogoContentUrl,
   readLogoMediaId,
@@ -16,16 +24,27 @@ import { organisationUsers, people, userAccounts } from '@/modules/people/db-sch
 import { optionalTanzaniaPhoneE164Schema } from '@/platform/phone';
 import { getEnv } from '@/platform/config';
 import { parseAppLocale } from '@/i18n/config';
+import { isUsableUserAccountStatus } from './account-status';
 import { getAuth } from './better-auth';
 import { userHasAdminDashboardAccess } from './admin-access';
+import {
+  assertLoginNotRateLimited,
+  clearLoginFailures,
+  clientIpFromRequest,
+  loginRateLimitKey,
+  recordLoginFailure,
+} from './login-rate-limit';
 import {
   findActiveOrganisationUser,
   listEffectiveGrants,
 } from './permissions-for-user';
+import {
+  changePinBodySchema,
+  pinSchema,
+  type ChangePinBody,
+} from './pin-schemas';
 
-const pinSchema = z
-  .string()
-  .regex(/^\d{4,8}$/, 'PIN must be 4–8 digits');
+export { changePinBodySchema, type ChangePinBody } from './pin-schemas';
 
 export const loginBodySchema = z
   .object({
@@ -114,12 +133,14 @@ export async function getAuthMe(ctx: Ctx) {
     (settingsRow?.settings as Record<string, unknown> | undefined) ?? {};
   const logoMediaId = readLogoMediaId(settingsRaw);
   const config = resolveChurchSettings(settingsRaw);
+  const coverMediaId = config.branding.coverMediaId;
 
   const [orgUser] = await db
     .select({
       id: organisationUsers.id,
       personId: organisationUsers.personId,
       status: organisationUsers.status,
+      onboardingCompletedAt: organisationUsers.onboardingCompletedAt,
     })
     .from(organisationUsers)
     .where(
@@ -182,6 +203,8 @@ export async function getAuthMe(ctx: Ctx) {
           defaultLocale: church.defaultLocale,
           logoMediaId,
           logoUrl: churchLogoContentUrl(logoMediaId),
+          coverMediaId,
+          coverUrl: churchLogoContentUrl(coverMediaId),
           config,
         }
       : {
@@ -194,6 +217,8 @@ export async function getAuthMe(ctx: Ctx) {
           defaultLocale: null,
           logoMediaId: null,
           logoUrl: null,
+          coverMediaId: null,
+          coverUrl: null,
           config: null,
         },
     organisationUser: orgUser
@@ -201,6 +226,9 @@ export async function getAuthMe(ctx: Ctx) {
           id: orgUser.id,
           personId: orgUser.personId,
           status: orgUser.status,
+          onboardingCompleted: Boolean(orgUser.onboardingCompletedAt),
+          onboardingCompletedAt:
+            orgUser.onboardingCompletedAt?.toISOString() ?? null,
         }
       : null,
     roles: assignments.map((a) => ({
@@ -221,30 +249,79 @@ export async function getAuthMe(ctx: Ctx) {
 /**
  * Email+PIN or phone+PIN sign-in.
  * Admins with twoFactorEnabled get `{ twoFactorRedirect: true }` (no session yet).
+ * Disabled / pending accounts and brute-force attempts are refused here (ADR-0002).
  */
 export async function loginWithPin(
   request: Request,
   body: LoginBody,
 ): Promise<Response> {
-  const auth = getAuth();
-  if (body.email) {
-    return auth.api.signInEmail({
-      body: {
-        email: body.email,
-        password: body.pin,
-      },
-      headers: request.headers,
-      asResponse: true,
-    });
-  }
-  return auth.api.signInPhoneNumber({
-    body: {
-      phoneNumber: body.phoneE164!,
-      password: body.pin,
-    },
-    headers: request.headers,
-    asResponse: true,
+  const rateKey = loginRateLimitKey({
+    email: body.email,
+    phoneE164: body.phoneE164,
+    clientIp: clientIpFromRequest(request),
   });
+  assertLoginNotRateLimited(rateKey);
+
+  const db = getDb();
+  const [accountRow] = body.email
+    ? await db
+        .select({
+          id: userAccounts.id,
+          status: userAccounts.status,
+        })
+        .from(userAccounts)
+        .where(
+          and(
+            eq(userAccounts.email, body.email),
+            isNull(userAccounts.deletedAt),
+          ),
+        )
+        .limit(1)
+    : await db
+        .select({
+          id: userAccounts.id,
+          status: userAccounts.status,
+        })
+        .from(userAccounts)
+        .where(
+          and(
+            eq(userAccounts.phoneE164, body.phoneE164!),
+            isNull(userAccounts.deletedAt),
+          ),
+        )
+        .limit(1);
+
+  if (accountRow && !isUsableUserAccountStatus(accountRow.status)) {
+    recordLoginFailure(rateKey);
+    throw unauthorized('Invalid phone/email or PIN.');
+  }
+
+  const auth = getAuth();
+  const response = body.email
+    ? await auth.api.signInEmail({
+        body: {
+          email: body.email,
+          password: body.pin,
+        },
+        headers: request.headers,
+        asResponse: true,
+      })
+    : await auth.api.signInPhoneNumber({
+        body: {
+          phoneNumber: body.phoneE164!,
+          password: body.pin,
+        },
+        headers: request.headers,
+        asResponse: true,
+      });
+
+  if (!response.ok) {
+    recordLoginFailure(rateKey);
+    return response;
+  }
+
+  clearLoginFailures(rateKey);
+  return response;
 }
 
 /** Send MFA OTP after PIN challenge (admin). */
@@ -280,6 +357,52 @@ export async function logout(request: Request): Promise<Response> {
     headers: request.headers,
     asResponse: true,
   });
+}
+
+/**
+ * Authenticated member/admin PIN change. Verifies current PIN, updates hash,
+ * and invalidates all sessions (caller must sign in again).
+ */
+export async function changePin(ctx: Ctx, body: ChangePinBody) {
+  const db = getDb();
+  const userId = ctx.actor.userAccountId;
+
+  const [cred] = await db
+    .select({ password: account.password })
+    .from(account)
+    .where(
+      and(eq(account.userId, userId), eq(account.providerId, 'credential')),
+    )
+    .limit(1);
+
+  const hash = cred?.password;
+  const ok =
+    Boolean(hash) &&
+    (await verifyPassword({ hash: hash!, password: body.currentPin }));
+
+  if (!ok) {
+    throw unauthorized('Current PIN is incorrect.');
+  }
+
+  const updated = await updateCredentialPin(db, userId, body.newPin);
+  if (!updated) {
+    throw validationFailed([
+      {
+        field: 'newPin',
+        code: 'no_credentials',
+        message: 'Unable to update credentials for this account.',
+      },
+    ]);
+  }
+
+  await writeAudit(db, ctx, {
+    action: 'auth.pin.changed',
+    entityType: 'user_account',
+    entityId: userId,
+    metadata: sanitizeAuditMetadata({}),
+  });
+
+  return { changed: true as const, sessionsInvalidated: true as const };
 }
 
 /**
