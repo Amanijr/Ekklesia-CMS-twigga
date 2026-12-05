@@ -3,6 +3,8 @@ export {
   personContacts,
   userAccounts,
   organisationUsers,
+  pinRecoveryTokens,
+  memberInvites,
 } from './db-schema';
 export { ADULTHOOD_AGE_YEARS, isAdult } from './adulthood';
 export {
@@ -39,5 +41,15 @@ export {
   getMyProfile,
   updateMyProfile,
   addPersonContact,
+  resetPersonPin,
+  listMyAffiliations,
   listDirectory,
 } from './service';
+export {
+  invitePersonToPortal,
+  peekMemberInvite,
+  acceptMemberInvite,
+  acceptMemberInviteBodySchema,
+  type AcceptMemberInviteBody,
+} from './member-invites';
+export { getOnboardingState, completeOnboarding } from './onboarding';
