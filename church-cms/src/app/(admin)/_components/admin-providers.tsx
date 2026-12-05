@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   apiFetch,
   ApiError,
+  hasAdminShellAccess,
   SessionProvider,
   type Session,
 } from '@/app/_ekklesia/session';
@@ -20,6 +21,16 @@ import { SessionBanner } from './session-banner';
 
 interface AdminProvidersProps {
   children: ReactNode;
+}
+
+/** Admin shell access from the UI session (roles / permissions / platform). */
+function sessionHasAdminShellAccess(session: Session | null): boolean {
+  if (!session) return false;
+  return hasAdminShellAccess({
+    roles: session.roles,
+    permissions: session.permissions,
+    user: { isPlatformOperator: session.user.isPlatformOperator },
+  });
 }
 
 /**
@@ -86,26 +97,41 @@ export function AdminProviders({ children }: AdminProvidersProps): React.ReactEl
 
   useEffect(() => {
     if (loading) return;
-    if (session) return;
     if (typeof window === 'undefined') return;
-    const next = encodeURIComponent(
-      `${window.location.pathname}${window.location.search}`,
-    );
-    window.location.replace(`/login?redirect=${next}`);
+    if (!session) {
+      const next = encodeURIComponent(
+        `${window.location.pathname}${window.location.search}`,
+      );
+      window.location.replace(`/sign-in?redirect=${next}`);
+      return;
+    }
+    // Pure member-portal accounts belong on /home, not the admin shell.
+    // Member role still carries some *:read perms that used to light up admin nav.
+    if (!sessionHasAdminShellAccess(session)) {
+      window.location.replace('/home');
+    }
   }, [loading, session]);
+
+  const adminAllowed = sessionHasAdminShellAccess(session);
 
   return (
     <SessionProvider session={session} loading={loading}>
       <ToastProvider>
-        <AdminShell
-          groups={groups}
-          churchName={churchName ?? undefined}
-          topbarEnd={<TopbarEnd />}
-          sidebarFooter={<SidebarFooter />}
-          banner={error ? <SessionBanner error={error} /> : undefined}
-        >
-          {children}
-        </AdminShell>
+        {loading || !session || !adminAllowed ? (
+          <div className="flex min-h-dvh items-center justify-center bg-[color:var(--ek-ivory)] text-sm text-[color:var(--ek-charcoal-muted)]">
+            {loading ? 'Loading…' : null}
+          </div>
+        ) : (
+          <AdminShell
+            groups={groups}
+            churchName={churchName ?? undefined}
+            topbarEnd={<TopbarEnd />}
+            sidebarFooter={<SidebarFooter />}
+            banner={error ? <SessionBanner error={error} /> : undefined}
+          >
+            {children}
+          </AdminShell>
+        )}
       </ToastProvider>
     </SessionProvider>
   );
