@@ -8,6 +8,8 @@ export {
   personContacts,
   userAccounts,
   organisationUsers,
+  pinRecoveryTokens,
+  memberInvites,
 } from '@/modules/people/db-schema';
 export {
   households,
@@ -35,6 +37,7 @@ export {
   idempotencyKeys,
   domainEventOutbox,
 } from '@/modules/platform/db-schema';
+export { mediaUploadSessions } from '@/modules/media/db-schema';
 export {
   organisationalUnits,
   programmes,
@@ -65,8 +68,13 @@ export {
   accounts,
   financialYears,
   funds,
+  financialAccounts,
+  financeCategories,
   journals,
   journalLines,
+  accountTransfers,
+  accountReconciliations,
+  accountReconciliationClears,
   offerings,
   pledges,
   pledgeApplications,
@@ -75,26 +83,77 @@ export {
   budgets,
   budgetLines,
   projects,
+  projectMedia,
   projectAssignments,
+  projectCommitments,
   projectContributions,
   projectInterestRequests,
   approvalRequests,
   approvalActions,
+  bankStatementImports,
+  bankStatementLines,
+  suppliers,
+  supplierInvoices,
 } from '@/modules/finance/db-schema';
 export {
   messageTemplates,
   announcements,
   announcementAudiences,
+  announcementReads,
   messageJobs,
   messageDeliveries,
   communicationPreferences,
   consentRecords,
 } from '@/modules/messaging/db-schema';
 export {
+  churchVenues,
+  pastoralContentAudiences,
+  pastoralContentCategories,
+  pastoralContentMedia,
+  pastoralContentMinistryTags,
+  pastoralContentSeries,
+  pastoralContentTranslations,
+  pastoralContentVersions,
+  pastoralContents,
+  pastoralSeriesItems,
+  memberSpiritualBookmarks,
+  memberSpiritualProgress,
+  memberSpiritualReflections,
+  pastoralContentReactions,
+  pastoralContentComments,
+  pastoralContentCommentReports,
+  memberProgrammeEnrolments,
+  pastoralPublicationNotices,
+  pastoralPublicationReads,
+  pastoralPreviewTokens,
+  pastoralTemplates,
+  pastoralShareEvents,
+  pastoralShareRateLimits,
+} from '@/modules/pastoral/db-schema';
+export {
   appointmentRequests,
   meetingMinutes,
   savedReports,
 } from '@/modules/governance/db-schema';
+export {
+  memberPosts,
+  memberPostMedia,
+  memberPostReactions,
+  memberPostComments,
+  memberPostReports,
+  memberPostNotices,
+} from '@/modules/member-posts/db-schema';
+export { memberServiceRequests } from '@/modules/member-services/db-schema';
+export {
+  ministryPartnerships,
+  partnershipDueItems,
+  partnershipContributions,
+} from '@/modules/partnerships/db-schema';
+export {
+  memberPrivateOfferingNotes,
+  memberFinancialQueries,
+  memberGivingStatements,
+} from '@/modules/giving/db-schema';
 export {
   user,
   session,
