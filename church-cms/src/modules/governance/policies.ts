@@ -10,10 +10,15 @@ export function assertCanApproveDisbursement(ctx: Ctx): void {
   if (!can(ctx, 'disbursements:approve')) throw forbidden();
 }
 
+export function assertCanPayDisbursement(ctx: Ctx): void {
+  if (!can(ctx, 'disbursements:pay')) throw forbidden();
+}
+
 export function assertCanReadExpenses(ctx: Ctx): void {
   if (
     !can(ctx, 'disbursements:request') &&
     !can(ctx, 'disbursements:approve') &&
+    !can(ctx, 'disbursements:pay') &&
     !can(ctx, 'finance_reports:read')
   ) {
     throw forbidden();
@@ -24,6 +29,8 @@ export function assertCanReadApprovals(ctx: Ctx): void {
   if (
     !can(ctx, 'disbursements:approve') &&
     !can(ctx, 'disbursements:request') &&
+    !can(ctx, 'budgets:approve') &&
+    !can(ctx, 'budgets:write') &&
     !can(ctx, 'announcements:publish') &&
     !can(ctx, 'memberships:approve')
   ) {
@@ -36,6 +43,8 @@ export function assertCanReadLeadershipReports(ctx: Ctx): void {
     !can(ctx, 'memberships:read') &&
     !can(ctx, 'finance_reports:read') &&
     !can(ctx, 'units:read') &&
+    !can(ctx, 'budgets:read') &&
+    !can(ctx, 'projects:read') &&
     !can(ctx, 'disbursements:approve')
   ) {
     throw forbidden();
@@ -59,8 +68,17 @@ export function assertCanWriteBudgets(ctx: Ctx): void {
   }
 }
 
+export function assertCanApproveBudgets(ctx: Ctx): void {
+  if (!can(ctx, 'budgets:approve')) throw forbidden();
+}
+
 export function assertCanReadBudgets(ctx: Ctx): void {
-  if (!can(ctx, 'budgets:read') && !can(ctx, 'budgets:write') && !can(ctx, 'finance_reports:read')) {
+  if (
+    !can(ctx, 'budgets:read') &&
+    !can(ctx, 'budgets:write') &&
+    !can(ctx, 'budgets:approve') &&
+    !can(ctx, 'finance_reports:read')
+  ) {
     throw forbidden();
   }
 }
