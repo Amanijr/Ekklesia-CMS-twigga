@@ -45,7 +45,7 @@ interface LeadershipStatsEnvelope {
     sessionsHeld: number;
     rate: number | null;
     band: string;
-    suggestedNudge?: string | null;
+    suggestedNudge?: 'congratulate' | 'encourage' | 'remind' | null;
   }>;
 }
 
@@ -78,6 +78,7 @@ export function AttendanceClient(): React.ReactElement {
     [],
   );
   const [absenceCount, setAbsenceCount] = useState(0);
+  const [followUpOnly, setFollowUpOnly] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [openSessionOpen, setOpenSessionOpen] = useState(false);
@@ -288,6 +289,12 @@ export function AttendanceClient(): React.ReactElement {
               className={buttonClassName({ variant: 'secondary' })}
             >
               {ta('absenceNotices')}
+            </Link>
+            <Link
+              href="/admin/attendance/corrections"
+              className={buttonClassName({ variant: 'secondary' })}
+            >
+              {ta('corrections')}
             </Link>
             <Button
               variant="primary"
@@ -535,8 +542,20 @@ export function AttendanceClient(): React.ReactElement {
       </Panel>
 
       <Panel
-        title={ta('leadershipFollowUp')}
-        subtitle={ta('leadershipFollowUpSubtitle')}
+        title={ta('leadershipAttendance')}
+        subtitle={ta('leadershipSubtitleNudge')}
+        actions={
+          stats && stats.people.length > 0 ? (
+            <Button
+              size="sm"
+              variant={followUpOnly ? 'primary' : 'secondary'}
+              aria-pressed={followUpOnly}
+              onClick={() => setFollowUpOnly((v) => !v)}
+            >
+              {followUpOnly ? ta('showingFollowUps') : ta('needsFollowUpOnly')}
+            </Button>
+          ) : null
+        }
       >
         {statsError ? (
           <div className="rounded-md border border-[color:var(--warning-soft)] bg-[color:var(--warning-soft)] px-3 py-2 text-sm text-[color:var(--warning-ink)]">
@@ -560,11 +579,14 @@ export function AttendanceClient(): React.ReactElement {
                   <TH>{ta('sessionsAttended')}</TH>
                   <TH>{ta('rate')}</TH>
                   <TH>{ta('band')}</TH>
-                  <TH>{ta('suggestedNudge')}</TH>
+                  <TH>{ta('suggestedFollowUp')}</TH>
                 </TR>
               </THead>
               <TBody>
-                {followUpLeaders.slice(0, 15).map((p) => (
+                {stats.people
+                  .filter((p) => !followUpOnly || p.band === 'irregular' || p.band === 'missing')
+                  .slice(0, followUpOnly ? 50 : 15)
+                  .map((p) => (
                   <TR key={p.personId}>
                     <TD>
                       <Link
@@ -585,8 +607,19 @@ export function AttendanceClient(): React.ReactElement {
                         {titleCase(p.band)}
                       </StatusPill>
                     </TD>
-                    <TD className="max-w-xs text-sm text-muted-foreground">
-                      {p.suggestedNudge ?? '—'}
+                    <TD className="text-sm">
+                      {p.suggestedNudge ? (
+                        <>
+                          <span className="font-medium text-foreground">
+                            {ta(`nudge.${p.suggestedNudge}.label`)}
+                          </span>
+                          <div className="text-xs text-muted-foreground">
+                            {ta(`nudge.${p.suggestedNudge}.hint`)}
+                          </div>
+                        </>
+                      ) : (
+                        <span className="text-muted-foreground">{ta('tooEarlyToTell')}</span>
+                      )}
                     </TD>
                   </TR>
                 ))}
@@ -790,6 +823,9 @@ function bandTone(
     case 'strong':
       return 'success';
     case 'irregular':
+      return 'warning';
+    case 'missing':
+      return 'danger';
     case 'drifting':
       return 'warning';
     case 'missing':

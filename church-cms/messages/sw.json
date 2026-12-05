@@ -826,7 +826,18 @@
     "membershipStatus": "Hali",
     "membershipType": "Aina",
     "memberSince": "Mwanachama tangu",
-    "membershipProtected": "Hali ya uanachama na uhusiano wa kanisa vinaweza kubadilishwa tu na ofisi ya kanisa."
+    "membershipProtected": "Hali ya uanachama na uhusiano wa kanisa vinaweza kubadilishwa tu na ofisi ya kanisa.",
+    "contactTitle": "Maelezo ya mawasiliano",
+    "contactSubtitle": "Tutatumia haya kutuma vikumbusho na arifa muhimu.",
+    "allSaved": "Yote yamehifadhiwa",
+    "accountTitle": "Akaunti na usalama",
+    "accountSubtitle": "Jinsi unavyoingia na kulinda akaunti yako.",
+    "primaryPhone": "Simu kuu",
+    "primaryEmail": "Barua pepe kuu",
+    "pin": "PIN",
+    "pinHidden": "Imefichwa — omba ofisi ya kanisa kuiweka upya",
+    "privacyTitle": "Taarifa zako ni faragha",
+    "privacyBody": "Hatushiriki maelezo yako na makanisa mengine. Sadaka, mahudhurio, na maelezo ya kichungaji ni faragha kwako na timu ya kanisa lako."
   },
   "MemberEvents": {
     "title": "Matukio",
@@ -1015,7 +1026,13 @@
     "reasonHint": "Maneno machache yanatosha — mf. safari ya mazishi.",
     "chooseDateReason": "Chagua tarehe na ongeza sababu fupi.",
     "letChurchKnow": "Fahamisha kanisa",
-    "sendFail": "Hatukuweza kutuma. Jaribu tena."
+    "sendFail": "Hatukuweza kutuma. Jaribu tena.",
+    "correctionSent": "Ombi la marekebisho limetumwa",
+    "iWasThere": "Nilikuwepo",
+    "fixMyAttendance": "Rekebisha mahudhurio yangu",
+    "fixMyAttendanceDesc": "Ijulishe kanisa kuwa ulikuwepo kwenye ibada ya {date}.",
+    "send": "Tuma",
+    "note": "Maelezo"
   },
   "MemberGiving": {
     "title": "Sadaka",
@@ -1344,7 +1361,9 @@
     "partnerships": "Ubia wa kimya",
     "partnershipsHint": "Msaada wa huduma wa faragha",
     "givingQueries": "Maswali ya sadaka",
-    "givingQueriesHint": "Maombi ya marekebisho kutoka wanachama"
+    "givingQueriesHint": "Maombi ya marekebisho kutoka wanachama",
+    "ministryRequests": "Maombi ya huduma",
+    "ministryRequestsHint": "Washirika wanaoomba kujiunga"
   },
   "AdminRoles": {
     "title": "Majukumu na ruhusa",
@@ -1609,7 +1628,11 @@
     "onboardingTitle": "Karibu",
     "onboardingDescription": "Maliza usanidi mfupi wa kanisa lako kwenye Ekklesia.",
     "registerStatusTitle": "Hali ya ombi la kujiunga",
-    "registerStatusDescription": "Fuatilia ombi lako la kujiunga na kanisa kwenye Ekklesia."
+    "registerStatusDescription": "Fuatilia ombi lako la kujiunga na kanisa kwenye Ekklesia.",
+    "ministryRequestsTitle": "Maombi ya kujiunga na huduma",
+    "ministryRequestsDescription": "Washirika wanaoomba kujiunga na huduma.",
+    "attendanceCorrectionsTitle": "Marekebisho ya mahudhurio",
+    "attendanceCorrectionsDescription": "Maombi ya kurekebisha kumbukumbu za mahudhurio."
   },
   "AdminDashboard": {
     "backendUnreachable": "Haikuweza kufikia seva.",
@@ -2208,7 +2231,25 @@
     "queryCat_partnership_commitment_discrepancy": "Ahadi ya ushirikiano",
     "queryCat_incorrect_statement": "Suala la taarifa",
     "queryCat_other": "Nyingine",
-    "source": "Chanzo"
+    "source": "Chanzo",
+    "pledgedBy": "Aliyeahidi",
+    "householdPledge": "Ahadi ya familia",
+    "recordPayment": "Rekodi malipo",
+    "recordPaymentTitle": "Rekodi malipo ya ahadi",
+    "recordPaymentDesc": "{name} aliahidi {pledged}; bado anadaiwa {owed}.",
+    "recordPaymentJournalRequired": "Chagua ingizo lililowekwa ambapo pesa hizi zilirekodiwa.",
+    "recordPaymentAmountRequired": "Weka kiasi kikubwa kuliko sifuri.",
+    "receivedIn": "Imepokelewa kwenye",
+    "receivedInHint": "Rekodi pesa kama sadaka au jarida na uliweke kwanza, kisha liunganishe hapa.",
+    "loadingPostedEntries": "Inapakia maingizo yaliyowekwa…",
+    "noPostedEntries": "Bado hakuna maingizo yaliyowekwa",
+    "choosePostedEntry": "Chagua ingizo lililowekwa…",
+    "nothingPostedYet": "Bado hakuna kilichowekwa. <offering>Rekodi sadaka</offering> au <journal>weka jarida</journal>.",
+    "amountInCurrency": "Kiasi ({currency})",
+    "thisMember": "Mshirika huyu",
+    "thisHousehold": "Familia hii",
+    "paymentRecorded": "Malipo yamerekodiwa",
+    "paymentRecordedBody": "{amount} imeingizwa kwenye ahadi."
   },
   "AdminOrganisation": {
     "unableLoadStructure": "Imeshindikana kupakia muundo wa shirika",
@@ -2312,7 +2353,8 @@
     "pickPerson": "Chagua mtu kutoka matokeo ya utafutaji.",
     "roleHint": "Si lazima — mf. Kiongozi, Mwanachama",
     "effectiveFrom": "Inaanza",
-    "effectiveFromHint": "Si lazima — YYYY-MM-DD (chaguo-msingi leo)"
+    "effectiveFromHint": "Si lazima — YYYY-MM-DD (chaguo-msingi leo)",
+    "joinRequests": "Maombi ya kujiunga"
   },
   "AdminPeople": {
     "loadingPeople": "Inapakia watu",
@@ -3373,7 +3415,19 @@
     "noEventTypesConfigured": "Hakuna aina za matukio zilizowekwa bado. Mwombe msimamizi aongeze moja (mf. “Ibada ya Jumapili”) kabla ya kupanga.",
     "previewAppearsHere": "Hakikisho linaonekana hapa",
     "emDash": "—",
-    "takeAttendance": "Chukua mahudhurio"
+    "takeAttendance": "Chukua mahudhurio",
+    "registrations": "Usajili",
+    "registrationsLoading": "Inapakia…",
+    "registrationsSummary": "Watakaokuja: {coming}",
+    "registrationsSummaryCancelled": "Watakaokuja: {coming} · Waliositisha: {cancelled}",
+    "hideCancelled": "Ficha waliositisha",
+    "showCancelled": "Onyesha waliositisha",
+    "noRegistrations": "Bado hakuna usajili",
+    "noRegistrationsBody": "Washirika wanaweza kujisajili kwa tukio hili kupitia programu.",
+    "allRegistrationsCancelled": "Wote waliojisajili wamesitisha",
+    "registeredOn": "Alijisajili {date}",
+    "registrationComing": "Anakuja",
+    "registrationCancelled": "Amesitisha"
   },
   "AdminAttendance": {
     "unableLoad": "Imeshindikana kupakia mahudhurio.",
@@ -3539,7 +3593,26 @@
     "guests": "wageni",
     "markedPresent": "waliwekwa alama",
     "headcountSaved": "Hesabu imehifadhiwa.",
-    "sessionFinalized": "Kipindi kimekamilishwa."
+    "sessionFinalized": "Kipindi kimekamilishwa.",
+    "leadershipSubtitleNudge": "Jinsi kila kiongozi anavyohudhuria, pamoja na hatua inayopendekezwa.",
+    "showingFollowUps": "Inaonyesha wanaohitaji ufuatiliaji",
+    "needsFollowUpOnly": "Wanaohitaji ufuatiliaji tu",
+    "suggestedFollowUp": "Ufuatiliaji unaopendekezwa",
+    "tooEarlyToTell": "Bado ni mapema kusema",
+    "nudge": {
+      "congratulate": {
+        "label": "Mshukuru",
+        "hint": "Huhudhuria kila mara — neno la shukrani lina maana kubwa."
+      },
+      "encourage": {
+        "label": "Mtie moyo",
+        "hint": "Huja baadhi ya wiki — mjulie hali kwa upendo."
+      },
+      "remind": {
+        "label": "Mtafute",
+        "hint": "Hajaonekana karibuni — simu au kumtembelea kunaweza kusaidia."
+      }
+    }
   },
   "AdminProjects": {
     "newProject": "Mradi mpya",
@@ -4397,5 +4470,65 @@
     "presetWarm": "Joto",
     "presetCool": "Baridi",
     "presetContrast": "Tofauti"
+  },
+  "AdminMinistryRequests": {
+    "ministries": "Huduma",
+    "ministry": "Huduma",
+    "title": "Maombi ya kujiunga na huduma",
+    "lede": "Washirika wanaoomba kujiunga na timu. Ukiidhinisha, wanaongezwa kwenye huduma mara moja. Viongozi wa huduma wanaona maombi ya huduma zao tu.",
+    "requestStatus": "Hali ya ombi",
+    "status": "{status, select, pending {Inasubiri} approved {Imeidhinishwa} rejected {Imekataliwa} other {{status}}}",
+    "allMyMinistries": "Huduma zangu zote",
+    "panelTitle": "Maombi {status, select, pending {yanayosubiri} approved {yaliyoidhinishwa} rejected {yaliyokataliwa} other {{status}}}",
+    "loading": "Inapakia…",
+    "shown": "{count} yanaonyeshwa",
+    "emptyPending": "Hakuna anayesubiri kujiunga",
+    "emptyOther": "Hakuna maombi {status, select, approved {yaliyoidhinishwa} rejected {yaliyokataliwa} other {{status}}}",
+    "emptyPendingBody": "Washirika wakiomba kujiunga na huduma kupitia programu, maombi yao yataonekana hapa.",
+    "member": "Mshirika",
+    "requested": "Iliombwa",
+    "statusHeader": "Hali",
+    "decision": "Uamuzi",
+    "approve": "Idhinisha",
+    "decline": "Kataa",
+    "declined": "Ombi limekataliwa",
+    "declinedBody": "Mshirika ataona kuwa halikuidhinishwa.",
+    "declineFailed": "Imeshindwa kukataa",
+    "thisMember": "mshirika huyu",
+    "approveTitle": "Idhinisha ombi la kujiunga",
+    "approveDesc": "{member} atajiunga na {ministry} kuanzia leo.",
+    "roleInMinistry": "Jukumu katika huduma",
+    "roleInMinistryHint": "Si lazima, mfano Mwimbaji au Mhudumu."
+  },
+  "AdminCorrections": {
+    "attendance": "Mahudhurio",
+    "title": "Marekebisho ya mahudhurio",
+    "lede": "Washirika wanaosema mahudhurio yao yalirekodiwa vibaya. Ukiidhinisha, kumbukumbu yao ya ibada hiyo inasasishwa, pamoja na jumla zilizokamilishwa.",
+    "correctionStatus": "Hali ya marekebisho",
+    "status": "{status, select, pending {Inasubiri} approved {Imeidhinishwa} rejected {Imekataliwa} other {{status}}}",
+    "panelTitle": "Marekebisho {status, select, pending {yanayosubiri} approved {yaliyoidhinishwa} rejected {yaliyokataliwa} other {{status}}}",
+    "loading": "Inapakia…",
+    "shown": "{count} yanaonyeshwa",
+    "emptyPending": "Hakuna marekebisho ya kupitia",
+    "emptyOther": "Hakuna marekebisho {status, select, approved {yaliyoidhinishwa} rejected {yaliyokataliwa} other {{status}}}",
+    "member": "Mshirika",
+    "service": "Ibada",
+    "asksToBeMarked": "Anaomba aandikwe",
+    "note": "Maelezo",
+    "statusHeader": "Hali",
+    "decision": "Uamuzi",
+    "askedOn": "Aliomba {date}",
+    "presence": "{presence, select, present {Alikuwepo} absent {Hakuwepo} late {Alichelewa} other {{presence}}}",
+    "reply": "Jibu: {note}",
+    "approved": "Mahudhurio yamesasishwa",
+    "approvedBody": "{member} sasa ameandikwa {presence, select, present {alikuwepo} absent {hakuwepo} late {alichelewa} other {{presence}}}.",
+    "theMember": "Mshirika",
+    "approveFailed": "Imeshindwa kuidhinisha",
+    "approve": "Idhinisha",
+    "reject": "Kataa",
+    "rejectTitle": "Kataa marekebisho",
+    "rejectDesc": "Kumbukumbu ya mahudhurio itabaki kama ilivyo.",
+    "replyToMember": "Mjibu mshirika",
+    "optional": "Si lazima."
   }
 }

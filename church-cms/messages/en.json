@@ -826,7 +826,18 @@
     "membershipStatus": "Status",
     "membershipType": "Type",
     "memberSince": "Member since",
-    "membershipProtected": "Membership status and church association can only be changed by your church office."
+    "membershipProtected": "Membership status and church association can only be changed by your church office.",
+    "contactTitle": "Contact details",
+    "contactSubtitle": "We will use these to send reminders and important notices.",
+    "allSaved": "All saved",
+    "accountTitle": "Account & safety",
+    "accountSubtitle": "How you sign in and protect your account.",
+    "primaryPhone": "Primary phone",
+    "primaryEmail": "Primary email",
+    "pin": "PIN",
+    "pinHidden": "Hidden — ask your church office to reset it",
+    "privacyTitle": "Your information is private",
+    "privacyBody": "We never share your details with other churches. Giving, attendance, and pastoral notes are always private to you and your church team."
   },
   "MemberEvents": {
     "title": "Events",
@@ -1015,7 +1026,13 @@
     "reasonHint": "A few words is fine — e.g. travelling for a funeral.",
     "chooseDateReason": "Choose the date and add a short reason.",
     "letChurchKnow": "Let the church know",
-    "sendFail": "Could not send. Try again."
+    "sendFail": "Could not send. Try again.",
+    "correctionSent": "Correction sent",
+    "iWasThere": "I was there",
+    "fixMyAttendance": "Fix my attendance",
+    "fixMyAttendanceDesc": "Tell the church you were at the service on {date}.",
+    "send": "Send",
+    "note": "Note"
   },
   "MemberGiving": {
     "title": "Giving",
@@ -1344,7 +1361,9 @@
     "partnerships": "Silent partnerships",
     "partnershipsHint": "Confidential ministry support",
     "givingQueries": "Giving queries",
-    "givingQueriesHint": "Member correction requests"
+    "givingQueriesHint": "Member correction requests",
+    "ministryRequests": "Ministry requests",
+    "ministryRequestsHint": "Members asking to join"
   },
   "AdminRoles": {
     "title": "Roles & permissions",
@@ -1609,7 +1628,11 @@
     "onboardingTitle": "Welcome",
     "onboardingDescription": "Finish a short setup for your church on Ekklesia.",
     "registerStatusTitle": "Join request status",
-    "registerStatusDescription": "Track your request to join a church on Ekklesia."
+    "registerStatusDescription": "Track your request to join a church on Ekklesia.",
+    "ministryRequestsTitle": "Ministry join requests",
+    "ministryRequestsDescription": "Members asking to join a ministry.",
+    "attendanceCorrectionsTitle": "Attendance corrections",
+    "attendanceCorrectionsDescription": "Requests to fix attendance records."
   },
   "AdminDashboard": {
     "backendUnreachable": "Could not reach the backend.",
@@ -2208,7 +2231,25 @@
     "queryCat_partnership_commitment_discrepancy": "Partnership commitment",
     "queryCat_incorrect_statement": "Statement issue",
     "queryCat_other": "Other",
-    "source": "Source"
+    "source": "Source",
+    "pledgedBy": "Pledged by",
+    "householdPledge": "Household pledge",
+    "recordPayment": "Record payment",
+    "recordPaymentTitle": "Record pledge payment",
+    "recordPaymentDesc": "{name} pledged {pledged}; {owed} is still owed.",
+    "recordPaymentJournalRequired": "Choose the posted entry where this money was recorded.",
+    "recordPaymentAmountRequired": "Enter an amount greater than zero.",
+    "receivedIn": "Received in",
+    "receivedInHint": "Record the money as an offering or journal and post it first, then link it here.",
+    "loadingPostedEntries": "Loading posted entries…",
+    "noPostedEntries": "No posted entries yet",
+    "choosePostedEntry": "Choose a posted entry…",
+    "nothingPostedYet": "Nothing posted yet. <offering>Record an offering</offering> or <journal>post a journal</journal>.",
+    "amountInCurrency": "Amount ({currency})",
+    "thisMember": "This member",
+    "thisHousehold": "This household",
+    "paymentRecorded": "Payment recorded",
+    "paymentRecordedBody": "{amount} applied to the pledge."
   },
   "AdminOrganisation": {
     "unableLoadStructure": "Unable to load organisational structure",
@@ -2312,7 +2353,8 @@
     "pickPerson": "Pick a person from the search results.",
     "roleHint": "Optional — e.g. Leader, Member",
     "effectiveFrom": "Effective from",
-    "effectiveFromHint": "Optional — YYYY-MM-DD (defaults to today)"
+    "effectiveFromHint": "Optional — YYYY-MM-DD (defaults to today)",
+    "joinRequests": "Join requests"
   },
   "AdminPeople": {
     "loadingPeople": "Loading people",
@@ -3373,7 +3415,19 @@
     "noEventTypesConfigured": "No event types are configured yet. Ask an administrator to add one (e.g. “Sunday service”) before scheduling.",
     "previewAppearsHere": "Preview appears here",
     "emDash": "—",
-    "takeAttendance": "Take attendance"
+    "takeAttendance": "Take attendance",
+    "registrations": "Registrations",
+    "registrationsLoading": "Loading…",
+    "registrationsSummary": "{coming} coming",
+    "registrationsSummaryCancelled": "{coming} coming · {cancelled} cancelled",
+    "hideCancelled": "Hide cancelled",
+    "showCancelled": "Show cancelled",
+    "noRegistrations": "No registrations yet",
+    "noRegistrationsBody": "Members can register for this event from the app.",
+    "allRegistrationsCancelled": "Everyone who registered has cancelled",
+    "registeredOn": "Registered {date}",
+    "registrationComing": "Coming",
+    "registrationCancelled": "Cancelled"
   },
   "AdminAttendance": {
     "unableLoad": "Unable to load attendance.",
@@ -3539,7 +3593,26 @@
     "guests": "guests",
     "markedPresent": "marked",
     "headcountSaved": "Headcount saved.",
-    "sessionFinalized": "Session finalized."
+    "sessionFinalized": "Session finalized.",
+    "leadershipSubtitleNudge": "How consistently each leader is showing up, and a suggested next step.",
+    "showingFollowUps": "Showing follow-ups",
+    "needsFollowUpOnly": "Needs follow-up only",
+    "suggestedFollowUp": "Suggested follow-up",
+    "tooEarlyToTell": "Too early to tell",
+    "nudge": {
+      "congratulate": {
+        "label": "Say thank you",
+        "hint": "Consistently present — a word of thanks goes a long way."
+      },
+      "encourage": {
+        "label": "Encourage",
+        "hint": "Coming some weeks — check in warmly."
+      },
+      "remind": {
+        "label": "Reach out",
+        "hint": "Missing recently — a call or visit may help."
+      }
+    }
   },
   "AdminProjects": {
     "newProject": "New project",
@@ -4397,5 +4470,65 @@
     "presetWarm": "Warm",
     "presetCool": "Cool",
     "presetContrast": "Contrast"
+  },
+  "AdminMinistryRequests": {
+    "ministries": "Ministries",
+    "ministry": "Ministry",
+    "title": "Ministry join requests",
+    "lede": "Members asking to join a team. Approving adds them to the ministry straight away. Ministry leaders see requests for their own ministries.",
+    "requestStatus": "Request status",
+    "status": "{status, select, pending {Pending} approved {Approved} rejected {Declined} other {{status}}}",
+    "allMyMinistries": "All my ministries",
+    "panelTitle": "{status, select, pending {Pending} approved {Approved} rejected {Declined} other {{status}}} requests",
+    "loading": "Loading…",
+    "shown": "{count} shown",
+    "emptyPending": "No one is waiting to join",
+    "emptyOther": "No {status, select, approved {approved} rejected {declined} other {{status}}} requests",
+    "emptyPendingBody": "When members ask to join a ministry from the app, their requests appear here.",
+    "member": "Member",
+    "requested": "Requested",
+    "statusHeader": "Status",
+    "decision": "Decision",
+    "approve": "Approve",
+    "decline": "Decline",
+    "declined": "Request declined",
+    "declinedBody": "The member will see it was not approved.",
+    "declineFailed": "Could not decline",
+    "thisMember": "this member",
+    "approveTitle": "Approve join request",
+    "approveDesc": "{member} will join {ministry} from today.",
+    "roleInMinistry": "Role in ministry",
+    "roleInMinistryHint": "Optional, e.g. Singer or Usher."
+  },
+  "AdminCorrections": {
+    "attendance": "Attendance",
+    "title": "Attendance corrections",
+    "lede": "Members who say their attendance was recorded wrongly. Approving updates their record for that service, including finalized totals.",
+    "correctionStatus": "Correction status",
+    "status": "{status, select, pending {Pending} approved {Approved} rejected {Rejected} other {{status}}}",
+    "panelTitle": "{status, select, pending {Pending} approved {Approved} rejected {Rejected} other {{status}}} corrections",
+    "loading": "Loading…",
+    "shown": "{count} shown",
+    "emptyPending": "No corrections to review",
+    "emptyOther": "No {status, select, approved {approved} rejected {rejected} other {{status}}} corrections",
+    "member": "Member",
+    "service": "Service",
+    "asksToBeMarked": "Asks to be marked",
+    "note": "Note",
+    "statusHeader": "Status",
+    "decision": "Decision",
+    "askedOn": "Asked {date}",
+    "presence": "{presence, select, present {Present} absent {Absent} late {Late} other {{presence}}}",
+    "reply": "Reply: {note}",
+    "approved": "Attendance updated",
+    "approvedBody": "{member} is now marked {presence, select, present {present} absent {absent} late {late} other {{presence}}}.",
+    "theMember": "The member",
+    "approveFailed": "Could not approve",
+    "approve": "Approve",
+    "reject": "Reject",
+    "rejectTitle": "Reject correction",
+    "rejectDesc": "The attendance record stays as it is.",
+    "replyToMember": "Reply to the member",
+    "optional": "Optional."
   }
 }

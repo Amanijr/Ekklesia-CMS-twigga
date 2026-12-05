@@ -6,31 +6,27 @@ import { useEffect, useMemo, useState } from 'react';
 import { ApiError, apiFetch } from '@/app/_ekklesia/session';
 import {
   Badge,
-  Button,
   Card,
   CardSubtitle,
   CardTitle,
-  Dialog,
-  DialogFooter,
   EmptyState,
-  Field,
   Metric,
   PageHeader,
   Panel,
-  Select,
   Skeleton,
   StatusPill,
-  Textarea,
   type StatusTone,
   buttonClassName,
+  Button,
+  Dialog,
+  DialogFooter,
+  Field,
+  Textarea,
   useToast,
 } from '@/app/_ekklesia/ui';
 import { Icon } from '@/app/_ekklesia/icons';
 import type { MyAttendance } from '../_shared/api-types';
 import { formatServiceDate } from '../_shared/formatters';
-
-type CalendarEntry = MyAttendance['calendar'][number];
-type RequestedPresence = 'present' | 'absent' | 'late';
 
 export function AttendanceClient(): React.ReactElement {
   const t = useTranslations('MemberAttendance');
@@ -38,7 +34,8 @@ export function AttendanceClient(): React.ReactElement {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [forbidden, setForbidden] = useState(false);
-  const [correcting, setCorrecting] = useState<CalendarEntry | null>(null);
+  const [correcting, setCorrecting] = useState<{ serviceDate: string; sessionId: string } | null>(null);
+  const [requested, setRequested] = useState<Set<string>>(() => new Set());
 
   useEffect(() => {
     let cancelled = false;
@@ -65,7 +62,10 @@ export function AttendanceClient(): React.ReactElement {
     };
   }, [t]);
 
-  const bandCopy = useMemo(() => bandNarrative(data?.band, t), [data?.band, t]);
+  const bandCopy = useMemo(
+    () => bandNarrative(data?.suggestedNudge ?? null, data?.band, t),
+    [data?.suggestedNudge, data?.band, t],
+  );
 
   return (
     <div className="flex flex-col gap-6">
@@ -117,82 +117,32 @@ export function AttendanceClient(): React.ReactElement {
             />
           </div>
 
-          <Card padding="md" className="flex flex-col gap-4">
-            <div className="flex items-start gap-3">
-              <span
-                aria-hidden="true"
-                className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md ${bandCopy.toneClass}`}
-              >
-                <Icon name={bandCopy.icon} size={20} />
-              </span>
-              <div className="min-w-0">
-                <CardTitle>{bandCopy.title}</CardTitle>
-                <CardSubtitle>{bandCopy.message}</CardSubtitle>
-                <p className="mt-2 text-xs text-muted-foreground">
-                  {t('bandHowItWorks')}
+          <Card padding="md" className="flex items-start gap-3">
+            <span
+              aria-hidden="true"
+              className={`inline-flex h-11 w-11 items-center justify-center rounded-md ${bandCopy.toneClass}`}
+            >
+              <Icon name={bandCopy.icon} size={20} />
+            </span>
+            <div>
+              <CardTitle>{bandCopy.title}</CardTitle>
+              <CardSubtitle>{bandCopy.message}</CardSubtitle>
+              {data.noticeCount > 0 ? (
+                <p className="mt-2 inline-flex">
+                  <Badge tone="lavender">
+                    {data.noticeCount === 1
+                      ? t('absenceNote', { count: data.noticeCount })
+                      : t('absenceNotes', { count: data.noticeCount })}
+                  </Badge>
                 </p>
-                {data.noticeCount > 0 ? (
-                  <p className="mt-2 inline-flex">
-                    <Badge tone="lavender">
-                      {data.noticeCount === 1
-                        ? t('absenceNote', { count: data.noticeCount })
-                        : t('absenceNotes', { count: data.noticeCount })}
-                    </Badge>
-                  </p>
-                ) : null}
-              </div>
+              ) : null}
             </div>
-            <ul className="grid gap-2 sm:grid-cols-2">
-              {(
-                [
-                  {
-                    key: 'strong',
-                    label: t('bandLabel_strong'),
-                    hint: t('bandStrongHint'),
-                  },
-                  {
-                    key: 'steady',
-                    label: t('bandLabel_steady'),
-                    hint: t('bandSteadyHint'),
-                  },
-                  {
-                    key: 'light',
-                    label: t('bandLabel_light'),
-                    hint: t('bandLightHint'),
-                  },
-                  {
-                    key: 'absent',
-                    label: t('bandLabel_absent'),
-                    hint: t('bandAbsentHint'),
-                  },
-                ] as const
-              ).map((item) => (
-                <li
-                  key={item.key}
-                  className={`rounded-md border border-border px-3 py-2 text-xs ${
-                    data.band === item.key
-                      ? 'border-[color:var(--ring)] bg-surface-muted'
-                      : 'bg-surface'
-                  }`}
-                >
-                  <span className="font-medium text-foreground">{item.label}</span>
-                  <span className="mt-0.5 block text-muted-foreground">
-                    {item.hint}
-                  </span>
-                </li>
-              ))}
-            </ul>
           </Card>
 
           <Panel
             title={t('serviceHistory')}
             subtitle={t('serviceHistorySubtitle')}
           >
-            <div className="mb-3 flex flex-wrap gap-2 text-xs text-muted-foreground">
-              <LegendChip tone="success" label={t('statusPresent')} />
-              <LegendChip tone="info" label={t('statusNotice')} />
-              <LegendChip tone="neutral" label={t('statusAway')} />
-            </div>
             {data.calendar.length === 0 ? (
               <EmptyState
                 icon="calendar-check"
@@ -205,89 +155,98 @@ export function AttendanceClient(): React.ReactElement {
                 {data.calendar
                   .slice()
                   .reverse()
-                  .slice(0, 24)
+                  .slice(0, 20)
                   .map((entry) => (
                     <li
-                      key={entry.sessionId}
-                      className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
+                      key={entry.serviceDate}
+                      className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0"
                     >
-                      <div className="flex min-w-0 items-center gap-3">
+                      <div className="flex items-center gap-3">
                         <span
                           aria-hidden="true"
-                          className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md ${statusToneBg(entry.status)}`}
+                          className={`inline-flex h-9 w-9 items-center justify-center rounded-md ${statusToneBg(entry.status)}`}
                         >
                           <Icon name={statusIcon(entry.status)} size={16} />
                         </span>
-                        <div className="min-w-0">
+                        <div>
                           <p className="text-sm font-medium text-foreground">
                             {formatServiceDate(entry.serviceDate)}
                           </p>
-                          <p className="truncate text-xs text-muted-foreground">
-                            {entry.eventTitle || t('serviceFallback')}
+                          <p className="text-xs text-muted-foreground">
+                            {statusLabel(entry.status, t)}
                           </p>
                         </div>
                       </div>
-                      <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-                        <StatusPill tone={statusPillTone(entry.status)}>
-                          {statusLabel(entry.status, t)}
-                        </StatusPill>
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => setCorrecting(entry)}
+                      <div className="flex shrink-0 items-center gap-2">
+                        {entry.status === 'absent' && entry.sessionId ? (
+                          requested.has(entry.serviceDate) ? (
+                            <span className="text-xs text-muted-foreground">{t('correctionSent')}</span>
+                          ) : (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() =>
+                                setCorrecting({
+                                  serviceDate: entry.serviceDate,
+                                  sessionId: entry.sessionId!,
+                                })
+                              }
+                            >
+                              {t('iWasThere')}
+                            </Button>
+                          )
+                        ) : null}
+                        {/* The status is also under the date; drop the pill on phones
+                            when the row has an action, so both fit. */}
+                        <span
+                          className={
+                            entry.status === 'absent' && entry.sessionId ? 'hidden sm:inline-flex' : 'inline-flex'
+                          }
                         >
-                          {t('requestCorrection')}
-                        </Button>
+                          <StatusPill tone={statusPillTone(entry.status)}>
+                            {statusLabel(entry.status, t)}
+                          </StatusPill>
+                        </span>
                       </div>
                     </li>
                   ))}
               </ul>
             )}
           </Panel>
-
-          {correcting ? (
-            <CorrectionDialog
-              personId={data.personId}
-              entry={correcting}
-              onClose={() => setCorrecting(null)}
-            />
-          ) : null}
         </>
+      ) : null}
+
+      {correcting && data ? (
+        <CorrectionDialog
+          personId={data.personId}
+          serviceDate={correcting.serviceDate}
+          sessionId={correcting.sessionId}
+          onClose={() => setCorrecting(null)}
+          onSent={() => {
+            setRequested((s) => new Set(s).add(correcting.serviceDate));
+            setCorrecting(null);
+          }}
+        />
       ) : null}
     </div>
   );
 }
 
-function LegendChip({
-  tone,
-  label,
-}: {
-  tone: StatusTone;
-  label: string;
-}): React.ReactElement {
-  return (
-    <span className="inline-flex items-center gap-1.5">
-      <StatusPill tone={tone}>{label}</StatusPill>
-    </span>
-  );
-}
-
 function CorrectionDialog({
   personId,
-  entry,
+  serviceDate,
+  sessionId,
   onClose,
+  onSent,
 }: {
   personId: string;
-  entry: CalendarEntry;
+  serviceDate: string;
+  sessionId: string;
   onClose: () => void;
+  onSent: () => void;
 }): React.ReactElement {
   const t = useTranslations('MemberAttendance');
   const { push } = useToast();
-  const defaultPresence: RequestedPresence =
-    entry.status === 'present' ? 'absent' : 'present';
-  const [requestedPresence, setRequestedPresence] =
-    useState<RequestedPresence>(defaultPresence);
   const [note, setNote] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -300,19 +259,19 @@ function CorrectionDialog({
         method: 'POST',
         json: {
           personId,
-          sessionId: entry.sessionId,
-          requestedPresence,
+          sessionId,
+          requestedPresence: 'present',
           ...(note.trim() ? { note: note.trim() } : {}),
         },
       });
       push({
         tone: 'success',
-        title: t('correctionSentTitle'),
+        title: t('correctionSent'),
         message: t('correctionSentBody'),
       });
-      onClose();
+      onSent();
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : t('correctionFail'));
+      setError(e instanceof ApiError ? e.message : t('sendFail'));
       setSending(false);
     }
   };
@@ -323,11 +282,8 @@ function CorrectionDialog({
       onClose={() => {
         if (!sending) onClose();
       }}
-      title={t('correctionTitle')}
-      description={t('correctionDesc', {
-        date: formatServiceDate(entry.serviceDate),
-        event: entry.eventTitle || t('serviceFallback'),
-      })}
+      title={t('fixMyAttendance')}
+      description={t('fixMyAttendanceDesc', { date: formatServiceDate(serviceDate) })}
       size="sm"
       sheetOnMobile
       footer={
@@ -336,7 +292,7 @@ function CorrectionDialog({
             {t('cancel')}
           </Button>
           <Button loading={sending} onClick={() => void submit()}>
-            {t('submitCorrection')}
+            {t('send')}
           </Button>
         </DialogFooter>
       }
@@ -347,33 +303,13 @@ function CorrectionDialog({
             {error}
           </p>
         ) : null}
-        <p className="text-sm text-muted-foreground">
-          {t('correctionCurrent', {
-            status: statusLabel(entry.status, t),
-          })}
-        </p>
-        <Field label={t('requestedPresence')} required>
-          <Select
-            value={requestedPresence}
-            onChange={(e) =>
-              setRequestedPresence(e.target.value as RequestedPresence)
-            }
-            disabled={sending}
-          >
-            <option value="present">{t('presencePresent')}</option>
-            <option value="late">{t('presenceLate')}</option>
-            <option value="absent">{t('presenceAbsent')}</option>
-          </Select>
-        </Field>
-        <Field label={t('correctionNote')} hint={t('correctionNoteHint')}>
+        <Field label={t('note')} hint={t('correctionNoteHint')}>
           <Textarea
             data-autofocus
             value={note}
             onChange={(e) => setNote(e.target.value)}
             rows={3}
             maxLength={1000}
-            disabled={sending}
-            placeholder={t('correctionNotePlaceholder')}
           />
         </Field>
       </div>
@@ -389,7 +325,7 @@ function AttendanceSkeleton(): React.ReactElement {
         <Skeleton size="block" className="h-28 w-full" radius="md" />
         <Skeleton size="block" className="h-28 w-full" radius="md" />
       </div>
-      <Skeleton size="block" className="h-40 w-full" radius="md" />
+      <Skeleton size="block" className="h-24 w-full" radius="md" />
       <Skeleton size="block" className="h-72 w-full" radius="md" />
     </div>
   );
@@ -414,7 +350,13 @@ function ErrorCard({ message }: { message: string }): React.ReactElement {
 
 type AttendanceT = ReturnType<typeof useTranslations<'MemberAttendance'>>;
 
+/**
+ * Member-facing encouragement. Driven by the API's suggested nudge, with the
+ * attendance band (consistent / irregular / missing / insufficient_data) as a
+ * fallback.
+ */
 function bandNarrative(
+  nudge: 'congratulate' | 'encourage' | 'remind' | null,
   band: string | undefined,
   t: AttendanceT,
 ): {
@@ -423,34 +365,36 @@ function bandNarrative(
   icon: Parameters<typeof Icon>[0]['name'];
   toneClass: string;
 } {
-  switch (band) {
-    case 'strong':
+  const kind =
+    nudge ??
+    (band === 'consistent'
+      ? 'congratulate'
+      : band === 'irregular'
+        ? 'encourage'
+        : band === 'missing'
+          ? 'remind'
+          : null);
+  switch (kind) {
+    case 'congratulate':
       return {
         title: t('steady'),
         message: t('steadyBody'),
         icon: 'heart',
         toneClass: 'tone-sage',
       };
-    case 'steady':
+    case 'encourage':
       return {
         title: t('rhythm'),
         message: t('rhythmBody'),
         icon: 'check-circle',
         toneClass: 'tone-sky',
       };
-    case 'light':
+    case 'remind':
       return {
         title: t('missed'),
         message: t('missedBody'),
         icon: 'heart',
         toneClass: 'tone-peach',
-      };
-    case 'absent':
-      return {
-        title: t('welcomeBack'),
-        message: t('welcomeBackBody'),
-        icon: 'alert',
-        toneClass: 'tone-lavender',
       };
     default:
       return {
