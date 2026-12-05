@@ -6,10 +6,9 @@ import { BrandMark, SkipLink } from '@/app/_ekklesia/ui';
 import './auth-panel.css';
 
 /**
- * Auth shell — FundFlow split structure, Ekklesia colour balance.
- *
- * Charcoal brand rail is slim (~1/5) so ivory/white stays ~65–72% of the view.
- * Gold appears as mark, rule, and soft form wash — not a large fill.
+ * Member-auth shell — mobile-first worship hero + form sheet.
+ * Composition follows `docs/ekklesia/visual-reference-member-side.jpg`.
+ * Real BrandMark only (not the mockup’s alternate ichthys).
  */
 export default async function AuthLayout({
   children,
@@ -20,77 +19,57 @@ export default async function AuthLayout({
   const tCommon = await getTranslations('Common');
 
   return (
-    <div className="flex min-h-screen bg-background text-foreground">
+    <div className="ek-auth-shell flex min-h-screen flex-col bg-background text-foreground">
       <SkipLink />
 
-      <aside
-        className="ek-auth-brand-panel relative hidden w-[min(30%,26rem)] shrink-0 flex-col justify-between overflow-hidden p-8 text-[color:var(--sidebar-foreground)] lg:flex xl:p-10"
-        aria-label={tCommon('appName')}
-      >
-        <div className="pointer-events-none absolute inset-0 opacity-[0.22]">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/brand/imagery/hero-church.jpg"
-            alt=""
-            className="h-full w-full object-cover"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-[color:var(--sidebar-background)] via-[color:var(--sidebar-background)]/75 to-[color:var(--sidebar-background)]/45" />
-        </div>
+      <header className="ek-auth-hero relative isolate shrink-0 overflow-hidden text-[color:var(--sidebar-foreground)]">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/brand/imagery/worship-cross.jpg"
+          alt=""
+          className="absolute inset-0 h-full w-full object-cover"
+        />
+        <div
+          className="absolute inset-0 bg-gradient-to-b from-black/55 via-black/35 to-[color:var(--sidebar-background)]"
+          aria-hidden
+        />
 
-        <div className="relative z-10">
-          <BrandMark
-            href="/"
-            size={36}
-            variant="symbol"
-            surface="dark"
-            withWordmark
-          />
-        </div>
-
-        <div className="relative z-10">
-          <p className="font-[family-name:var(--font-scripture)] text-2xl font-semibold not-italic leading-snug tracking-tight xl:text-[1.75rem]">
-            {t('brandHeadline')}
-          </p>
-          <p className="mt-3 text-sm leading-relaxed text-[color:var(--sidebar-muted)]">
-            {t('brandBody')}
-          </p>
-        </div>
-
-        <p className="relative z-10 text-[10px] uppercase tracking-wide text-[color:var(--sidebar-muted)]">
-          {tCommon('appName')}
-        </p>
-      </aside>
-
-      <div className="ek-auth-form-canvas flex min-w-0 flex-1 flex-col">
-        <header className="flex items-center justify-between gap-3 border-b border-border bg-surface/80 px-5 py-4 backdrop-blur-sm lg:px-10">
-          <BrandMark
-            href="/"
-            size={28}
-            variant="symbol"
-            surface="light"
-          />
-          <div className="flex items-center gap-3">
-            <LocaleSwitcher tone="light" />
+        <div className="relative z-10 flex items-start justify-between gap-3 px-5 pb-10 pt-5 sm:px-8 sm:pb-12 sm:pt-6">
+          <div className="min-w-0">
+            <BrandMark
+              href="/"
+              size={40}
+              variant="symbol"
+              surface="dark"
+              withWordmark
+              subline={t('heroTagline')}
+            />
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <LocaleSwitcher tone="dark" />
             <Link
               href="/sign-in?help=1"
-              className="link-ink text-xs font-medium underline-offset-2 hover:underline focus-ring rounded-sm"
+              className="rounded-sm text-xs font-medium text-white/85 underline-offset-2 hover:text-white hover:underline focus-ring"
             >
               {t('needHelp')}
             </Link>
           </div>
-        </header>
+        </div>
+      </header>
 
+      <div className="ek-auth-sheet relative z-20 -mt-6 flex min-w-0 flex-1 flex-col rounded-t-[1.75rem] bg-[color:var(--background)] shadow-[0_-8px_28px_rgb(23_23_23_/_0.12)] sm:-mt-8">
         <main
           id="main-content"
           tabIndex={-1}
-          className="flex flex-1 flex-col justify-center px-5 py-8 outline-none sm:px-8 lg:px-12 xl:px-16"
+          className="flex flex-1 flex-col px-5 pb-8 pt-8 outline-none sm:px-8 sm:pt-10"
         >
           <div className="ek-auth-form-enter mx-auto w-full max-w-[24rem]">{children}</div>
         </main>
 
-        <footer className="border-t border-border bg-surface/60 px-5 py-4 text-center text-xs text-muted-foreground sm:px-8 lg:text-left">
+        <footer className="border-t border-border/70 px-5 py-4 text-center text-xs text-muted-foreground sm:px-8">
           <p>
-            <span className="font-semibold text-foreground">{tCommon('appName')}</span> ·{' '}
+            <span className="font-semibold text-foreground">{tCommon('appName')}</span>
+            {' · '}
             {t('footerTagline')}
           </p>
           <p className="mt-1">
