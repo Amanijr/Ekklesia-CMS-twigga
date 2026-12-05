@@ -15,6 +15,7 @@ import type { EventRow } from '../../_lib/api-types';
 import { extractValidationErrors } from '../people/form-errors';
 import {
   ATTENDANCE_MODE_OPTIONS,
+  defaultModeForEvent,
   type AttendanceModeOption,
   type AttendanceSession,
 } from './attendance-types';
@@ -66,8 +67,12 @@ export function OpenSessionDialog({
         presetEventId && events.some((e) => e.id === presetEventId)
           ? presetEventId
           : (events[0]?.id ?? '');
+      const preferredEvent =
+        events.find((e) => e.id === preferred) ?? events[0] ?? null;
       setEventId(preferred);
-      setMode('qr_mixed');
+      setMode(
+        preferredEvent ? defaultModeForEvent(preferredEvent) : 'qr_mixed',
+      );
       setFieldErrors({});
       setFormError(null);
       setSubmitting(false);
@@ -167,7 +172,12 @@ export function OpenSessionDialog({
             data-autofocus
             value={eventId}
             disabled={Boolean(presetEventId) || events.length === 0}
-            onChange={(e) => setEventId(e.target.value)}
+            onChange={(e) => {
+              const nextId = e.target.value;
+              setEventId(nextId);
+              const nextEvent = events.find((ev) => ev.id === nextId);
+              if (nextEvent) setMode(defaultModeForEvent(nextEvent));
+            }}
           >
             {events.length === 0 ? (
               <option value="">{ta('noRecentEvents')}</option>

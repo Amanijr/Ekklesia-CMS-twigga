@@ -27,6 +27,28 @@ export interface AttendanceRecord {
   checkInPhone: string | null;
 }
 
+/** Row from `GET /api/v1/attendance/correction-requests`. */
+export interface AttendanceCorrectionRequest {
+  id: string;
+  personId: string;
+  sessionId: string;
+  requestedPresence: string;
+  status: string;
+  note: string | null;
+  resolutionNote: string | null;
+  resolvedByUserId: string | null;
+  resolvedAt: string | null;
+  createdAt: string;
+}
+
+export const PRESENCE_OPTIONS = [
+  { value: 'present', label: 'Present' },
+  { value: 'late', label: 'Late' },
+  { value: 'absent', label: 'Absent' },
+] as const;
+
+export type PresenceValue = (typeof PRESENCE_OPTIONS)[number]['value'];
+
 export const ATTENDANCE_MODE_OPTIONS = [
   {
     value: 'qr_mixed',
@@ -46,3 +68,32 @@ export const ATTENDANCE_MODE_OPTIONS = [
 ] as const;
 
 export type AttendanceModeOption = (typeof ATTENDANCE_MODE_OPTIONS)[number]['value'];
+
+/** Local calendar date as `YYYY-MM-DD` (browser timezone). */
+export function localDateISO(date: Date = new Date()): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+/** Prefer QR + roll call for Sunday services; still choosable elsewhere. */
+export function defaultModeForEvent(event: {
+  eventTypeCode?: string | null;
+  title?: string | null;
+}): AttendanceModeOption {
+  const code = (event.eventTypeCode ?? '').toLowerCase();
+  const title = (event.title ?? '').toLowerCase();
+  if (code.includes('sunday') || title.includes('sunday')) {
+    return 'qr_mixed';
+  }
+  return 'qr_mixed';
+}
+
+/** Mask a phone for guest rows (show last 4 digits when possible). */
+export function maskPhone(phone: string | null | undefined): string | null {
+  if (!phone) return null;
+  const digits = phone.replace(/\D/g, '');
+  if (digits.length < 4) return '••••';
+  return `••••${digits.slice(-4)}`;
+}
