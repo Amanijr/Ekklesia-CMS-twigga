@@ -3,7 +3,11 @@ import { and, asc, desc, eq, gt, ilike, isNull, sql } from 'drizzle-orm';
 import type { Ctx } from '@/platform/auth';
 import type { Db } from '@/platform/db/client';
 import { newId } from '@/platform/db/ids';
-import { people } from '@/modules/people/db-schema';
+import { allocateChurchCode } from '@/modules/organisation/code-sequences';
+import {
+  organisationUsers,
+  people,
+} from '@/modules/people/db-schema';
 import type {
   MembershipApplicationStatus,
   MembershipDecisionOutcome,
@@ -16,6 +20,41 @@ import {
   memberships,
   membershipStatusHistory,
 } from './db-schema';
+
+async function nextMemberCode(db: Db, churchId: string): Promise<string> {
+  return allocateChurchCode(db, churchId, 'member');
+}
+
+/** Assign a display code if the membership does not already have one. */
+export async function ensureMembershipMemberCode(
+  db: Db,
+  ctx: Ctx,
+  membershipId: string,
+): Promise<string | null> {
+  const [row] = await db
+    .select({ id: memberships.id, memberCode: memberships.memberCode })
+    .from(memberships)
+    .where(
+      and(
+        eq(memberships.id, membershipId),
+        eq(memberships.churchId, ctx.churchId),
+        isNull(memberships.deletedAt),
+      ),
+    )
+    .limit(1);
+  if (!row) return null;
+  if (row.memberCode) return row.memberCode;
+  const memberCode = await nextMemberCode(db, ctx.churchId);
+  await db
+    .update(memberships)
+    .set({
+      memberCode,
+      updatedAt: new Date(),
+      updatedBy: ctx.actor.userAccountId,
+    })
+    .where(eq(memberships.id, membershipId));
+  return memberCode;
+}
 
 export async function listMembershipsForChurch(
   db: Db,
@@ -64,6 +103,7 @@ export async function insertMembership(
 ) {
   const id = newId();
   const effectiveFrom = input.effectiveFrom ?? new Date().toISOString().slice(0, 10);
+  const memberCode = await nextMemberCode(db, ctx.churchId);
   await db.insert(memberships).values({
     id,
     churchId: ctx.churchId,
@@ -72,6 +112,7 @@ export async function insertMembership(
     membershipType: input.membershipType,
     status: input.status,
     effectiveFrom,
+    memberCode,
     createdBy: ctx.actor.userAccountId,
     updatedBy: ctx.actor.userAccountId,
   });
@@ -113,6 +154,7 @@ export async function createVisitorMembership(
 ) {
   const id = newId();
   const today = new Date().toISOString().slice(0, 10);
+  const memberCode = await nextMemberCode(db, ctx.churchId);
 
   await db.insert(memberships).values({
     id,
@@ -122,6 +164,7 @@ export async function createVisitorMembership(
     membershipType: options?.membershipType ?? 'individual',
     status: 'visitor',
     effectiveFrom: today,
+    memberCode,
     createdBy: ctx.actor.userAccountId,
     updatedBy: ctx.actor.userAccountId,
   });
@@ -176,6 +219,24 @@ export async function updateMembershipStatus(
     changedByUserId: ctx.actor.userAccountId,
     reason,
   });
+
+  // Keep organisation_users in sync so inactive membership cannot resolve grants.
+  if (toStatus === 'inactive' || toStatus === 'active') {
+    await db
+      .update(organisationUsers)
+      .set({
+        status: toStatus === 'inactive' ? 'inactive' : 'active',
+        updatedBy: ctx.actor.userAccountId,
+        updatedAt: sql`now()`,
+      })
+      .where(
+        and(
+          eq(organisationUsers.churchId, ctx.churchId),
+          eq(organisationUsers.personId, existing.personId),
+          isNull(organisationUsers.deletedAt),
+        ),
+      );
+  }
 
   return getMembershipById(db, ctx, membershipId);
 }
@@ -320,6 +381,7 @@ export async function activateMembershipForPerson(
 
   if (!existing) {
     const id = newId();
+    const memberCode = await nextMemberCode(db, ctx.churchId);
     await db.insert(memberships).values({
       id,
       churchId: ctx.churchId,
@@ -328,6 +390,7 @@ export async function activateMembershipForPerson(
       membershipType: 'individual',
       status: 'active',
       effectiveFrom: today,
+      memberCode,
       createdBy: ctx.actor.userAccountId,
       updatedBy: ctx.actor.userAccountId,
     });
