@@ -1,5 +1,9 @@
+import { and, eq, isNull } from 'drizzle-orm';
+
+import { userAccounts } from '@/modules/people/db-schema';
 import { getDb } from '@/platform/db/client';
 import { getEnv } from '@/platform/config';
+import { isUsableUserAccountStatus } from './account-status';
 import { getAuth } from './better-auth';
 import { readDevSession } from './dev-session';
 import type { SessionClaims } from './require-ctx';
@@ -35,6 +39,20 @@ export async function resolveSessionClaims(
         null;
 
       const db = getDb();
+      const [accountRow] = await db
+        .select({ status: userAccounts.status })
+        .from(userAccounts)
+        .where(
+          and(
+            eq(userAccounts.id, userAccountId),
+            isNull(userAccounts.deletedAt),
+          ),
+        )
+        .limit(1);
+      if (!accountRow || !isUsableUserAccountStatus(accountRow.status)) {
+        return null;
+      }
+
       const platformOp = await findActivePlatformOperator(db, userAccountId);
       const isPlatformOperator = platformOp !== null;
 
