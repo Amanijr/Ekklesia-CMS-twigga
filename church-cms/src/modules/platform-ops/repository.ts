@@ -394,12 +394,10 @@ export async function deletePlatformAudit(
     const deleted = await db
       .delete(platformAuditEvents)
       .where(lte(platformAuditEvents.createdAt, before))
-      .returning({ id: platformAuditEvents.id });
+      .returning();
     return deleted.length;
   }
-  const deleted = await db
-    .delete(platformAuditEvents)
-    .returning({ id: platformAuditEvents.id });
+  const deleted = await db.delete(platformAuditEvents).returning();
   return deleted.length;
 }
 
@@ -411,12 +409,10 @@ export async function deleteTenantAudit(
     const deleted = await db
       .delete(auditEvents)
       .where(lte(auditEvents.createdAt, before))
-      .returning({ id: auditEvents.id });
+      .returning();
     return deleted.length;
   }
-  const deleted = await db
-    .delete(auditEvents)
-    .returning({ id: auditEvents.id });
+  const deleted = await db.delete(auditEvents).returning();
   return deleted.length;
 }
 
