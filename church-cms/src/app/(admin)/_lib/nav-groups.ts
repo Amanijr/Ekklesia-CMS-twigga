@@ -177,25 +177,76 @@ export function buildAdminGroups(
   const financeItems: NavItem[] = [];
   if (
     moduleOn(modules, 'finance') &&
-    anyOf('funds:read', 'offerings:write', 'pledges:read', 'finance_reports:read')
+    anyOf(
+      'funds:read',
+      'offerings:read',
+      'offerings:write',
+      'offerings:verify',
+      'pledges:read',
+      'finance_reports:read',
+    )
   ) {
     financeItems.push(
       { label: labels.financeOverview, hint: labels.financeOverviewHint, href: '/admin/finance', icon: 'wallet' },
       { label: labels.offerings, hint: labels.offeringsHint, href: '/admin/finance/offerings', icon: 'coin' },
       { label: labels.funds, hint: labels.fundsHint, href: '/admin/finance/funds', icon: 'briefcase' },
       { label: labels.pledges, hint: labels.pledgesHint, href: '/admin/finance/pledges', icon: 'hand' },
+      {
+        label: labels.givingQueries,
+        hint: labels.givingQueriesHint,
+        href: '/admin/finance/giving-queries',
+        icon: 'inbox',
+      },
     );
   }
-  if (moduleOn(modules, 'finance') && anyOf('disbursements:request', 'disbursements:approve', 'finance_reports:read')) {
+  if (
+    moduleOn(modules, 'finance') &&
+    anyOf(
+      'partnerships:confidential_read',
+      'partnerships:approve',
+      'partnerships:aggregate_read',
+    )
+  ) {
+    financeItems.push({
+      label: labels.partnerships,
+      hint: labels.partnershipsHint,
+      href: '/admin/finance/partnerships',
+      icon: 'hand',
+    });
+  }
+  if (moduleOn(modules, 'finance') && anyOf('disbursements:request', 'disbursements:approve', 'disbursements:pay', 'finance_reports:read')) {
     financeItems.push({ label: labels.expenses, hint: labels.expensesHint, href: '/admin/finance/expenses', icon: 'card' });
+    financeItems.push({
+      label: labels.financeAid,
+      hint: labels.financeAidHint,
+      href: '/admin/finance/aid',
+      icon: 'hand',
+    });
   }
   if (moduleOn(modules, 'finance') && anyOf('journals:read', 'journals:draft', 'journals:post')) {
     financeItems.push({ label: labels.journals, hint: labels.journalsHint, href: '/admin/finance/journals', icon: 'book' });
   }
-  if (moduleOn(modules, 'finance') && anyOf('budgets:read', 'budgets:write', 'finance_reports:read')) {
+  if (
+    moduleOn(modules, 'finance') &&
+    anyOf('transfers:write', 'accounts:read', 'funds:read', 'finance_reports:read')
+  ) {
+    financeItems.push({
+      label: labels.cashbook,
+      hint: labels.cashbookHint,
+      href: '/admin/finance/cashbook',
+      icon: 'wallet',
+    });
+  }
+  if (moduleOn(modules, 'finance') && anyOf('budgets:read', 'budgets:write', 'budgets:approve', 'finance_reports:read')) {
     financeItems.push({ label: labels.budgets, hint: labels.budgetsHint, href: '/admin/finance/budgets', icon: 'chart' });
   }
-  if (moduleOn(modules, 'finance') && anyOf('accounts:read', 'accounts:write', 'periods:write')) {
+  if (moduleOn(modules, 'finance') && anyOf('accounts:read', 'accounts:write', 'periods:write', 'funds:write')) {
+    financeItems.push({
+      label: labels.financeSettings,
+      hint: labels.financeSettingsHint,
+      href: '/admin/finance/settings',
+      icon: 'settings',
+    });
     financeItems.push({ label: labels.accounts, hint: labels.accountsHint, href: '/admin/finance/accounts', icon: 'tag' });
   }
   if (financeItems.length > 0) {
@@ -203,6 +254,22 @@ export function buildAdminGroups(
   }
 
   const commsItems: NavItem[] = [];
+  if (
+    moduleOn(modules, 'pastoral') &&
+    (can(permissions, 'pastoral_content:read') ||
+      can(permissions, 'pastoral_content:write') ||
+      can(permissions, 'pastoral_content:upload') ||
+      can(permissions, 'pastoral_content:moderate') ||
+      can(permissions, 'pastoral_content:publish') ||
+      can(permissions, 'pastoral_media:manage'))
+  ) {
+    commsItems.push({
+      label: labels.pastoralContent,
+      hint: labels.pastoralContentHint,
+      href: '/admin/pastoral',
+      icon: 'book',
+    });
+  }
   if (
     moduleOn(modules, 'messaging') &&
     (can(permissions, 'announcements:write') ||
@@ -240,6 +307,22 @@ export function buildAdminGroups(
   }
 
   const governanceItems: NavItem[] = [];
+  if (
+    anyOf(
+      'memberships:approve',
+      'announcements:publish',
+      'church:update',
+      'participations:approve',
+      'units:write',
+    )
+  ) {
+    governanceItems.push({
+      label: labels.care,
+      hint: labels.careHint,
+      href: '/admin/care',
+      icon: 'heart',
+    });
+  }
   if (anyOf('disbursements:approve', 'disbursements:request', 'announcements:publish', 'memberships:approve')) {
     governanceItems.push({ label: labels.approvals, hint: labels.approvalsHint, href: '/admin/approvals', icon: 'check-circle' });
   }
@@ -261,11 +344,17 @@ export function buildAdminGroups(
     settingsItems.push({
       label: labels.churchProfile,
       hint: labels.churchProfileHint,
-      href: '/admin/settings',
-      icon: 'settings',
+      href: '/admin/church-profile',
+      icon: 'church',
     });
   }
   if (anyOf('roles:read', 'roles:assign')) {
+    settingsItems.push({
+      label: labels.settingsAccess,
+      hint: labels.settingsAccessHint,
+      href: '/admin/settings',
+      icon: 'settings',
+    });
     settingsItems.push({
       label: labels.rolesAccess,
       hint: labels.rolesAccessHint,
