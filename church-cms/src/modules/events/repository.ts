@@ -96,6 +96,7 @@ export async function insertEvent(db: Db, ctx: Ctx, body: CreateEventBody) {
     organisationalUnitId: body.organisationalUnitId,
     title: body.title,
     description: body.description,
+    location: body.location,
     serviceDate: body.serviceDate,
     startsAt: body.startsAt ? new Date(body.startsAt) : null,
     endsAt: body.endsAt ? new Date(body.endsAt) : null,
@@ -114,6 +115,7 @@ export async function updateEvent(
   patch: {
     title?: string;
     description?: string | null;
+    location?: string | null;
     serviceDate?: string;
     eventTypeId?: string | null;
     organisationalUnitId?: string | null;
@@ -282,6 +284,77 @@ export async function insertAttendanceRecord(
   return id;
 }
 
+/** Staff roll-call / manual: insert or update presence on (session_id, person_id). */
+export async function upsertAttendanceRecord(
+  db: Db,
+  ctx: Ctx,
+  sessionId: string,
+  body: RecordAttendanceBody,
+): Promise<{ id: string; created: boolean }> {
+  const id = newId();
+  const now = new Date();
+  const inserted = await db
+    .insert(attendanceRecords)
+    .values({
+      id,
+      sessionId,
+      personId: body.personId,
+      presence: body.presence,
+      source: body.source,
+      checkedInAt: now,
+      createdBy: ctx.actor.userAccountId,
+      updatedBy: ctx.actor.userAccountId,
+    })
+    .onConflictDoUpdate({
+      target: [attendanceRecords.sessionId, attendanceRecords.personId],
+      set: {
+        presence: body.presence,
+        source: body.source,
+        checkedInAt: now,
+        updatedBy: ctx.actor.userAccountId,
+        updatedAt: now,
+        deletedAt: null,
+      },
+    })
+    .returning();
+
+  const row = inserted[0];
+  if (!row) {
+    // Fallback for drivers that omit returning on upsert.
+    const [existing] = await db
+      .select({ id: attendanceRecords.id })
+      .from(attendanceRecords)
+      .where(
+        and(
+          eq(attendanceRecords.sessionId, sessionId),
+          eq(attendanceRecords.personId, body.personId),
+          isNull(attendanceRecords.deletedAt),
+        ),
+      )
+      .limit(1);
+    return { id: existing?.id ?? id, created: false };
+  }
+
+  return { id: row.id, created: row.id === id };
+}
+
+export async function reopenAttendanceSession(db: Db, ctx: Ctx, sessionId: string) {
+  await db
+    .update(attendanceSessions)
+    .set({
+      status: 'open',
+      finalizedAt: null,
+      updatedBy: ctx.actor.userAccountId,
+      updatedAt: new Date(),
+    })
+    .where(
+      and(
+        eq(attendanceSessions.id, sessionId),
+        eq(attendanceSessions.churchId, ctx.churchId),
+      ),
+    );
+}
+
 export async function countAttendanceRecords(db: Db, sessionId: string) {
   const [row] = await db
     .select({ value: count() })
@@ -398,9 +471,89 @@ export async function upsertDayAggregateForSession(
   const event = await getEventById(db, ctx, session.eventId);
   if (!event) return;
 
-  const summary = await getAttendanceSummary(db, sessionId);
-  const recordTotal = await countAttendanceRecords(db, sessionId);
-  const sessionTotal = summary?.totalCount ?? Number(recordTotal);
+  // Recompute the whole service date from all sessions that day so dashboard
+  // Men/Women/Children/Visitors stay accurate (visitors = overlay, not added).
+  const dayRows = await db.execute(sql`
+    SELECT s.id AS "sessionId",
+           (sum.id IS NOT NULL) AS "hasSummary",
+           coalesce(sum.men_count, 0)::int AS "menCount",
+           coalesce(sum.women_count, 0)::int AS "womenCount",
+           coalesce(sum.children_count, 0)::int AS "childrenCount",
+           coalesce(sum.visitors_count, 0)::int AS "visitorsCount",
+           (
+             SELECT count(*)::int
+             FROM attendance_records r
+             WHERE r.session_id = s.id
+               AND r.deleted_at IS NULL
+               AND r.presence IN ('present', 'late')
+           )::int AS "recordTotal"
+    FROM attendance_sessions s
+    JOIN events e ON e.id = s.event_id
+    LEFT JOIN attendance_summaries sum
+      ON sum.session_id = s.id AND sum.deleted_at IS NULL
+    WHERE s.church_id = ${ctx.churchId}::uuid
+      AND s.deleted_at IS NULL
+      AND e.service_date = ${event.serviceDate}
+  `);
+  const rows = Array.isArray(dayRows)
+    ? dayRows
+    : ((dayRows as { rows?: unknown[] }).rows ?? []);
+
+  type SessionSlice = {
+    men: number;
+    women: number;
+    children: number;
+    visitors: number;
+    total: number;
+    hasSummary: boolean;
+  };
+  const sessions: Record<string, SessionSlice> = {};
+  let men = 0;
+  let women = 0;
+  let children = 0;
+  let visitors = 0;
+  let anySummary = false;
+  let recordFallbackTotal = 0;
+
+  for (const raw of rows) {
+    const r = raw as Record<string, unknown>;
+    const id = String(r.sessionId);
+    const hasSummary = Boolean(r.hasSummary);
+    const m = Number(r.menCount ?? 0);
+    const w = Number(r.womenCount ?? 0);
+    const c = Number(r.childrenCount ?? 0);
+    const v = Number(r.visitorsCount ?? 0);
+    const recordTotal = Number(r.recordTotal ?? r.totalCount ?? 0);
+    const bodyTotal = m + w + c;
+    const total = hasSummary ? bodyTotal : recordTotal;
+    sessions[id] = {
+      men: hasSummary ? m : 0,
+      women: hasSummary ? w : 0,
+      children: hasSummary ? c : 0,
+      visitors: hasSummary ? v : 0,
+      total,
+      hasSummary,
+    };
+    if (hasSummary) {
+      anySummary = true;
+      men += m;
+      women += w;
+      children += c;
+      visitors += v;
+    }
+    recordFallbackTotal += recordTotal;
+  }
+
+  const totalCount = anySummary ? men + women + children : recordFallbackTotal;
+
+  const breakdown = {
+    men: anySummary ? men : 0,
+    women: anySummary ? women : 0,
+    children: anySummary ? children : 0,
+    visitors: anySummary ? visitors : 0,
+    total: totalCount,
+    sessions,
+  };
 
   const [existing] = await db
     .select()
@@ -413,16 +566,6 @@ export async function upsertDayAggregateForSession(
       ),
     )
     .limit(1);
-
-  const prevBreakdown =
-    existing && typeof existing.breakdown === 'object' && existing.breakdown
-      ? (existing.breakdown as Record<string, number>)
-      : {};
-  const breakdown = {
-    ...prevBreakdown,
-    [sessionId]: sessionTotal,
-  };
-  const totalCount = Object.values(breakdown).reduce((s, n) => s + Number(n || 0), 0);
 
   if (existing) {
     await db
@@ -568,6 +711,7 @@ export async function insertGuestPerson(
   ctx: Ctx,
   displayName: string,
   phone?: string,
+  gender?: 'female' | 'male',
 ) {
   const personId = newId();
   const { people, personContacts } = await import('@/modules/people/db-schema');
@@ -575,6 +719,7 @@ export async function insertGuestPerson(
   await db.insert(people).values({
     id: personId,
     displayName,
+    gender: gender ?? null,
     createdBy: ctx.actor.userAccountId,
     updatedBy: ctx.actor.userAccountId,
   });
@@ -602,17 +747,60 @@ export async function insertGuestPerson(
   return personId;
 }
 
+/** Refresh display name / gender on phone-matched people when check-in provides them. */
+export async function refreshPersonFromCheckIn(
+  db: Db,
+  ctx: Ctx,
+  personId: string,
+  opts: { name?: string; gender?: 'female' | 'male' },
+) {
+  const { people } = await import('@/modules/people/db-schema');
+  const [row] = await db
+    .select({
+      displayName: people.displayName,
+      gender: people.gender,
+    })
+    .from(people)
+    .where(eq(people.id, personId))
+    .limit(1);
+  if (!row) return;
+
+  const next: {
+    displayName?: string;
+    gender?: string;
+    updatedBy: string | null;
+    updatedAt: Date;
+  } = {
+    updatedBy: ctx.actor.userAccountId,
+    updatedAt: new Date(),
+  };
+  const stub =
+    !row.displayName ||
+    /^qr guest$/i.test(row.displayName.trim()) ||
+    row.displayName.trim().length < 2;
+  if (opts.name && stub) next.displayName = opts.name;
+  if (opts.gender && !row.gender) next.gender = opts.gender;
+
+  if (next.displayName || next.gender) {
+    await db.update(people).set(next).where(eq(people.id, personId));
+  }
+}
+
 export async function upsertQrAttendanceRecord(
   db: Db,
   ctx: Ctx,
   sessionId: string,
   personId: string,
-  checkInName?: string,
-  checkInPhone?: string,
+  opts: {
+    checkInName?: string;
+    checkInPhone?: string;
+    ageBand: 'adult' | 'child';
+    gender: 'female' | 'male';
+  },
 ) {
   const id = newId();
-  // Race-safe: concurrent double-scans for the same person hit the unique
-  // (session_id, person_id) index and resolve to the existing row.
+  const now = new Date();
+  // Race-safe upsert: refresh demography on repeat scans.
   const inserted = await db
     .insert(attendanceRecords)
     .values({
@@ -621,21 +809,58 @@ export async function upsertQrAttendanceRecord(
       personId,
       presence: 'present',
       source: 'qr',
-      checkInName,
-      checkInPhone,
+      checkInName: opts.checkInName,
+      checkInPhone: opts.checkInPhone,
+      ageBand: opts.ageBand,
+      gender: opts.gender,
+      checkedInAt: now,
       createdBy: ctx.actor.userAccountId,
       updatedBy: ctx.actor.userAccountId,
     })
-    .onConflictDoNothing({
+    .onConflictDoUpdate({
       target: [attendanceRecords.sessionId, attendanceRecords.personId],
+      set: {
+        presence: 'present',
+        source: 'qr',
+        checkInName: opts.checkInName,
+        checkInPhone: opts.checkInPhone,
+        ageBand: opts.ageBand,
+        gender: opts.gender,
+        checkedInAt: now,
+        updatedBy: ctx.actor.userAccountId,
+        updatedAt: now,
+        deletedAt: null,
+      },
     })
-    // `Db` is a pg | neon-http union; partial `.returning({...})` does not
-    // resolve across it, so return the full row and read `id`.
     .returning();
-  if (inserted[0]) return inserted[0].id;
+  return inserted[0]?.id ?? id;
+}
 
-  const [existing] = await db
-    .select({ id: attendanceRecords.id })
+/** Fill age_band/gender on a record from Person DOB/gender when missing. */
+export async function enrichRecordDemographyFromPerson(
+  db: Db,
+  ctx: Ctx,
+  sessionId: string,
+  personId: string,
+) {
+  const { people } = await import('@/modules/people/db-schema');
+  const { isAdult } = await import('@/modules/people/adulthood');
+  const [person] = await db
+    .select({
+      gender: people.gender,
+      dateOfBirth: people.dateOfBirth,
+    })
+    .from(people)
+    .where(eq(people.id, personId))
+    .limit(1);
+  if (!person) return;
+
+  const [record] = await db
+    .select({
+      id: attendanceRecords.id,
+      ageBand: attendanceRecords.ageBand,
+      gender: attendanceRecords.gender,
+    })
     .from(attendanceRecords)
     .where(
       and(
@@ -645,7 +870,87 @@ export async function upsertQrAttendanceRecord(
       ),
     )
     .limit(1);
-  return existing?.id ?? id;
+  if (!record) return;
+
+  const next: {
+    ageBand?: string;
+    gender?: string;
+    updatedBy: string | null;
+    updatedAt: Date;
+  } = {
+    updatedBy: ctx.actor.userAccountId,
+    updatedAt: new Date(),
+  };
+  if (!record.ageBand && person.dateOfBirth) {
+    next.ageBand = isAdult(person.dateOfBirth) ? 'adult' : 'child';
+  }
+  if (!record.gender && person.gender) {
+    next.gender = person.gender;
+  }
+  if (next.ageBand || next.gender) {
+    await db
+      .update(attendanceRecords)
+      .set(next)
+      .where(eq(attendanceRecords.id, record.id));
+  }
+}
+
+/**
+ * Derive Men/Women/Children/Visitors from named present|late records.
+ * Visitors are an overlay (membership status=visitor), not added into total.
+ */
+export async function recomputeAttendanceSummaryFromRecords(
+  db: Db,
+  ctx: Ctx,
+  sessionId: string,
+) {
+  const result = await db.execute(sql`
+    SELECT
+      count(*) FILTER (
+        WHERE r.presence IN ('present', 'late')
+          AND r.age_band = 'adult'
+          AND r.gender = 'male'
+      )::int AS men,
+      count(*) FILTER (
+        WHERE r.presence IN ('present', 'late')
+          AND r.age_band = 'adult'
+          AND r.gender = 'female'
+      )::int AS women,
+      count(*) FILTER (
+        WHERE r.presence IN ('present', 'late')
+          AND r.age_band = 'child'
+      )::int AS children,
+      count(*) FILTER (
+        WHERE r.presence IN ('present', 'late')
+          AND EXISTS (
+            SELECT 1 FROM memberships m
+            WHERE m.person_id = r.person_id
+              AND m.church_id = ${ctx.churchId}::uuid
+              AND m.status = 'visitor'
+              AND m.deleted_at IS NULL
+          )
+      )::int AS visitors
+    FROM attendance_records r
+    WHERE r.session_id = ${sessionId}::uuid
+      AND r.deleted_at IS NULL
+  `);
+  const rows = Array.isArray(result)
+    ? result
+    : ((result as { rows?: Record<string, unknown>[] }).rows ?? []);
+  const row = (rows[0] ?? {}) as Record<string, unknown>;
+  const menCount = Number(row.men ?? 0);
+  const womenCount = Number(row.women ?? 0);
+  const childrenCount = Number(row.children ?? 0);
+  const visitorsCount = Number(row.visitors ?? 0);
+  const totalCount = menCount + womenCount + childrenCount;
+
+  await upsertAttendanceSummary(db, ctx, sessionId, {
+    menCount,
+    womenCount,
+    childrenCount,
+    visitorsCount,
+    totalCount,
+  });
 }
 
 export async function upsertAttendancePresence(
@@ -842,6 +1147,34 @@ export async function listFinalizedServiceDates(
   return rowsOf(result).map((r) => String(r.serviceDate));
 }
 
+/** Finalized sessions in a window — one row per session for member calendar / corrections. */
+export async function listFinalizedSessionsInWindow(
+  db: Db,
+  ctx: Ctx,
+  from: string,
+  to: string,
+) {
+  const result = await db.execute(sql`
+    SELECT s.id AS "sessionId",
+           e.service_date AS "serviceDate",
+           e.title AS "eventTitle"
+    FROM attendance_sessions s
+    JOIN events e ON e.id = s.event_id
+    WHERE s.church_id = ${ctx.churchId}::uuid
+      AND s.status = 'finalized'
+      AND s.deleted_at IS NULL
+      AND e.deleted_at IS NULL
+      AND e.service_date >= ${from}
+      AND e.service_date <= ${to}
+    ORDER BY e.service_date, e.title
+  `);
+  return rowsOf(result).map((r) => ({
+    sessionId: String(r.sessionId),
+    serviceDate: String(r.serviceDate),
+    eventTitle: String(r.eventTitle),
+  }));
+}
+
 export async function listPersonPresenceByDate(
   db: Db,
   ctx: Ctx,
@@ -868,6 +1201,37 @@ export async function listPersonPresenceByDate(
   return rowsOf(result).map((r) => ({
     serviceDate: String(r.serviceDate),
     present: Boolean(r.present),
+  }));
+}
+
+/** Presence for a person keyed by attendance session (for correction CTAs). */
+export async function listPersonPresenceBySession(
+  db: Db,
+  ctx: Ctx,
+  personId: string,
+  from: string,
+  to: string,
+) {
+  const result = await db.execute(sql`
+    SELECT ar.session_id AS "sessionId",
+           bool_or(ar.presence IN ('present', 'late')) AS present,
+           (array_agg(ar.presence ORDER BY ar.updated_at DESC))[1] AS "recordedPresence"
+    FROM attendance_records ar
+    JOIN attendance_sessions s ON s.id = ar.session_id
+    JOIN events e ON e.id = s.event_id
+    WHERE s.church_id = ${ctx.churchId}::uuid
+      AND ar.person_id = ${personId}::uuid
+      AND ar.deleted_at IS NULL
+      AND s.deleted_at IS NULL
+      AND e.deleted_at IS NULL
+      AND e.service_date >= ${from}
+      AND e.service_date <= ${to}
+    GROUP BY ar.session_id
+  `);
+  return rowsOf(result).map((r) => ({
+    sessionId: String(r.sessionId),
+    present: Boolean(r.present),
+    recordedPresence: r.recordedPresence ? String(r.recordedPresence) : null,
   }));
 }
 
