@@ -1,11 +1,21 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Ekklesia">
   <title>Ekklesia</title>
-  <rect width="512" height="512" rx="112" fill="#0A0A0A"/>
-  <g fill="none" stroke="#DCC47B" stroke-width="12" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M78 255 C88.7 241.7 98 226.2 110 215 C122 203.8 135 195.2 150 188 C165 180.8 181.7 174.2 200 172 C218.3 169.8 240 171.3 260 175 C280 178.7 303.3 185.8 320 194 C336.7 202.2 349.2 215 360 224 C370.8 233 376.7 247 385 248 C393.3 249 402.2 238.2 410 230 C417.8 221.8 424.7 209.3 432 199"/>
-    <path d="M78 255 C88.7 267.3 98 281.2 110 292 C122 302.8 138 313.7 150 320 C162 326.3 171.3 326.7 182 330"/>
-    <path d="M208 338 C225.3 337.7 241.3 340.8 260 337 C278.7 333.2 303.3 323.3 320 315 C336.7 306.7 349.2 294.8 360 287 C370.8 279.2 376.7 269.3 385 268 C393.3 266.7 402.2 271.7 410 279 C417.8 286.3 424.7 301 432 312"/>
-    <path d="M180.5 214 V328 M150 244 H224"/>
+  <!-- Transparent canvas — no black squircle (reads cleanly in browser tabs). -->
+  <defs>
+    <linearGradient id="fav-gold" x1="80" y1="160" x2="420" y2="360" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#F7EFD8"/>
+      <stop offset="0.28" stop-color="#E8D4A0"/>
+      <stop offset="0.62" stop-color="#C9A55C"/>
+      <stop offset="1" stop-color="#A8863F"/>
+    </linearGradient>
+  </defs>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <g stroke="url(#fav-gold)" stroke-width="12">
+      <path d="M78 255 C88.7 241.7 98 226.2 110 215 C122 203.8 135 195.2 150 188 C165 180.8 181.7 174.2 200 172 C218.3 169.8 240 171.3 260 175 C280 178.7 303.3 185.8 320 194 C336.7 202.2 349.2 215 360 224 C370.8 233 376.7 247 385 248 C393.3 249 402.2 238.2 410 230 C417.8 221.8 424.7 209.3 432 199"/>
+      <path d="M78 255 C88.7 267.3 98 281.2 110 292 C122 302.8 138 313.7 150 320 C162 326.3 171.3 326.7 182 330"/>
+      <path d="M208 338 C225.3 337.7 241.3 340.8 260 337 C278.7 333.2 303.3 323.3 320 315 C336.7 306.7 349.2 294.8 360 287 C370.8 279.2 376.7 269.3 385 268 C393.3 266.7 402.2 271.7 410 279 C417.8 286.3 424.7 301 432 312"/>
+      <path d="M180.5 214 V328 M150 244 H224"/>
+    </g>
   </g>
 </svg>
