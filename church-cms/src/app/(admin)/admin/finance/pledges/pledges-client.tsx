@@ -6,6 +6,8 @@ import { apiFetch, ApiError, useLoadEffect } from '@/app/_ekklesia/session';
 import {
   Button,
   EmptyState,
+  Field,
+  Input,
   Metric,
   PageHeader,
   Panel,
@@ -23,7 +25,9 @@ import {
   TR,
   useToast,
 } from '@/app/_ekklesia/ui';
+import { FormDialog } from '../../../_components/kit';
 import type { Fund, Pledge } from '../../../_lib/api-types';
+import { toMinorUnits } from '../../../_lib/errors';
 import { formatDate, formatMoney, titleCase } from '../../../_lib/format';
 import { asList } from '../../../_lib/list';
 import { AddFollowUpDialog } from './add-follow-up-dialog';
@@ -46,6 +50,7 @@ export function PledgesClient(): React.ReactElement {
   const [followUpPledgeId, setFollowUpPledgeId] = useState<string | null>(
     null,
   );
+  const [applyPledge, setApplyPledge] = useState<Pledge | null>(null);
 
   const load = useCallback(async (): Promise<void> => {
     setLoading(true);
@@ -255,13 +260,22 @@ export function PledgesClient(): React.ReactElement {
                       <TD>
                         {p.status !== 'cancelled' &&
                         p.status !== 'fulfilled' ? (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => setFollowUpPledgeId(p.id)}
-                          >
-                            {tf('followUp')}
-                          </Button>
+                          <div className="flex flex-wrap justify-end gap-1">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => setApplyPledge(p)}
+                            >
+                              {tf('applyReceipt')}
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => setFollowUpPledgeId(p.id)}
+                            >
+                              {tf('followUp')}
+                            </Button>
+                          </div>
                         ) : null}
                       </TD>
                     </TR>
@@ -300,6 +314,22 @@ export function PledgesClient(): React.ReactElement {
           });
         }}
       />
+
+      {applyPledge ? (
+        <ApplyReceiptDialog
+          pledge={applyPledge}
+          onClose={() => setApplyPledge(null)}
+          onApplied={() => {
+            push({
+              tone: 'success',
+              title: tf('receiptApplied'),
+              message: formatMoney(applyPledge.amountMinor, applyPledge.currency),
+            });
+            setApplyPledge(null);
+            void load();
+          }}
+        />
+      ) : null}
     </div>
   );
 }
@@ -317,4 +347,70 @@ function statusTone(
     default:
       return 'neutral';
   }
+}
+
+function ApplyReceiptDialog({
+  pledge,
+  onClose,
+  onApplied,
+}: {
+  pledge: Pledge;
+  onClose: () => void;
+  onApplied: () => void;
+}): React.ReactElement {
+  const tf = useTranslations('AdminFinance');
+  const outstanding = Math.max(
+    0,
+    (pledge.amountMinor ?? 0) - (pledge.appliedMinor ?? 0),
+  );
+  const [journalId, setJournalId] = useState('');
+  const [amount, setAmount] = useState(
+    outstanding > 0 ? String(outstanding / 100) : '',
+  );
+
+  return (
+    <FormDialog
+      title={tf('applyReceiptTitle')}
+      description={tf('applyReceiptDesc')}
+      submitLabel={tf('applyReceiptSubmit')}
+      size="sm"
+      onClose={onClose}
+      validate={() => {
+        const e: Record<string, string> = {};
+        if (!journalId.trim()) e.journalId = tf('journalId');
+        if (toMinorUnits(amount) === null) e.amountMinor = tf('amountGreaterThanZero');
+        return e;
+      }}
+      onSubmit={async () => {
+        await apiFetch(`/api/v1/pledges/${pledge.id}/applications`, {
+          method: 'POST',
+          json: {
+            journalId: journalId.trim(),
+            amountMinor: toMinorUnits(amount),
+          },
+        });
+        onApplied();
+      }}
+    >
+      {(errors) => (
+        <>
+          <Field label={tf('journalId')} required error={errors.journalId}>
+            <Input
+              data-autofocus
+              value={journalId}
+              onChange={(e) => setJournalId(e.target.value)}
+              placeholder="uuid"
+            />
+          </Field>
+          <Field label={tf('amount')} required error={errors.amountMinor}>
+            <Input
+              inputMode="decimal"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+            />
+          </Field>
+        </>
+      )}
+    </FormDialog>
+  );
 }
