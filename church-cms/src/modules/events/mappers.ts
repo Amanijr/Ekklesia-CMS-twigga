@@ -31,6 +31,7 @@ export function toEventResponse(
     id: row.id,
     title: row.title,
     description: row.description ?? null,
+    location: row.location ?? null,
     serviceDate: row.serviceDate,
     eventTypeId: row.eventTypeId,
     eventTypeCode: extras?.eventTypeCode ?? null,
