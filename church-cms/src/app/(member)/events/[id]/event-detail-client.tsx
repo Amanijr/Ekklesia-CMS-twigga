@@ -255,6 +255,13 @@ export function EventDetailClient({
         lede={event.description ?? undefined}
       />
 
+      {event.location ? (
+        <p className="inline-flex items-center gap-2 text-sm text-muted-foreground">
+          <Icon name="pin" size={16} />
+          {event.location}
+        </p>
+      ) : null}
+
       <Card
         padding="md"
         className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"
