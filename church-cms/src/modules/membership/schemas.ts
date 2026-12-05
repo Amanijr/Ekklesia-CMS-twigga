@@ -80,6 +80,7 @@ export const membershipResponseSchema = z.object({
   status: z.enum(MEMBERSHIP_STATUSES),
   effectiveFrom: z.string(),
   effectiveTo: z.string().nullable(),
+  memberCode: z.string().nullable(),
 });
 
 export type MembershipResponse = z.infer<typeof membershipResponseSchema>;
