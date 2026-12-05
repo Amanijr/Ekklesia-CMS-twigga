@@ -1,8 +1,11 @@
-import { createHash, randomBytes, randomInt } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { and, desc, eq, ilike, isNull, or, sql } from 'drizzle-orm';
 
 import type { Ctx } from '@/platform/auth';
-import { provisionCredentialAccount } from '@/platform/auth';
+import {
+  generateMemberPin,
+  provisionCredentialAccount,
+} from '@/platform/auth';
 import { getDb } from '@/platform/db/client';
 import { newId } from '@/platform/db/ids';
 import { writeAudit } from '@/platform/audit';
@@ -23,6 +26,7 @@ import {
   roles,
   userRoleAssignments,
 } from '@/modules/access-control/db-schema';
+import { allocateChurchCode } from '@/modules/organisation/code-sequences';
 import { memberships, churchJoinRequests } from './db-schema';
 import {
   assertCanApproveMemberships,
@@ -51,10 +55,6 @@ function isUniqueViolation(error: unknown): boolean {
     'code' in error &&
     (error as { code?: string }).code === '23505'
   );
-}
-
-function generateMemberPin(): string {
-  return String(randomInt(100000, 999999));
 }
 
 /** Public: safe church directory for registration search. */
@@ -426,6 +426,7 @@ export async function decideJoinRequest(
     updatedBy: ctx.actor.userAccountId,
   });
 
+  const memberCode = await allocateChurchCode(db, ctx.churchId, 'member');
   await db.insert(memberships).values({
     id: newId(),
     churchId: ctx.churchId,
@@ -433,6 +434,7 @@ export async function decideJoinRequest(
     membershipType: 'individual',
     status: 'active',
     effectiveFrom: new Date().toISOString().slice(0, 10),
+    memberCode,
     createdBy: ctx.actor.userAccountId,
     updatedBy: ctx.actor.userAccountId,
   });
