@@ -1,0 +1,46 @@
+---
+description: Canonical Member Side visual reference — use whenever the user says visual reference / mockup for member UI
+alwaysApply: true
+---
+
+# Member Side visual reference (canonical)
+
+When the user says **visual reference**, **mockup**, **member mockup**, or asks to match member UI presentation, open and follow this file first:
+
+**`docs/ekklesia/visual-reference-member-side.jpg`**
+
+Do **not** use `docs/ekklesia/visual-reference-dashboard-mockup.jpg` for Member Side work (that file is the older Home-only / admin-adjacent dashboard mockup).
+
+## Composition to match (from the member sheet)
+
+Mobile-first member product sheet covering:
+
+1. **Auth** — worship hero header, rounded fields, solid gold primary CTA, Google secondary
+2. **Home** — brand + bell + avatar; greeting; featured Sunday Service card; circular gold quick actions (My Church · Ministries · Events · Profile); Latest Announcements list; gold-active bottom nav
+3. **My Church** — full-bleed cover photo; circular church logo overlapping cover/content; name + motto + green Active Member pill; tabs About / Services / Ministries / Contact; vision + service times; gold Get Directions
+4. **Ministries** — My Groups / Discover; thumbnail rows with Active Member badge + meeting time
+5. **Events** — Upcoming / Past; date badge + image + Register / View Details
+6. **Profile** — large avatar, name/email, Edit Profile; icon+chevron settings list
+
+## Post detail / comments (comment button)
+
+When implementing or polishing the feed **comment / discuss** experience, also follow:
+
+**`docs/ekklesia/visual-reference-post-detail.png`**
+
+- Opens when the comment (chat) button is tapped on a post.
+- It is a **window / modal**, not a full page — dimmed backdrop with a floating card; backdrop click or X closes.
+- **Wide screens:** centered side-by-side card; media left; author, caption, comments, actions, and composer on the right.
+- **Phones:** bottom sheet (rounded top) that extends from the bottom — media on top, comments/actions/composer below within the sheet.
+- Keep Ekklesia tokens (do not copy Instagram’s pure black/white chrome wholesale beyond the layout).
+
+## Brand overrides (do not copy from the JPG)
+
+- Use the **real Ekklesia fish+cross mark** already in the repo (`BrandMark` / `public/brand/*`), not the mockup’s alternate ichthys art.
+- Keep Ekklesia tokens (ivory / charcoal / champagne gold / forest accents) — match layout and hierarchy from the sheet, not invent a new palette.
+
+## Workflow
+
+- Before implementing or polishing any `(member)` surface, **read the JPG** with the Read tool (images are supported).
+- Prefer this sheet over prose descriptions when they conflict.
+- Stop after each feature; do not start the next Member Side module unprompted.
