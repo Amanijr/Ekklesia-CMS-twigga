@@ -48,6 +48,9 @@ Platform login after bootstrap: `platform@example.test` / `DEV_AUTH_PIN` (defaul
 | `pnpm db:seed:auth` | Optional: Better Auth credentials for seed fixtures |
 | `pnpm db:smoke` | DB smoke: person → membership → household |
 | `pnpm db:smoke:stage3` / `stage4` / `imports` | Later-stage DB smokes |
+| `pnpm db:smoke:attendance-sunday` | Sunday flow: open → upsert/batch → finalize → reopen → correction (optional `BASE_URL` HTTP) |
+| `pnpm db:smoke:finance-department` | Finance department journal/SoD smoke |
+| `pnpm db:smoke:giving-member` | Giving member: private notes, partnership verify, statements, queries (through `0041`) |
 | `pnpm db:smoke:auth-login` | HTTP login + `/auth/me` (needs `pnpm dev`) |
 | `pnpm db:rehearse` | Stage 5: fresh DB migrate + dump/restore |
 | `pnpm pilot:ops-check` | Stage 5: env/migrations/RLS/(optional) health |
