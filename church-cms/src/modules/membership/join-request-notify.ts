@@ -133,3 +133,85 @@ export async function notifyJoinApproved(input: {
   result.detail = notes.length > 0 ? notes.join('; ') : null;
   return result;
 }
+
+/** Best-effort SMS/email after an admin resets a member PIN. */
+export async function notifyPinReset(input: {
+  churchName: string;
+  phoneE164: string | null;
+  email: string | null;
+  pin: string;
+  locale: string | null;
+}): Promise<JoinCredentialNotifyResult> {
+  const copy = outboundMessages(input.locale);
+  const phone = input.phoneE164 ?? '';
+  const vars = {
+    church: input.churchName,
+    phone,
+    pin: input.pin,
+    signInUrl: `${appOrigin()}/sign-in`,
+  };
+  const result: JoinCredentialNotifyResult = {
+    sms: 'skipped',
+    email: 'skipped',
+    detail: null,
+  };
+  const notes: string[] = [];
+
+  if (input.phoneE164) {
+    try {
+      const adapter = getNotifyAdapter();
+      const sms = await adapter.send({
+        channel: 'sms',
+        to: input.phoneE164,
+        body: fillOutbound(copy.pinResetSms, vars),
+        idempotencyKey: `pin-reset-sms:${createHash('sha256')
+          .update(`${input.phoneE164}:${input.pin}`)
+          .digest('hex')
+          .slice(0, 24)}`,
+      });
+      if (sms.ok) {
+        result.sms = 'sent';
+      } else {
+        result.sms = adapter.name === 'stub' ? 'skipped' : 'failed';
+        if (result.sms === 'failed') notes.push(`sms:${sms.error}`);
+      }
+    } catch (error) {
+      result.sms = 'failed';
+      notes.push(
+        `sms:${error instanceof Error ? error.message.slice(0, 80) : 'error'}`,
+      );
+    }
+  }
+
+  const emailTo =
+    input.email && !input.email.endsWith('@phone.users.local')
+      ? input.email
+      : null;
+  if (emailTo) {
+    const mail = await sendPlainEmail({
+      to: emailTo,
+      subject: fillOutbound(copy.pinResetEmailSubject, vars),
+      text: fillOutbound(copy.pinResetEmailText, vars),
+    });
+    if (mail.ok) {
+      result.email = 'sent';
+    } else {
+      result.email =
+        mail.error === 'smtp_not_configured' ? 'skipped' : 'failed';
+      if (result.email === 'failed') notes.push(`email:${mail.error}`);
+    }
+  }
+
+  if (
+    process.env.NODE_ENV !== 'production' &&
+    result.sms !== 'sent' &&
+    result.email !== 'sent'
+  ) {
+    console.info(
+      `[pin-reset-notify:dev] reset credentials (sms=${result.sms} email=${result.email}) id=${randomUUID().slice(0, 8)}`,
+    );
+  }
+
+  result.detail = notes.length > 0 ? notes.join('; ') : null;
+  return result;
+}
