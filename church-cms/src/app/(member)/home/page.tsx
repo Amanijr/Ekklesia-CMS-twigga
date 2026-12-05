@@ -6,21 +6,13 @@ export const instant = false;
 
 export const metadata: Metadata = {
   title: 'Home',
-  description: 'Your church home — what is happening this week.',
+  description:
+    'Your church home — next service, shortcuts, and church feed.',
 };
 
 /**
- * Member home.
- *
- * The one screen most members will open each week. Structure (top → bottom on
- * phones) is deliberate:
- *   1. Personal, warm greeting
- *   2. Featured announcement or upcoming service (hero)
- *   3. Quick actions (one tap to common journeys)
- *   4. Daily devotional (the only Fraunces use on the page)
- *   5. Upcoming events (sky tone)
- *   6. Your ministries & groups (sage tone)
- *   7. Latest from the church (community updates)
+ * Member Home Dashboard (Feature 03).
+ * Greeting → featured next service → four shortcuts → unified feed.
  */
 export default function MemberHomePage(): React.ReactElement {
   return <HomeClient />;
