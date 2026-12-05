@@ -54,6 +54,7 @@ import type {
   ListCorrectionRequestsQuery,
   ListEventsQuery,
   MyAttendanceQuery,
+  BatchRecordAttendanceBody,
   OpenAttendanceSessionBody,
   QrCheckInBody,
   RecordAttendanceBody,
@@ -232,6 +233,7 @@ export async function updateEvent(ctx: Ctx, eventId: string, body: UpdateEventBo
   await repo.updateEvent(db, ctx, eventId, {
     title: body.title,
     description: body.description,
+    location: body.location,
     serviceDate: body.serviceDate,
     eventTypeId: body.eventTypeId,
     organisationalUnitId: body.organisationalUnitId,
@@ -408,20 +410,78 @@ export async function recordAttendance(
   const person = await getPersonInChurch(db, ctx, body.personId);
   if (!person) throw notFound();
 
-  try {
-    await repo.insertAttendanceRecord(db, ctx, sessionId, body);
-  } catch (error) {
-    if (isUniqueViolation(error)) {
-      throw conflict('Attendance already recorded for this person in the session.');
-    }
-    throw error;
-  }
+  const result = await repo.upsertAttendanceRecord(db, ctx, sessionId, body);
+  await repo.enrichRecordDemographyFromPerson(db, ctx, sessionId, body.personId);
+  await repo.recomputeAttendanceSummaryFromRecords(db, ctx, sessionId);
 
   await writeAudit(db, ctx, {
-    action: 'events.attendance_record.created',
+    action: result.created
+      ? 'events.attendance_record.created'
+      : 'events.attendance_record.updated',
     entityType: 'attendance_session',
     entityId: sessionId,
-    metadata: { personId: body.personId },
+    metadata: { personId: body.personId, presence: body.presence },
+  });
+  return loadSessionResponse(db, ctx, sessionId);
+}
+
+export async function batchRecordAttendance(
+  ctx: Ctx,
+  sessionId: string,
+  body: BatchRecordAttendanceBody,
+) {
+  assertCanRecordAttendance(ctx);
+  const db = getDb();
+  const session = await repo.getAttendanceSessionById(db, ctx, sessionId);
+  if (!session) throw notFound();
+  if (session.status !== 'open') {
+    throw conflict('Attendance session is finalized.');
+  }
+  if (session.mode === 'headcount') {
+    throw conflict('Roll-call records are not used for headcount sessions.');
+  }
+
+  let created = 0;
+  let updated = 0;
+  for (const item of body.items) {
+    const person = await getPersonInChurch(db, ctx, item.personId);
+    if (!person) throw notFound();
+    const result = await repo.upsertAttendanceRecord(db, ctx, sessionId, {
+      personId: item.personId,
+      presence: item.presence,
+      source: item.source ?? 'roll_call',
+    });
+    await repo.enrichRecordDemographyFromPerson(db, ctx, sessionId, item.personId);
+    if (result.created) created += 1;
+    else updated += 1;
+  }
+
+  await repo.recomputeAttendanceSummaryFromRecords(db, ctx, sessionId);
+
+  await writeAudit(db, ctx, {
+    action: 'events.attendance_record.batch_upserted',
+    entityType: 'attendance_session',
+    entityId: sessionId,
+    metadata: { count: body.items.length, created, updated },
+  });
+  return loadSessionResponse(db, ctx, sessionId);
+}
+
+export async function reopenAttendanceSession(ctx: Ctx, sessionId: string) {
+  assertCanRecordAttendance(ctx);
+  const db = getDb();
+  const session = await repo.getAttendanceSessionById(db, ctx, sessionId);
+  if (!session) throw notFound();
+  if (session.status !== 'finalized') {
+    throw conflict('Attendance session is not finalized.');
+  }
+
+  await repo.reopenAttendanceSession(db, ctx, sessionId);
+  // QR tokens stay valid until expiry; re-issue on demand after reopen.
+  await writeAudit(db, ctx, {
+    action: 'events.attendance_session.reopened',
+    entityType: 'attendance_session',
+    entityId: sessionId,
   });
   return loadSessionResponse(db, ctx, sessionId);
 }
@@ -561,6 +621,7 @@ async function performQrCheckIn(ctx: Ctx, body: QrCheckInBody) {
   if (tokenRow.status !== 'open') throw conflict('Attendance session is finalized.');
 
   let personId = body.personId;
+  let createdGuest = false;
   if (personId) {
     const person = await getPersonInChurch(db, ctx, personId);
     if (!person) throw notFound();
@@ -569,7 +630,19 @@ async function performQrCheckIn(ctx: Ctx, body: QrCheckInBody) {
   }
   if (!personId) {
     const name = body.name ?? body.phone ?? 'QR Guest';
-    personId = await repo.insertGuestPerson(db, ctx, name, body.phone);
+    personId = await repo.insertGuestPerson(
+      db,
+      ctx,
+      name,
+      body.phone,
+      body.gender,
+    );
+    createdGuest = true;
+  } else {
+    await repo.refreshPersonFromCheckIn(db, ctx, personId, {
+      name: body.name,
+      gender: body.gender,
+    });
   }
 
   const recordId = await repo.upsertQrAttendanceRecord(
@@ -577,14 +650,28 @@ async function performQrCheckIn(ctx: Ctx, body: QrCheckInBody) {
     ctx,
     tokenRow.sessionId,
     personId,
-    body.name,
-    body.phone,
+    {
+      checkInName: body.name,
+      checkInPhone: body.phone,
+      ageBand: body.ageBand,
+      gender: body.gender,
+    },
   );
+
+  // QR / named demography drives Men/Women/Children; visitors overlay from membership.
+  await repo.recomputeAttendanceSummaryFromRecords(db, ctx, tokenRow.sessionId);
+
   await writeAudit(db, ctx, {
     action: 'events.attendance_record.qr_check_in',
     entityType: 'attendance_session',
     entityId: tokenRow.sessionId,
-    metadata: { personId, recordId },
+    metadata: {
+      personId,
+      recordId,
+      ageBand: body.ageBand,
+      gender: body.gender,
+      createdGuest,
+    },
   });
   return {
     sessionId: tokenRow.sessionId,
@@ -592,6 +679,8 @@ async function performQrCheckIn(ctx: Ctx, body: QrCheckInBody) {
     recordId,
     presence: 'present' as const,
     source: 'qr' as const,
+    ageBand: body.ageBand,
+    gender: body.gender,
   };
 }
 
@@ -693,6 +782,8 @@ export async function resolveCorrectionRequest(
   }
 
   if (body.action === 'approve') {
+    // Pastoral correction: write/update the record even when the session is
+    // still finalized, then refresh the day aggregate without requiring reopen.
     await repo.upsertAttendancePresence(
       db,
       ctx,
@@ -700,10 +791,7 @@ export async function resolveCorrectionRequest(
       existing.personId,
       existing.requestedPresence,
     );
-    const session = await repo.getAttendanceSessionById(db, ctx, existing.sessionId);
-    if (session?.status === 'finalized') {
-      await repo.upsertDayAggregateForSession(db, ctx, existing.sessionId);
-    }
+    await repo.upsertDayAggregateForSession(db, ctx, existing.sessionId);
   }
 
   await repo.resolveCorrectionRequestRow(
@@ -770,25 +858,38 @@ export async function getMyAttendance(ctx: Ctx, query: MyAttendanceQuery) {
   const db = getDb();
   const { from, to } = resolveAttendanceWindow(query);
 
-  const [serviceDates, presenceRows, noticeDates] = await Promise.all([
-    repo.listFinalizedServiceDates(db, ctx, from, to),
-    repo.listPersonPresenceByDate(db, ctx, personId, from, to),
+  const [sessions, presenceRows, noticeDates] = await Promise.all([
+    repo.listFinalizedSessionsInWindow(db, ctx, from, to),
+    repo.listPersonPresenceBySession(db, ctx, personId, from, to),
     repo.listPersonAbsenceNoticeDates(db, ctx, personId, from, to),
   ]);
 
-  const presentByDate = new Map(presenceRows.map((r) => [r.serviceDate, r.present]));
+  const presenceBySession = new Map(
+    presenceRows.map((r) => [
+      r.sessionId,
+      { present: r.present, recordedPresence: r.recordedPresence },
+    ]),
+  );
   const noticeSet = new Set(noticeDates);
 
-  const calendar = serviceDates.map((serviceDate) => {
-    const present = presentByDate.get(serviceDate) === true;
-    const notice = noticeSet.has(serviceDate);
+  const calendar = sessions.map((session) => {
+    const presence = presenceBySession.get(session.sessionId);
+    const present = presence?.present === true;
+    const notice = noticeSet.has(session.serviceDate);
     return {
-      serviceDate,
-      status: present ? ('present' as const) : notice ? ('notice' as const) : ('absent' as const),
+      serviceDate: session.serviceDate,
+      sessionId: session.sessionId,
+      eventTitle: session.eventTitle,
+      recordedPresence: presence?.recordedPresence ?? null,
+      status: present
+        ? ('present' as const)
+        : notice
+          ? ('notice' as const)
+          : ('absent' as const),
     };
   });
 
-  const sessionsHeld = serviceDates.length;
+  const sessionsHeld = sessions.length;
   const presentCount = calendar.filter((d) => d.status === 'present').length;
   const band = bandForRate(presentCount, sessionsHeld);
   const householdId = await repo.findHouseholdIdForPerson(db, ctx, personId);
