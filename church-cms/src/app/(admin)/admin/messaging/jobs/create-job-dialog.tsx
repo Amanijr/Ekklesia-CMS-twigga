@@ -42,7 +42,7 @@ interface CreateJobDialogProps {
   onCreated: (row: MessageJobRow) => void;
 }
 
-const CHANNEL_VALUES = ['sms', 'whatsapp'] as const;
+const CHANNEL_VALUES = ['sms', 'whatsapp', 'email'] as const;
 const AUDIENCE_VALUES = ['all_members'] as const;
 
 /**
