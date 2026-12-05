@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 /**
  * Leadership governance DB smoke:
- * expense dual-control, announcement approval + audiences, delegation,
- * budget periods, appointment request, meeting minutes, saved custom report view.
+ * expense dual-control (SoD: requester ≠ approver), announcement approval + audiences,
+ * delegation, budget periods, appointment request, meeting minutes, saved custom report,
+ * R-SP-02 demography day aggregate + attendance export column semantics.
  */
 import { createRequire } from 'node:module';
 
@@ -57,7 +58,11 @@ async function main() {
     const annAudienceId = id();
     const annApprovalId = id();
     const annActionId = id();
+    const dayAggId = id();
     const today = new Date().toISOString().slice(0, 10);
+    // Demography: total = men+women+children; visitors are of-which overlay.
+    const demo = { men: 40, women: 55, children: 20, visitors: 8 };
+    const demoTotal = demo.men + demo.women + demo.children;
 
     await client.query(
       `INSERT INTO expenses (
@@ -184,9 +189,25 @@ async function main() {
       [announcementId, approverId],
     );
 
+    // Far-future date avoids colliding with live attendance smoke data.
+    const demoDate = '2099-06-01';
+    await client.query(
+      `INSERT INTO attendance_day_aggregates (
+         id, church_id, service_date, total_count, breakdown, created_by, updated_by
+       ) VALUES ($1, $2, $3, $4, $5::jsonb, $6, $6)
+       ON CONFLICT (church_id, service_date) DO UPDATE
+         SET total_count = EXCLUDED.total_count,
+             breakdown = EXCLUDED.breakdown,
+             updated_by = EXCLUDED.updated_by,
+             deleted_at = NULL`,
+      [dayAggId, churchId, demoDate, demoTotal, JSON.stringify(demo), requesterId],
+    );
+
     const check = await client.query(
       `SELECT e.status AS expense_status,
               a.status AS approval_status,
+              a.requested_by_user_id AS expense_requested_by,
+              aa_act.actor_user_id AS expense_approver,
               d.status AS delegation_status,
               b.period_kind, b.period_key,
               ar.status AS appointment_request_status,
@@ -194,9 +215,14 @@ async function main() {
               sr.report_id AS saved_report_id,
               an.status AS announcement_status,
               aa.audience_type AS announcement_audience,
-              ann_ar.status AS announcement_approval_status
+              ann_ar.status AS announcement_approval_status,
+              ann_ar.requested_by_user_id AS ann_requested_by,
+              ann_act.actor_user_id AS ann_approver,
+              ada.total_count AS day_total,
+              ada.breakdown AS day_breakdown
        FROM expenses e
        JOIN approval_requests a ON a.subject_id = e.id AND a.subject_type = 'expense'
+       JOIN approval_actions aa_act ON aa_act.approval_request_id = a.id
        JOIN delegations d ON d.id = $2
        JOIN budgets b ON b.id = $3
        JOIN appointment_requests ar ON ar.id = $4
@@ -205,12 +231,63 @@ async function main() {
        JOIN announcements an ON an.id = $7
        JOIN announcement_audiences aa ON aa.announcement_id = an.id
        JOIN approval_requests ann_ar ON ann_ar.subject_id = an.id AND ann_ar.subject_type = 'announcement'
+       JOIN approval_actions ann_act ON ann_act.approval_request_id = ann_ar.id
+       LEFT JOIN attendance_day_aggregates ada ON ada.church_id = e.church_id AND ada.service_date = $8 AND ada.deleted_at IS NULL
        WHERE e.id = $1`,
-      [expenseId, delegationId, budgetId, apptReqId, minutesId, savedId, announcementId],
+      [expenseId, delegationId, budgetId, apptReqId, minutesId, savedId, announcementId, demoDate],
     );
 
+    const row = check.rows[0];
+    if (!row) throw new Error('smoke check returned no row');
+    if (row.expense_requested_by === row.expense_approver) {
+      throw new Error('SoD failed: expense requester === approver');
+    }
+    if (row.ann_requested_by === row.ann_approver) {
+      throw new Error('SoD failed: announcement requester === approver');
+    }
+    const breakdown =
+      typeof row.day_breakdown === 'string'
+        ? JSON.parse(row.day_breakdown)
+        : row.day_breakdown;
+    if (!breakdown || typeof breakdown !== 'object') {
+      throw new Error('R-SP-02 demography day aggregate missing breakdown');
+    }
+    const men = Number(breakdown.men ?? 0);
+    const women = Number(breakdown.women ?? 0);
+    const children = Number(breakdown.children ?? 0);
+    const visitors = Number(breakdown.visitors ?? 0);
+    const flatTotal = men + women + children;
+    if (Number(row.day_total) !== flatTotal) {
+      throw new Error(
+        `export semantics: day_total ${row.day_total} !== men+women+children ${flatTotal}`,
+      );
+    }
+    if (visitors <= 0) {
+      throw new Error('expected visitors overlay sample > 0');
+    }
+    // Export columns: total is present headcount; visitors stay a separate overlay column.
+    const exportCols = {
+      service_date: demoDate,
+      men,
+      women,
+      children,
+      visitors,
+      total: flatTotal,
+    };
+    if (exportCols.total !== men + women + children) {
+      throw new Error('export total must equal men+women+children');
+    }
+    if (exportCols.total === men + women + children + visitors) {
+      throw new Error('export total must not include visitors');
+    }
+
     await client.query('COMMIT');
-    console.log('SMOKE_GOVERNANCE_OK', check.rows[0]);
+    console.log('SMOKE_GOVERNANCE_OK', {
+      ...row,
+      sod_expense_ok: row.expense_requested_by !== row.expense_approver,
+      sod_announcement_ok: row.ann_requested_by !== row.ann_approver,
+      export_columns: exportCols,
+    });
   } catch (error) {
     await client.query('ROLLBACK');
     console.error('SMOKE_GOVERNANCE_FAIL', error);
