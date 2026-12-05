@@ -1,0 +1,42 @@
+{
+  "title": "Refine which surface first?",
+  "question": "PRODUCT.md is ready; there is no DESIGN.md yet. Pick the first surface to polish against the Ekklesia brand system. Prefer a flagship path over boiling the ocean.",
+  "steer": true,
+  "options": [
+    {
+      "id": "document-then-admin-home",
+      "label": "Document system → Admin dashboard",
+      "kicker": "RECOMMENDED",
+      "thesis": "Capture the incumbent visual world in DESIGN.md, then polish the admin home/dashboard as the first path.",
+      "body": "Best foundation for consistent polish across the app. Slightly more setup before visible UI edits."
+    },
+    {
+      "id": "admin-dashboard",
+      "label": "Admin dashboard only",
+      "kicker": "POLISH NOW",
+      "thesis": "Jump straight into polishing the admin dashboard using existing brand tokens and components.",
+      "body": "Faster visible progress. Risk of one-off fixes without a recorded DESIGN.md."
+    },
+    {
+      "id": "member-home",
+      "label": "Member home",
+      "kicker": "PHONE FIRST",
+      "thesis": "Polish the member portal home (featured card, quick actions, verse, bottom nav).",
+      "body": "Member-facing, phone-first path. Still uses brand docs as the system of record."
+    },
+    {
+      "id": "admin-shell",
+      "label": "Admin shell + nav",
+      "kicker": "CHROME",
+      "thesis": "Polish the charcoal admin rail, header, and shell so every admin page inherits better chrome.",
+      "body": "High leverage across admin routes; less page-content polish in this pass."
+    },
+    {
+      "id": "auth",
+      "label": "Sign-in / verify",
+      "kicker": "FIRST TOUCH",
+      "thesis": "Polish the auth split-panel sign-in and verify screens.",
+      "body": "Narrow surface, high first impression. Good if login is the current pain."
+    }
+  ]
+}
