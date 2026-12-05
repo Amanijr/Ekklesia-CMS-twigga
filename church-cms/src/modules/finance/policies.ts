@@ -17,8 +17,20 @@ export function assertCanWriteAccounts(ctx: Ctx): void {
 export function assertCanWritePeriods(ctx: Ctx): void {
   if (!can(ctx, 'periods:write')) throw forbidden();
 }
+export function assertCanReadOfferings(ctx: Ctx): void {
+  if (
+    !can(ctx, 'offerings:read') &&
+    !can(ctx, 'offerings:write') &&
+    !can(ctx, 'offerings:verify')
+  ) {
+    throw forbidden();
+  }
+}
 export function assertCanWriteOfferings(ctx: Ctx): void {
   if (!can(ctx, 'offerings:write')) throw forbidden();
+}
+export function assertCanVerifyOfferings(ctx: Ctx): void {
+  if (!can(ctx, 'offerings:verify')) throw forbidden();
 }
 export function assertCanReadPledges(ctx: Ctx): void {
   if (!can(ctx, 'pledges:read')) throw forbidden();
@@ -41,6 +53,32 @@ export function assertCanPostJournals(ctx: Ctx): void {
 export function assertCanReverseJournals(ctx: Ctx): void {
   if (!can(ctx, 'journals:reverse')) throw forbidden();
 }
+export function assertCanReadTransfers(ctx: Ctx): void {
+  if (
+    !can(ctx, 'transfers:write') &&
+    !can(ctx, 'accounts:read') &&
+    !can(ctx, 'funds:read') &&
+    !can(ctx, 'finance_reports:read')
+  ) {
+    throw forbidden();
+  }
+}
+export function assertCanWriteTransfers(ctx: Ctx): void {
+  if (!can(ctx, 'transfers:write')) throw forbidden();
+}
+export function assertCanReadReconciliations(ctx: Ctx): void {
+  if (
+    !can(ctx, 'reconciliations:write') &&
+    !can(ctx, 'accounts:read') &&
+    !can(ctx, 'transfers:write') &&
+    !can(ctx, 'finance_reports:read')
+  ) {
+    throw forbidden();
+  }
+}
+export function assertCanWriteReconciliations(ctx: Ctx): void {
+  if (!can(ctx, 'reconciliations:write')) throw forbidden();
+}
 export function assertCanReadProjects(ctx: Ctx): void {
   if (!can(ctx, 'projects:read') && !can(ctx, 'projects:write')) throw forbidden();
 }
@@ -52,4 +90,15 @@ export function assertCanAssignProjects(ctx: Ctx): void {
 }
 export function assertCanExpressProjectInterest(ctx: Ctx): void {
   if (!can(ctx, 'projects:interest') && !can(ctx, 'projects:read')) throw forbidden();
+}
+/** Finance write, or member with projects:read/interest (self-record path). */
+export function assertCanRecordProjectPayment(ctx: Ctx): void {
+  if (
+    can(ctx, 'projects:write') ||
+    can(ctx, 'projects:read') ||
+    can(ctx, 'projects:interest')
+  ) {
+    return;
+  }
+  throw forbidden();
 }
