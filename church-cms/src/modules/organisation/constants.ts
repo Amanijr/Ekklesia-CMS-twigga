@@ -34,6 +34,8 @@ export const CODE_NAMESPACES = {
   org: { namespace: 'org', prefix: 'ORG' },
   min: { namespace: 'min', prefix: 'MIN' },
   pos: { namespace: 'pos', prefix: 'POS' },
+  /** Church-scoped member display codes for statements / Giving. */
+  member: { namespace: 'member', prefix: 'MEM' },
 } as const;
 
 export type CodeNamespaceKey = keyof typeof CODE_NAMESPACES;
