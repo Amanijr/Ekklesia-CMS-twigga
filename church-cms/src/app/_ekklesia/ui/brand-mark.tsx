@@ -46,16 +46,20 @@ export interface BrandMarkProps {
 }
 
 /**
- * Transparent fish/cross mark (square tile removed). Masters in `/public/brand/`.
+ * Masters in `/public/brand/`.
+ * - `symbol`: fish mark for inline chrome (same masters until a transparent cutout ships).
+ * - `logo`: squircle app icon. `light` key = asset for light chrome (dark tile);
+ *   `dark` key = asset for charcoal chrome (light tile).
  */
 const ASSETS = {
   symbol: {
-    light: '/brand/ekklesia-app-icon-light.png?v=6',
-    dark: '/brand/ekklesia-app-icon-dark.png?v=6',
+    light: '/brand/ekklesia-app-icon-light.png?v=7',
+    dark: '/brand/ekklesia-app-icon-dark.png?v=7',
   },
   logo: {
-    light: '/brand/ekklesia-app-icon-light.png?v=6',
-    dark: '/brand/ekklesia-app-icon-dark.png?v=6',
+    // Dark squircle PNG (alpha outside the tile) for light topbars/splash.
+    light: '/brand/ekklesia-app-icon-dark.png?v=8',
+    dark: '/brand/ekklesia-app-icon-light.png?v=8',
   },
 } as const;
 
