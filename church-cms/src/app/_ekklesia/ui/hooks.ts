@@ -33,7 +33,15 @@ export function useObjectUrl(blob: Blob | null): string | null {
   );
 
   useEffect(() => {
-    if (!blob) return;
+    if (!blob) {
+      let active = true;
+      void Promise.resolve().then(() => {
+        if (active) setEntry(null);
+      });
+      return () => {
+        active = false;
+      };
+    }
     const url = URL.createObjectURL(blob);
     let active = true;
     // Publish asynchronously so the effect body does not setState directly.
@@ -47,4 +55,35 @@ export function useObjectUrl(blob: Blob | null): string | null {
   }, [blob]);
 
   return blob && entry?.blob === blob ? entry.url : null;
+}
+
+/**
+ * Object URLs for a list of local image files (e.g. multi-photo pickers).
+ * Returns one URL per file in the same order; empty slots stay `null` until ready.
+ * All URLs are revoked when `files` changes or the component unmounts.
+ */
+export function useObjectUrls(files: readonly Blob[]): (string | null)[] {
+  const [urls, setUrls] = useState<(string | null)[]>([]);
+  const identity = files
+    .map((file) =>
+      file instanceof File
+        ? `${file.name}:${file.size}:${file.lastModified}`
+        : `${file.size}:${file.type}`,
+    )
+    .join('|');
+
+  useEffect(() => {
+    const created = files.map((file) => URL.createObjectURL(file));
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) setUrls(created);
+    });
+    return () => {
+      active = false;
+      for (const url of created) URL.revokeObjectURL(url);
+    };
+    // `identity` tracks file content; `files` supplies the Blob references.
+  }, [files, identity]);
+
+  return files.length === urls.length ? urls : files.map(() => null);
 }
