@@ -17,6 +17,7 @@ import { errorMessage } from '../../_lib/errors';
 import { formatDateTime, titleCase } from '../../_lib/format';
 import { useApiList } from '../../_lib/use-api-list';
 import { ReportData } from './report-data';
+import { Sp02AttendanceReport } from './sp02-attendance-report';
 import { useTranslations } from 'next-intl';
 
 interface CatalogueEntry {
@@ -24,6 +25,14 @@ interface CatalogueEntry {
   name: string;
   audience: string;
 }
+
+/** Preferred catalogue order — Senior Pastor pack first. */
+const AUDIENCE_ORDER = [
+  'senior_pastor_pastoral',
+  'church_administrator_pogs',
+  'unit_leaders',
+  'finance',
+] as const;
 interface ReportResult {
   reportId: string;
   name: string;
@@ -34,18 +43,28 @@ interface SavedReport {
   id: string;
   name: string;
   reportId: string;
-  filters: { from?: string; to?: string; unitId?: string };
+  filters: {
+    from?: string;
+    to?: string;
+    unitId?: string;
+    accountId?: string;
+    projectId?: string;
+    asOf?: string;
+  };
 }
 interface Filters {
   from: string;
   to: string;
   unitId: string;
+  accountId: string;
+  projectId: string;
+  asOf: string;
 }
 
 function audienceLabel(tr: ReturnType<typeof useTranslations<'AdminReports'>>, audience: string): string {
   switch (audience) {
     case 'senior_pastor_pastoral':
-      return tr('catPastoral');
+      return tr('catSeniorPastor');
     case 'church_administrator_pogs':
       return tr('catAdmin');
     case 'unit_leaders':
@@ -57,7 +76,15 @@ function audienceLabel(tr: ReturnType<typeof useTranslations<'AdminReports'>>, a
   }
 }
 
-const needsUnit = (id: string): boolean => /^R-UNIT-0[134]$/.test(id);
+const needsUnit = (id: string): boolean =>
+  /^R-UNIT-0[134]$/.test(id) || id === 'R-FIN-11';
+const needsAccount = (id: string): boolean => id === 'R-FIN-07';
+const needsDateRange = (id: string): boolean =>
+  id === 'R-FIN-01' ||
+  id === 'R-FIN-03' ||
+  id === 'R-FIN-07' ||
+  id === 'R-FIN-09';
+const needsAsOf = (id: string): boolean => id === 'R-FIN-08';
 
 export function ReportsClient({
   initialReportId,
@@ -71,7 +98,14 @@ export function ReportsClient({
   const saved = useApiList<SavedReport>('/api/v1/saved-reports');
   const units = useApiList<OrganisationalUnit>('/api/v1/organisational-units?limit=100');
   const [selected, setSelected] = useState<string | null>(initialReportId);
-  const [filters, setFilters] = useState<Filters>({ from: '', to: '', unitId: '' });
+  const [filters, setFilters] = useState<Filters>({
+    from: '',
+    to: '',
+    unitId: '',
+    accountId: '',
+    projectId: '',
+    asOf: '',
+  });
   const [result, setResult] = useState<ReportResult | null>(null);
   const [running, setRunning] = useState(false);
   const [runError, setRunError] = useState<string | null>(null);
@@ -80,7 +114,16 @@ export function ReportsClient({
   const groups = useMemo(() => {
     const map = new Map<string, CatalogueEntry[]>();
     for (const r of catalogue.items) map.set(r.audience, [...(map.get(r.audience) ?? []), r]);
-    return Array.from(map.entries());
+    const ordered: Array<[string, CatalogueEntry[]]> = [];
+    for (const key of AUDIENCE_ORDER) {
+      const rows = map.get(key);
+      if (rows) {
+        ordered.push([key, rows]);
+        map.delete(key);
+      }
+    }
+    for (const entry of map.entries()) ordered.push(entry);
+    return ordered;
   }, [catalogue.items]);
   const current = catalogue.items.find((r) => r.id === selected) ?? null;
 
@@ -113,6 +156,10 @@ export function ReportsClient({
     if (filters.from) params.set('from', filters.from);
     if (filters.to) params.set('to', filters.to);
     if (filters.unitId) params.set('unitId', filters.unitId);
+    if (filters.accountId) params.set('accountId', filters.accountId);
+    if (filters.projectId) params.set('projectId', filters.projectId);
+    if (filters.asOf) params.set('asOf', filters.asOf);
+    else if (needsAsOf(selected) && filters.to) params.set('asOf', filters.to);
     void execute(() =>
       apiFetch<ReportResult>(`/api/v1/reports/${selected}?${params.toString()}`),
     );
@@ -122,7 +169,7 @@ export function ReportsClient({
     <div className="flex flex-col gap-6">
       <PageHeader
         title={t('reports')}
-        lede={t('reportsLede')}
+        lede={tr('hubLede')}
       />
 
       <div className="grid gap-6 lg:grid-cols-[18rem_1fr]">
@@ -193,6 +240,9 @@ export function ReportsClient({
                           from: s.filters?.from ?? '',
                           to: s.filters?.to ?? '',
                           unitId: s.filters?.unitId ?? '',
+                          accountId: s.filters?.accountId ?? '',
+                          projectId: s.filters?.projectId ?? '',
+                          asOf: s.filters?.asOf ?? '',
                         });
                         void execute(async () => {
                           const run = await apiFetch<{ result: ReportResult }>(
@@ -245,11 +295,17 @@ export function ReportsClient({
                     onChange={(e) => setFilters((f) => ({ ...f, from: e.target.value }))}
                   />
                 </Field>
-                <Field label={tr('to')}>
+                <Field label={needsAsOf(current.id) ? tr('asOfOrTo') : tr('to')}>
                   <Input
                     type="date"
-                    value={filters.to}
-                    onChange={(e) => setFilters((f) => ({ ...f, to: e.target.value }))}
+                    value={needsAsOf(current.id) ? filters.asOf || filters.to : filters.to}
+                    onChange={(e) =>
+                      setFilters((f) =>
+                        needsAsOf(current.id)
+                          ? { ...f, asOf: e.target.value, to: e.target.value }
+                          : { ...f, to: e.target.value },
+                      )
+                    }
                   />
                 </Field>
                 <Field label={needsUnit(current.id) ? tr('unitRequired') : tr('unit')}>
@@ -268,14 +324,53 @@ export function ReportsClient({
                 <Button
                   iconLeft="refresh"
                   loading={running}
-                  disabled={needsUnit(current.id) && !filters.unitId}
+                  disabled={
+                    (needsUnit(current.id) && !filters.unitId) ||
+                    (needsAccount(current.id) && !filters.accountId.trim()) ||
+                    (needsDateRange(current.id) && (!filters.from || !filters.to)) ||
+                    (needsAsOf(current.id) && !(filters.asOf || filters.to))
+                  }
                   onClick={runSelected}
                 >
                   Run
                 </Button>
               </div>
+              {needsAccount(current.id) || current.id === 'R-FIN-10' ? (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {needsAccount(current.id) ? (
+                    <Field label={tr('accountIdRequired')}>
+                      <Input
+                        value={filters.accountId}
+                        onChange={(e) =>
+                          setFilters((f) => ({ ...f, accountId: e.target.value.trim() }))
+                        }
+                        placeholder={tr('accountIdPlaceholder')}
+                      />
+                    </Field>
+                  ) : null}
+                  {current.id === 'R-FIN-10' ? (
+                    <Field label={tr('projectIdOptional')}>
+                      <Input
+                        value={filters.projectId}
+                        onChange={(e) =>
+                          setFilters((f) => ({ ...f, projectId: e.target.value.trim() }))
+                        }
+                        placeholder={tr('projectIdPlaceholder')}
+                      />
+                    </Field>
+                  ) : null}
+                </div>
+              ) : null}
               {runError ? <InlineAlert>{runError}</InlineAlert> : null}
-              {result ? <ReportData data={result.data} /> : null}
+              {result ? (
+                result.reportId === 'R-SP-02' || selected === 'R-SP-02' ? (
+                  <Sp02AttendanceReport data={result.data} />
+                ) : (
+                  <ReportData data={result.data} />
+                )
+              ) : current.id === 'R-SP-02' && !running ? (
+                <p className="text-sm text-muted-foreground">{tr('sp02Hint')}</p>
+              ) : null}
             </div>
           )}
         </Panel>
@@ -295,6 +390,9 @@ export function ReportsClient({
                   ...(filters.from ? { from: filters.from } : {}),
                   ...(filters.to ? { to: filters.to } : {}),
                   ...(filters.unitId ? { unitId: filters.unitId } : {}),
+                  ...(filters.accountId ? { accountId: filters.accountId } : {}),
+                  ...(filters.projectId ? { projectId: filters.projectId } : {}),
+                  ...(filters.asOf ? { asOf: filters.asOf } : {}),
                 },
               },
             });
