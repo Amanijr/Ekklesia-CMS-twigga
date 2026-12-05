@@ -49,6 +49,18 @@ describe('buildAdminGroups', () => {
     assert.ok(!hrefs(['people:read']).includes('/admin/roles'));
   });
 
+  it('separates church profile from settings', () => {
+    const profile = hrefs(['church:read']);
+    assert.ok(profile.includes('/admin/church-profile'));
+    assert.ok(!profile.includes('/admin/settings'));
+    assert.ok(!hrefs(['people:read']).includes('/admin/church-profile'));
+
+    const rolesOnly = hrefs(['roles:read']);
+    assert.ok(rolesOnly.includes('/admin/settings'));
+    assert.ok(rolesOnly.includes('/admin/roles'));
+    assert.ok(!rolesOnly.includes('/admin/church-profile'));
+  });
+
   it('hides modules switched off for the church', () => {
     const session = {
       permissions: ['journals:read', 'projects:read'],
