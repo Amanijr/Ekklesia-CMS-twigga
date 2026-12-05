@@ -15,6 +15,7 @@ import {
   Skeleton,
   StatusPill,
   Textarea,
+  buttonClassName,
   useToast,
 } from '@/app/_ekklesia/ui';
 import type { MemberPerson } from '../../_shared/api-types';
@@ -104,7 +105,20 @@ export function FamilyAttendanceClient(): React.ReactElement {
         {loading ? (
           <Skeleton size="block" />
         ) : people.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{t('notLinked')}</p>
+          <EmptyState
+            icon="users"
+            tone="peach"
+            title={t('notLinkedTitle')}
+            description={t('notLinked')}
+            action={
+              <Link
+                href="/profile"
+                className={buttonClassName({ variant: 'secondary', size: 'sm' })}
+              >
+                {t('goToProfile')}
+              </Link>
+            }
+          />
         ) : (
           <AbsenceForm people={people} onSent={() => void load()} />
         )}
@@ -115,7 +129,7 @@ export function FamilyAttendanceClient(): React.ReactElement {
         subtitle={
           family
             ? `${formatServiceDate(family.from)} – ${formatServiceDate(family.to)}`
-            : undefined
+            : t('householdSubtitle')
         }
       >
         {loading ? (
@@ -133,42 +147,67 @@ export function FamilyAttendanceClient(): React.ReactElement {
             tone="sage"
             title={t('noHousehold')}
             description={t('noHouseholdBody')}
+            action={
+              <Link
+                href="/profile"
+                className={buttonClassName({ variant: 'secondary', size: 'sm' })}
+              >
+                {t('askOfficeLink')}
+              </Link>
+            }
           />
         ) : family.days.length === 0 ? (
           <EmptyState
             icon="calendar"
             tone="sky"
             title={t('noServicesPeriod')}
+            description={t('noServicesPeriodBody')}
+            action={
+              <Link
+                href="/attendance"
+                className={buttonClassName({ variant: 'secondary', size: 'sm' })}
+              >
+                {t('backMine')}
+              </Link>
+            }
           />
         ) : (
-          <ul className="flex flex-col divide-y divide-border">
-            {[...family.days].reverse().map((d) => (
-              <li key={d.serviceDate} className="flex flex-col gap-1 py-3">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-medium text-foreground">
-                    {formatServiceDate(d.serviceDate)}
-                  </span>
-                  <StatusPill tone={DAY_TONE[d.status]}>
-                    {dayLabel(d.status)}
-                  </StatusPill>
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  {d.members
-                    .map(
-                      (m) =>
-                        `${m.displayName} ${
-                          m.status === 'present'
-                            ? '✓'
-                            : m.status === 'notice'
-                              ? t('memberAway')
-                              : '—'
-                        }`,
-                    )
-                    .join(' · ')}
-                </p>
-              </li>
-            ))}
-          </ul>
+          <>
+            <div className="mb-3 flex flex-wrap gap-2 text-xs text-muted-foreground">
+              <StatusPill tone="success">{t('dayFull')}</StatusPill>
+              <StatusPill tone="info">{t('dayPartial')}</StatusPill>
+              <StatusPill tone="neutral">{t('dayNotice')}</StatusPill>
+              <StatusPill tone="warning">{t('dayAbsent')}</StatusPill>
+            </div>
+            <ul className="flex flex-col divide-y divide-border">
+              {[...family.days].reverse().map((d) => (
+                <li key={d.serviceDate} className="flex flex-col gap-1 py-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-medium text-foreground">
+                      {formatServiceDate(d.serviceDate)}
+                    </span>
+                    <StatusPill tone={DAY_TONE[d.status]}>
+                      {dayLabel(d.status)}
+                    </StatusPill>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {d.members
+                      .map(
+                        (m) =>
+                          `${m.displayName} ${
+                            m.status === 'present'
+                              ? '✓'
+                              : m.status === 'notice'
+                                ? t('memberAway')
+                                : '—'
+                          }`,
+                      )
+                      .join(' · ')}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </>
         )}
       </Panel>
     </div>

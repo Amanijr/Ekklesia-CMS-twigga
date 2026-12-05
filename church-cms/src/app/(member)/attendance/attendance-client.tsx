@@ -6,21 +6,31 @@ import { useEffect, useMemo, useState } from 'react';
 import { ApiError, apiFetch } from '@/app/_ekklesia/session';
 import {
   Badge,
+  Button,
   Card,
   CardSubtitle,
   CardTitle,
+  Dialog,
+  DialogFooter,
   EmptyState,
+  Field,
   Metric,
   PageHeader,
   Panel,
+  Select,
   Skeleton,
   StatusPill,
+  Textarea,
   type StatusTone,
   buttonClassName,
+  useToast,
 } from '@/app/_ekklesia/ui';
 import { Icon } from '@/app/_ekklesia/icons';
 import type { MyAttendance } from '../_shared/api-types';
 import { formatServiceDate } from '../_shared/formatters';
+
+type CalendarEntry = MyAttendance['calendar'][number];
+type RequestedPresence = 'present' | 'absent' | 'late';
 
 export function AttendanceClient(): React.ReactElement {
   const t = useTranslations('MemberAttendance');
@@ -28,6 +38,7 @@ export function AttendanceClient(): React.ReactElement {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [forbidden, setForbidden] = useState(false);
+  const [correcting, setCorrecting] = useState<CalendarEntry | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -106,32 +117,82 @@ export function AttendanceClient(): React.ReactElement {
             />
           </div>
 
-          <Card padding="md" className="flex items-start gap-3">
-            <span
-              aria-hidden="true"
-              className={`inline-flex h-11 w-11 items-center justify-center rounded-md ${bandCopy.toneClass}`}
-            >
-              <Icon name={bandCopy.icon} size={20} />
-            </span>
-            <div>
-              <CardTitle>{bandCopy.title}</CardTitle>
-              <CardSubtitle>{bandCopy.message}</CardSubtitle>
-              {data.noticeCount > 0 ? (
-                <p className="mt-2 inline-flex">
-                  <Badge tone="lavender">
-                    {data.noticeCount === 1
-                      ? t('absenceNote', { count: data.noticeCount })
-                      : t('absenceNotes', { count: data.noticeCount })}
-                  </Badge>
+          <Card padding="md" className="flex flex-col gap-4">
+            <div className="flex items-start gap-3">
+              <span
+                aria-hidden="true"
+                className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md ${bandCopy.toneClass}`}
+              >
+                <Icon name={bandCopy.icon} size={20} />
+              </span>
+              <div className="min-w-0">
+                <CardTitle>{bandCopy.title}</CardTitle>
+                <CardSubtitle>{bandCopy.message}</CardSubtitle>
+                <p className="mt-2 text-xs text-muted-foreground">
+                  {t('bandHowItWorks')}
                 </p>
-              ) : null}
+                {data.noticeCount > 0 ? (
+                  <p className="mt-2 inline-flex">
+                    <Badge tone="lavender">
+                      {data.noticeCount === 1
+                        ? t('absenceNote', { count: data.noticeCount })
+                        : t('absenceNotes', { count: data.noticeCount })}
+                    </Badge>
+                  </p>
+                ) : null}
+              </div>
             </div>
+            <ul className="grid gap-2 sm:grid-cols-2">
+              {(
+                [
+                  {
+                    key: 'strong',
+                    label: t('bandLabel_strong'),
+                    hint: t('bandStrongHint'),
+                  },
+                  {
+                    key: 'steady',
+                    label: t('bandLabel_steady'),
+                    hint: t('bandSteadyHint'),
+                  },
+                  {
+                    key: 'light',
+                    label: t('bandLabel_light'),
+                    hint: t('bandLightHint'),
+                  },
+                  {
+                    key: 'absent',
+                    label: t('bandLabel_absent'),
+                    hint: t('bandAbsentHint'),
+                  },
+                ] as const
+              ).map((item) => (
+                <li
+                  key={item.key}
+                  className={`rounded-md border border-border px-3 py-2 text-xs ${
+                    data.band === item.key
+                      ? 'border-[color:var(--ring)] bg-surface-muted'
+                      : 'bg-surface'
+                  }`}
+                >
+                  <span className="font-medium text-foreground">{item.label}</span>
+                  <span className="mt-0.5 block text-muted-foreground">
+                    {item.hint}
+                  </span>
+                </li>
+              ))}
+            </ul>
           </Card>
 
           <Panel
             title={t('serviceHistory')}
             subtitle={t('serviceHistorySubtitle')}
           >
+            <div className="mb-3 flex flex-wrap gap-2 text-xs text-muted-foreground">
+              <LegendChip tone="success" label={t('statusPresent')} />
+              <LegendChip tone="info" label={t('statusNotice')} />
+              <LegendChip tone="neutral" label={t('statusAway')} />
+            </div>
             {data.calendar.length === 0 ? (
               <EmptyState
                 icon="calendar-check"
@@ -144,39 +205,179 @@ export function AttendanceClient(): React.ReactElement {
                 {data.calendar
                   .slice()
                   .reverse()
-                  .slice(0, 20)
+                  .slice(0, 24)
                   .map((entry) => (
                     <li
-                      key={entry.serviceDate}
-                      className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0"
+                      key={entry.sessionId}
+                      className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
                     >
-                      <div className="flex items-center gap-3">
+                      <div className="flex min-w-0 items-center gap-3">
                         <span
                           aria-hidden="true"
-                          className={`inline-flex h-9 w-9 items-center justify-center rounded-md ${statusToneBg(entry.status)}`}
+                          className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md ${statusToneBg(entry.status)}`}
                         >
                           <Icon name={statusIcon(entry.status)} size={16} />
                         </span>
-                        <div>
+                        <div className="min-w-0">
                           <p className="text-sm font-medium text-foreground">
                             {formatServiceDate(entry.serviceDate)}
                           </p>
-                          <p className="text-xs text-muted-foreground">
-                            {statusLabel(entry.status, t)}
+                          <p className="truncate text-xs text-muted-foreground">
+                            {entry.eventTitle || t('serviceFallback')}
                           </p>
                         </div>
                       </div>
-                      <StatusPill tone={statusPillTone(entry.status)}>
-                        {statusLabel(entry.status, t)}
-                      </StatusPill>
+                      <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+                        <StatusPill tone={statusPillTone(entry.status)}>
+                          {statusLabel(entry.status, t)}
+                        </StatusPill>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => setCorrecting(entry)}
+                        >
+                          {t('requestCorrection')}
+                        </Button>
+                      </div>
                     </li>
                   ))}
               </ul>
             )}
           </Panel>
+
+          {correcting ? (
+            <CorrectionDialog
+              personId={data.personId}
+              entry={correcting}
+              onClose={() => setCorrecting(null)}
+            />
+          ) : null}
         </>
       ) : null}
     </div>
+  );
+}
+
+function LegendChip({
+  tone,
+  label,
+}: {
+  tone: StatusTone;
+  label: string;
+}): React.ReactElement {
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <StatusPill tone={tone}>{label}</StatusPill>
+    </span>
+  );
+}
+
+function CorrectionDialog({
+  personId,
+  entry,
+  onClose,
+}: {
+  personId: string;
+  entry: CalendarEntry;
+  onClose: () => void;
+}): React.ReactElement {
+  const t = useTranslations('MemberAttendance');
+  const { push } = useToast();
+  const defaultPresence: RequestedPresence =
+    entry.status === 'present' ? 'absent' : 'present';
+  const [requestedPresence, setRequestedPresence] =
+    useState<RequestedPresence>(defaultPresence);
+  const [note, setNote] = useState('');
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = async (): Promise<void> => {
+    setSending(true);
+    setError(null);
+    try {
+      await apiFetch('/api/v1/attendance/correction-requests', {
+        method: 'POST',
+        json: {
+          personId,
+          sessionId: entry.sessionId,
+          requestedPresence,
+          ...(note.trim() ? { note: note.trim() } : {}),
+        },
+      });
+      push({
+        tone: 'success',
+        title: t('correctionSentTitle'),
+        message: t('correctionSentBody'),
+      });
+      onClose();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : t('correctionFail'));
+      setSending(false);
+    }
+  };
+
+  return (
+    <Dialog
+      open
+      onClose={() => {
+        if (!sending) onClose();
+      }}
+      title={t('correctionTitle')}
+      description={t('correctionDesc', {
+        date: formatServiceDate(entry.serviceDate),
+        event: entry.eventTitle || t('serviceFallback'),
+      })}
+      size="sm"
+      sheetOnMobile
+      footer={
+        <DialogFooter>
+          <Button variant="secondary" onClick={onClose} disabled={sending}>
+            {t('cancel')}
+          </Button>
+          <Button loading={sending} onClick={() => void submit()}>
+            {t('submitCorrection')}
+          </Button>
+        </DialogFooter>
+      }
+    >
+      <div className="flex flex-col gap-3">
+        {error ? (
+          <p role="alert" className="text-sm text-[color:var(--danger-ink)]">
+            {error}
+          </p>
+        ) : null}
+        <p className="text-sm text-muted-foreground">
+          {t('correctionCurrent', {
+            status: statusLabel(entry.status, t),
+          })}
+        </p>
+        <Field label={t('requestedPresence')} required>
+          <Select
+            value={requestedPresence}
+            onChange={(e) =>
+              setRequestedPresence(e.target.value as RequestedPresence)
+            }
+            disabled={sending}
+          >
+            <option value="present">{t('presencePresent')}</option>
+            <option value="late">{t('presenceLate')}</option>
+            <option value="absent">{t('presenceAbsent')}</option>
+          </Select>
+        </Field>
+        <Field label={t('correctionNote')} hint={t('correctionNoteHint')}>
+          <Textarea
+            data-autofocus
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            rows={3}
+            maxLength={1000}
+            disabled={sending}
+            placeholder={t('correctionNotePlaceholder')}
+          />
+        </Field>
+      </div>
+    </Dialog>
   );
 }
 
@@ -188,7 +389,7 @@ function AttendanceSkeleton(): React.ReactElement {
         <Skeleton size="block" className="h-28 w-full" radius="md" />
         <Skeleton size="block" className="h-28 w-full" radius="md" />
       </div>
-      <Skeleton size="block" className="h-24 w-full" radius="md" />
+      <Skeleton size="block" className="h-40 w-full" radius="md" />
       <Skeleton size="block" className="h-72 w-full" radius="md" />
     </div>
   );
