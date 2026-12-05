@@ -17,6 +17,7 @@ export {
   normalizePhoneE164,
   sanitizeAppRedirect,
   resolvePostAuthPath,
+  hasAdminShellAccess,
   loginRequiresMfa,
 } from './post-auth';
 export { useRole } from './use-role';
