@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { apiFetch, ApiError } from '@/app/_ekklesia/session';
 import { Button, Field, Input } from '@/app/_ekklesia/ui';
+import { Icon } from '@/app/_ekklesia/icons';
 
 interface CheckInResult {
   sessionId: string;
@@ -12,11 +13,16 @@ interface CheckInResult {
   recordId: string;
   presence: string;
   source: string;
+  ageBand?: string;
+  gender?: string;
 }
+
+type AgeBand = 'adult' | 'child';
+type Gender = 'female' | 'male';
 
 /**
  * Guest / member self check-in after scanning a session QR.
- * Posts to the public `POST /api/v1/attendance/check-ins` endpoint.
+ * Collects demography so Men/Women/Children (and Visitors overlay) update live.
  */
 export function CheckInClient(): React.ReactElement {
   const t = useTranslations('CheckIn');
@@ -29,6 +35,8 @@ export function CheckInClient(): React.ReactElement {
 
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
+  const [ageBand, setAgeBand] = useState<AgeBand | ''>('');
+  const [gender, setGender] = useState<Gender | ''>('');
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
@@ -45,8 +53,16 @@ export function CheckInClient(): React.ReactElement {
       setFormError(t('errorMissingToken'));
       return;
     }
-    if (!trimmedName && !trimmedPhone) {
+    if (!trimmedName || !trimmedPhone) {
       setFormError(t('errorIdentity'));
+      return;
+    }
+    if (ageBand !== 'adult' && ageBand !== 'child') {
+      setFormError(t('errorAgeBand'));
+      return;
+    }
+    if (gender !== 'female' && gender !== 'male') {
+      setFormError(t('errorGender'));
       return;
     }
 
@@ -59,8 +75,10 @@ export function CheckInClient(): React.ReactElement {
         skipDevAuth: true,
         json: {
           token,
-          ...(trimmedName ? { name: trimmedName } : {}),
-          ...(trimmedPhone ? { phone: trimmedPhone } : {}),
+          name: trimmedName,
+          phone: trimmedPhone,
+          ageBand,
+          gender,
         },
       });
       setDone(true);
@@ -93,13 +111,20 @@ export function CheckInClient(): React.ReactElement {
 
   if (done) {
     return (
-      <div className="flex flex-col gap-3" role="status">
-        <h1 className="font-[family-name:var(--font-scripture)] text-2xl font-semibold tracking-tight">
-          {t('doneTitle')}
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          {t('doneBody')}
-        </p>
+      <div className="flex flex-col items-start gap-4" role="status">
+        <span
+          aria-hidden="true"
+          className="inline-flex h-12 w-12 items-center justify-center rounded-md tone-sage"
+        >
+          <Icon name="check-circle" size={24} />
+        </span>
+        <div className="flex flex-col gap-2">
+          <h1 className="font-[family-name:var(--font-scripture)] text-2xl font-semibold tracking-tight">
+            {t('doneTitle')}
+          </h1>
+          <p className="text-sm text-muted-foreground">{t('doneBody')}</p>
+          <p className="text-xs text-muted-foreground">{t('privacyShort')}</p>
+        </div>
       </div>
     );
   }
@@ -110,9 +135,7 @@ export function CheckInClient(): React.ReactElement {
         <h1 className="font-[family-name:var(--font-scripture)] text-2xl font-semibold tracking-tight">
           {t('title')}
         </h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {t('subtitle')}
-        </p>
+        <p className="mt-1 text-sm text-muted-foreground">{t('subtitle')}</p>
       </div>
 
       <form
@@ -131,7 +154,7 @@ export function CheckInClient(): React.ReactElement {
           </div>
         ) : null}
 
-        <Field label={t('nameLabel')} hint={t('nameHint')}>
+        <Field label={t('nameLabel')} required hint={t('nameHint')}>
           <Input
             data-autofocus
             autoComplete="name"
@@ -142,7 +165,7 @@ export function CheckInClient(): React.ReactElement {
           />
         </Field>
 
-        <Field label={t('phoneLabel')} hint={t('phoneHint')}>
+        <Field label={t('phoneLabel')} required hint={t('phoneHint')}>
           <Input
             type="tel"
             autoComplete="tel"
@@ -152,6 +175,57 @@ export function CheckInClient(): React.ReactElement {
             disabled={submitting}
           />
         </Field>
+
+        <fieldset className="flex flex-col gap-2">
+          <legend className="text-sm font-medium text-foreground">
+            {t('ageBandLabel')} <span className="text-[color:var(--danger-ink)]">*</span>
+          </legend>
+          <p className="text-xs text-muted-foreground">{t('ageBandHint')}</p>
+          <div className="grid grid-cols-2 gap-2">
+            <Button
+              type="button"
+              variant={ageBand === 'adult' ? 'primary' : 'secondary'}
+              disabled={submitting}
+              onClick={() => setAgeBand('adult')}
+            >
+              {t('ageAdult')}
+            </Button>
+            <Button
+              type="button"
+              variant={ageBand === 'child' ? 'primary' : 'secondary'}
+              disabled={submitting}
+              onClick={() => setAgeBand('child')}
+            >
+              {t('ageChild')}
+            </Button>
+          </div>
+        </fieldset>
+
+        <fieldset className="flex flex-col gap-2">
+          <legend className="text-sm font-medium text-foreground">
+            {t('genderLabel')} <span className="text-[color:var(--danger-ink)]">*</span>
+          </legend>
+          <div className="grid grid-cols-2 gap-2">
+            <Button
+              type="button"
+              variant={gender === 'female' ? 'primary' : 'secondary'}
+              disabled={submitting}
+              onClick={() => setGender('female')}
+            >
+              {t('genderFemale')}
+            </Button>
+            <Button
+              type="button"
+              variant={gender === 'male' ? 'primary' : 'secondary'}
+              disabled={submitting}
+              onClick={() => setGender('male')}
+            >
+              {t('genderMale')}
+            </Button>
+          </div>
+        </fieldset>
+
+        <p className="text-xs text-muted-foreground">{t('privacy')}</p>
 
         <Button
           type="submit"
