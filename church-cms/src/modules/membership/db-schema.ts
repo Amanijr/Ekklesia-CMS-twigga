@@ -30,11 +30,16 @@ export const memberships = pgTable(
     status: text('status').notNull().default('visitor'),
     effectiveFrom: date('effective_from').notNull(),
     effectiveTo: date('effective_to'),
+    /** Church-scoped display code (e.g. MEM-000042) for statements. */
+    memberCode: text('member_code'),
     ...auditColumns,
   },
   (table) => [
     uniqueIndex('memberships_church_person_uidx').on(table.churchId, table.personId),
     index('memberships_church_status_idx').on(table.churchId, table.status),
+    uniqueIndex('memberships_church_member_code_uidx')
+      .on(table.churchId, table.memberCode)
+      .where(sql`${table.memberCode} is not null and ${table.deletedAt} is null`),
   ],
 );
 
