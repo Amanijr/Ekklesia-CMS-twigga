@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useMemo, useState, type FormEvent } from 'react';
 import { useTranslations } from 'next-intl';
-import { apiFetch, ApiError } from '@/app/_ekklesia/session';
+import { apiFetch, ApiError, useRole } from '@/app/_ekklesia/session';
 import {
   Button,
   Dialog,
@@ -12,15 +12,43 @@ import {
   Select,
   Textarea,
 } from '@/app/_ekklesia/ui';
-import type { Fund, Offering } from '../../../_lib/api-types';
+import type { Fund, Offering, Person } from '../../../_lib/api-types';
 import { asList } from '../../../_lib/list';
 import { extractValidationErrors } from '../../people/form-errors';
+
+const PAYMENT_METHODS = [
+  'cash',
+  'bank_transfer',
+  'mobile_money',
+  'cheque',
+  'other',
+] as const;
 
 interface AccountOption {
   id: string;
   code: string;
   name: string;
   accountType: string;
+  status?: string;
+}
+
+interface CategoryOption {
+  id: string;
+  kind: string;
+  code: string;
+  name: string;
+  status: string;
+  defaultAccountId: string;
+  defaultFundId: string | null;
+}
+
+interface FinancialAccountOption {
+  id: string;
+  code: string;
+  name: string;
+  kind: string;
+  status: string;
+  ledgerAccountId: string;
 }
 
 interface CreateOfferingDialogProps {
@@ -38,16 +66,28 @@ export function CreateOfferingDialog({
 }: CreateOfferingDialogProps): React.ReactElement {
   const tf = useTranslations('AdminFinance');
   const tc = useTranslations('Common');
+  const { can } = useRole();
+  const canAttribute = can('people:read');
   const formId = useId();
   // Empty until the dialog opens: reading the clock during render breaks
   // Cache Components prerendering of /admin/finance/offerings.
   const [serviceDate, setServiceDate] = useState('');
   const [amount, setAmount] = useState('');
   const [fundId, setFundId] = useState('');
+  const [categoryId, setCategoryId] = useState('');
+  const [financialAccountId, setFinancialAccountId] = useState('');
   const [incomeAccountId, setIncomeAccountId] = useState('');
   const [depositAccountId, setDepositAccountId] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState('');
+  const [reference, setReference] = useState('');
+  const [personQuery, setPersonQuery] = useState('');
+  const [personResults, setPersonResults] = useState<Person[]>([]);
+  const [personId, setPersonId] = useState('');
+  const [searchingPeople, setSearchingPeople] = useState(false);
   const [note, setNote] = useState('');
   const [accounts, setAccounts] = useState<AccountOption[]>([]);
+  const [categories, setCategories] = useState<CategoryOption[]>([]);
+  const [financialAccounts, setFinancialAccounts] = useState<FinancialAccountOption[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -56,12 +96,22 @@ export function CreateOfferingDialog({
     if (!open) return;
     void (async () => {
       try {
-        const payload = await apiFetch<
-          AccountOption[] | { data: AccountOption[] }
-        >('/api/v1/accounts');
-        setAccounts(asList(payload));
+        const [acctPayload, catPayload, faPayload] = await Promise.all([
+          apiFetch<AccountOption[] | { data: AccountOption[] }>('/api/v1/accounts'),
+          apiFetch<CategoryOption[] | { data: CategoryOption[] }>(
+            '/api/v1/finance-categories?kind=income&status=active&limit=100',
+          ),
+          apiFetch<FinancialAccountOption[] | { data: FinancialAccountOption[] }>(
+            '/api/v1/financial-accounts?status=active&limit=100',
+          ),
+        ]);
+        setAccounts(asList(acctPayload));
+        setCategories(asList(catPayload));
+        setFinancialAccounts(asList(faPayload));
       } catch {
         setAccounts([]);
+        setCategories([]);
+        setFinancialAccounts([]);
       }
     })();
   }, [open]);
@@ -85,12 +135,41 @@ export function CreateOfferingDialog({
     [accounts],
   );
 
+  useEffect(() => {
+    if (!open || !canAttribute) return;
+    const q = personQuery.trim();
+    if (q.length < 2) return;
+    const handle = window.setTimeout(() => {
+      void (async () => {
+        setSearchingPeople(true);
+        try {
+          const payload = await apiFetch<Person[] | { data: Person[] }>(
+            `/api/v1/people?q=${encodeURIComponent(q)}&limit=10`,
+          );
+          setPersonResults(asList(payload));
+        } catch {
+          setPersonResults([]);
+        } finally {
+          setSearchingPeople(false);
+        }
+      })();
+    }, 250);
+    return () => window.clearTimeout(handle);
+  }, [personQuery, open, canAttribute]);
+
   const reset = (): void => {
     setServiceDate('');
     setAmount('');
     setFundId('');
+    setCategoryId('');
+    setFinancialAccountId('');
     setIncomeAccountId('');
     setDepositAccountId('');
+    setPaymentMethod('');
+    setReference('');
+    setPersonQuery('');
+    setPersonResults([]);
+    setPersonId('');
     setNote('');
     setFieldErrors({});
     setFormError(null);
@@ -119,8 +198,13 @@ export function CreateOfferingDialog({
       amountMinor: Math.round(amountNumber * 100),
     };
     if (fundId) payload.fundId = fundId;
+    if (categoryId) payload.categoryId = categoryId;
+    if (financialAccountId) payload.financialAccountId = financialAccountId;
     if (incomeAccountId) payload.incomeAccountId = incomeAccountId;
     if (depositAccountId) payload.depositAccountId = depositAccountId;
+    if (paymentMethod) payload.paymentMethod = paymentMethod;
+    if (reference.trim()) payload.reference = reference.trim();
+    if (personId) payload.personId = personId;
     if (note.trim()) payload.note = note.trim();
 
     try {
@@ -149,8 +233,8 @@ export function CreateOfferingDialog({
       open={open}
       onClose={handleClose}
       title={tf('recordOfferingTitle')}
-      description={tf('recordOfferingDesc')}
-      size="sm"
+      description={tf('recordOfferingDescVerify')}
+      size="md"
       footer={
         <DialogFooter>
           <Button
@@ -208,6 +292,128 @@ export function CreateOfferingDialog({
             required
           />
         </Field>
+
+        {categories.length > 0 ? (
+          <Field label={tf('category')} hint={tf('chooseCategoryOptional')} error={fieldErrors.categoryId}>
+            <Select
+              value={categoryId}
+              onChange={(e) => {
+                const next = e.target.value;
+                setCategoryId(next);
+                const cat = categories.find((c) => c.id === next);
+                if (cat) {
+                  setIncomeAccountId(cat.defaultAccountId);
+                  if (cat.defaultFundId) setFundId(cat.defaultFundId);
+                }
+              }}
+            >
+              <option value="">{tf('notSet')}</option>
+              {categories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name} ({c.code})
+                </option>
+              ))}
+            </Select>
+          </Field>
+        ) : null}
+
+        {financialAccounts.length > 0 ? (
+          <Field
+            label={tf('financialAccount')}
+            hint={tf('chooseFinancialAccountOptional')}
+            error={fieldErrors.financialAccountId}
+          >
+            <Select
+              value={financialAccountId}
+              onChange={(e) => {
+                const next = e.target.value;
+                setFinancialAccountId(next);
+                const fa = financialAccounts.find((f) => f.id === next);
+                if (fa) setDepositAccountId(fa.ledgerAccountId);
+              }}
+            >
+              <option value="">{tf('notSet')}</option>
+              {financialAccounts.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.name} ({f.code})
+                </option>
+              ))}
+            </Select>
+          </Field>
+        ) : null}
+
+        <Field label={tf('method')} hint={tc('optional')} error={fieldErrors.paymentMethod}>
+          <Select
+            value={paymentMethod}
+            onChange={(e) => setPaymentMethod(e.target.value)}
+          >
+            <option value="">{tf('notSet')}</option>
+            {PAYMENT_METHODS.map((m) => (
+              <option key={m} value={m}>
+                {tf(`payment_${m}` as 'payment_cash')}
+              </option>
+            ))}
+          </Select>
+        </Field>
+
+        <Field label={tf('reference')} hint={tf('referenceHint')} error={fieldErrors.reference}>
+          <Input
+            value={reference}
+            onChange={(e) => setReference(e.target.value)}
+            maxLength={120}
+            placeholder={tf('referencePlaceholder')}
+          />
+        </Field>
+
+        {canAttribute ? (
+          <Field
+            label={tf('attributeToPerson')}
+            hint={tf('attributeToPersonHint')}
+            error={fieldErrors.personId}
+          >
+            <Input
+              value={personQuery}
+              onChange={(e) => {
+                const next = e.target.value;
+                setPersonQuery(next);
+                if (next.trim().length < 2) {
+                  setPersonResults([]);
+                  setPersonId('');
+                }
+              }}
+              placeholder={tf('searchPerson')}
+            />
+            {searchingPeople ? (
+              <p className="mt-1 text-xs text-muted-foreground">{tf('searching')}</p>
+            ) : null}
+            {personResults.length > 0 ? (
+              <ul className="mt-2 max-h-36 overflow-auto rounded-md border border-border">
+                {personResults.map((p) => {
+                  const active = p.id === personId;
+                  return (
+                    <li key={p.id}>
+                      <button
+                        type="button"
+                        className={`w-full px-3 py-2 text-left text-sm ${
+                          active
+                            ? 'bg-brand-gold-tint text-foreground'
+                            : 'hover:bg-surface-muted'
+                        }`}
+                        onClick={() => {
+                          setPersonId(p.id);
+                          setPersonQuery(p.displayName ?? p.fullName ?? p.id);
+                          setPersonResults([]);
+                        }}
+                      >
+                        {p.displayName ?? p.fullName ?? p.id}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : null}
+          </Field>
+        ) : null}
 
         <Field label={tf('fund')} hint={tc('optional')} error={fieldErrors.fundId}>
           <Select value={fundId} onChange={(e) => setFundId(e.target.value)}>
