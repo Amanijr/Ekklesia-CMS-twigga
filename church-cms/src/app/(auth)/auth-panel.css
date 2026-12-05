@@ -1,13 +1,12 @@
 /*
- * Auth shell — FundFlow split rhythm, Ekklesia colour ratios.
- * Target per brand-usage.md: ivory/white ~65–72%, charcoal ~15–20%,
- * gold ~5–8%, supporting ~8–12%.
+ * Member auth — visual-reference-member-side.jpg
+ * Worship hero → overlapping ivory form sheet → gold primary CTA.
  */
 
 @keyframes ek-auth-enter {
   from {
     opacity: 0;
-    transform: translateY(0.5rem);
+    transform: translateY(0.6rem);
   }
   to {
     opacity: 1;
@@ -25,24 +24,35 @@
   }
 }
 
-/* Slim brand rail (~18–22% of viewport) — charcoal stays in budget */
-.ek-auth-brand-panel {
-  background:
-    linear-gradient(
-      165deg,
-      color-mix(in srgb, var(--sidebar-background) 90%, var(--brand-gold)) 0%,
-      var(--sidebar-background) 55%,
-      color-mix(in srgb, var(--sidebar-background) 88%, black) 100%
-    );
+.ek-auth-hero {
+  min-height: clamp(12.5rem, 32vh, 18rem);
 }
 
-/* Soft gold wash behind the form — counts toward gold 5–8%, keeps ivory dominant */
-.ek-auth-form-canvas {
+@media (min-width: 640px) {
+  .ek-auth-hero {
+    min-height: clamp(14rem, 30vh, 20rem);
+  }
+}
+
+.ek-auth-sheet {
   background:
     radial-gradient(
-      120% 80% at 100% 0%,
-      color-mix(in srgb, var(--brand-gold-tint) 70%, transparent) 0%,
-      transparent 55%
+      90% 50% at 50% 0%,
+      color-mix(in srgb, var(--brand-gold-tint) 55%, transparent) 0%,
+      transparent 60%
     ),
     var(--background);
+}
+
+/* Sign-in fields: fuller radius to match the member mockup sheet */
+.ek-auth-field input {
+  border-radius: 0.9rem;
+  height: 2.875rem;
+  padding-inline: 0.95rem;
+  background: var(--surface);
+  border-color: color-mix(in srgb, var(--border) 85%, var(--brand-gold-soft));
+}
+
+.ek-auth-field input:focus {
+  border-color: var(--brand-gold);
 }
