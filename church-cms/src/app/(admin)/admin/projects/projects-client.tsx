@@ -8,6 +8,7 @@ import { apiFetch } from '@/app/_ekklesia/session';
 import {
   Button,
   Field,
+  FilePickerButton,
   Input,
   PageHeader,
   Panel,
@@ -24,6 +25,7 @@ import {
   THead,
   TR,
   Textarea,
+  useObjectUrls,
 } from '@/app/_ekklesia/ui';
 import type { Fund, OrganisationalUnit } from '../../_lib/api-types';
 import { FormDialog, ListState } from '../../_components/kit';
@@ -32,7 +34,7 @@ import { formatDate, formatMoney, titleCase } from '../../_lib/format';
 import { useApiList } from '../../_lib/use-api-list';
 import type { Project } from './project-types';
 
-const FILTERS = ['active', 'closed'] as const;
+const FILTERS = ['active', 'draft', 'pending_approval', 'closed'] as const;
 
 export function ProjectsClient(): React.ReactElement {
   const t = useTranslations('AdminPages');
@@ -163,12 +165,16 @@ function CreateProjectDialog({
 }): React.ReactElement {
   const tp = useTranslations('AdminProjects');
   const [name, setName] = useState('');
+  const [code, setCode] = useState('');
   const [description, setDescription] = useState('');
+  const [policy, setPolicy] = useState<'voluntary' | 'voluntary_commitment'>('voluntary');
   const [target, setTarget] = useState('');
   const [startsOn, setStartsOn] = useState('');
   const [endsOn, setEndsOn] = useState('');
   const [fundId, setFundId] = useState('');
   const [unitId, setUnitId] = useState('');
+  const [mediaFiles, setMediaFiles] = useState<File[]>([]);
+  const mediaPreviewUrls = useObjectUrls(mediaFiles);
 
   return (
     <FormDialog
@@ -178,22 +184,38 @@ function CreateProjectDialog({
       validate={() => {
         const e: Record<string, string> = {};
         if (!name.trim()) e.name = tp('enterName');
+        if (code.trim() && !/^[A-Z0-9_-]+$/.test(code.trim())) e.code = tp('codeInvalid');
         if (target.trim() && toMinorUnits(target) === null)
           e.targetAmountMinor = tp('enterGoal');
         if (startsOn && endsOn && endsOn < startsOn) e.endsOn = tp('endAfterStart');
+        if (mediaFiles.length > 12) e.mediaIds = tp('mediaMax');
         return e;
       }}
       onSubmit={async () => {
+        const mediaIds: string[] = [];
+        for (const file of mediaFiles) {
+          const form = new FormData();
+          form.append('file', file);
+          form.append('kind', 'project_image');
+          const uploaded = await apiFetch<{ id: string }>('/api/v1/media/uploads', {
+            method: 'POST',
+            body: form,
+          });
+          mediaIds.push(uploaded.id);
+        }
         const created = await apiFetch<Project>('/api/v1/projects', {
           method: 'POST',
           json: {
             name: name.trim(),
+            contributionPolicy: policy,
+            ...(code.trim() ? { code: code.trim().toUpperCase() } : {}),
             ...(description.trim() ? { description: description.trim() } : {}),
             ...(target.trim() ? { targetAmountMinor: toMinorUnits(target) } : {}),
             ...(startsOn ? { startsOn } : {}),
             ...(endsOn ? { endsOn } : {}),
             ...(fundId ? { fundId } : {}),
             ...(unitId ? { organisationalUnitId: unitId } : {}),
+            ...(mediaIds.length ? { mediaIds } : {}),
           },
         });
         onCreated(created);
@@ -210,6 +232,27 @@ function CreateProjectDialog({
               maxLength={200}
             />
           </Field>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label={tp('code')} hint={tp('codeHint')} error={errors.code}>
+              <Input
+                value={code}
+                onChange={(e) => setCode(e.target.value.toUpperCase())}
+                placeholder={tp('codePlaceholder')}
+                maxLength={50}
+              />
+            </Field>
+            <Field label={tp('contributionPolicy')} error={errors.contributionPolicy}>
+              <Select
+                value={policy}
+                onChange={(e) =>
+                  setPolicy(e.target.value as 'voluntary' | 'voluntary_commitment')
+                }
+              >
+                <option value="voluntary">{tp('policyVoluntary')}</option>
+                <option value="voluntary_commitment">{tp('policyCommitment')}</option>
+              </Select>
+            </Field>
+          </div>
           <Field label={tp('description')} error={errors.description}>
             <Textarea
               value={description}
@@ -217,6 +260,60 @@ function CreateProjectDialog({
               rows={3}
               maxLength={5000}
             />
+          </Field>
+          <Field
+            label={tp('projectPhotos')}
+            hint={tp('projectPhotosHint')}
+            error={errors.mediaIds}
+          >
+            <div className="flex flex-col gap-3">
+              <FilePickerButton
+                multiple
+                disabled={mediaFiles.length >= 12}
+                onFiles={(files) =>
+                  setMediaFiles((prev) => [...prev, ...files].slice(0, 12))
+                }
+              />
+              {mediaFiles.length > 0 ? (
+                <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                  {mediaFiles.map((file, index) => {
+                    const src = mediaPreviewUrls[index];
+                    return (
+                      <li
+                        key={`${file.name}-${file.size}-${file.lastModified}-${index}`}
+                        className="relative overflow-hidden rounded-lg border border-border bg-surface-muted"
+                      >
+                        {src ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={src}
+                            alt={file.name}
+                            className="aspect-[4/3] w-full object-cover"
+                          />
+                        ) : (
+                          <div className="aspect-[4/3] w-full" />
+                        )}
+                        <button
+                          type="button"
+                          className="absolute right-1 top-1 rounded-md bg-surface/90 px-2 py-0.5 text-[11px] font-medium text-foreground"
+                          onClick={() =>
+                            setMediaFiles((prev) =>
+                              prev.filter((_, i) => i !== index),
+                            )
+                          }
+                        >
+                          {tp('removePhoto')}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <div className="flex aspect-[16/7] w-full items-center justify-center rounded-md border border-dashed border-border bg-surface-muted px-3 text-center text-xs text-muted-foreground">
+                  {tp('photoPreviewHint')}
+                </div>
+              )}
+            </div>
           </Field>
           <div className="grid gap-4 sm:grid-cols-3">
             <Field label={tp('goalTzs')} hint={tp('optional')} error={errors.targetAmountMinor}>
