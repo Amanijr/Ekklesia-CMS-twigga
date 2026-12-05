@@ -10,6 +10,9 @@ interface AuthMeForRedirect {
   permissions?: ReadonlyArray<string>;
   roles?: ReadonlyArray<{ code: string }>;
   user?: { isPlatformOperator?: boolean };
+  organisationUser?: {
+    onboardingCompleted?: boolean;
+  } | null;
 }
 
 /** Permissions that indicate admin dashboard access (not role titles). */
@@ -51,17 +54,36 @@ export function sanitizeAppRedirect(raw: string | null | undefined): string | nu
   return value;
 }
 
-function isAdminMe(me: AuthMeForRedirect): boolean {
-  if (me.mfaRequired) return true;
+/**
+ * Whether this account belongs in the church admin shell.
+ * Mirrors `userHasAdminDashboardAccess`: any active role whose code is not `member`.
+ * Permission hints are a fallback only when role rows are missing (dev headers).
+ */
+export function hasAdminShellAccess(me: AuthMeForRedirect): boolean {
   if (me.user?.isPlatformOperator) return true;
+  const roles = me.roles ?? [];
+  if (roles.length > 0) {
+    // Explicit member-only assignment must never enter the admin shell,
+    // even if some *:read permissions overlap with admin nav gates.
+    return roles.some((r) => r.code && r.code !== 'member');
+  }
+  if (me.mfaRequired) return true;
   const perms = new Set(me.permissions ?? []);
   return ADMIN_HINT_PERMISSIONS.some((code) => perms.has(code));
+}
+
+function memberFallbackPath(me: AuthMeForRedirect): string {
+  if (me.organisationUser && me.organisationUser.onboardingCompleted !== true) {
+    return '/onboarding';
+  }
+  return '/home';
 }
 
 /**
  * After PIN (or MFA) succeeds, pick where to send the user.
  *
- * - Explicit safe `redirect` query wins when present.
+ * - Explicit safe `redirect` wins only when the user is allowed there
+ *   (members are not sent into `/admin/*` via stale redirect query params).
  * - Platform operators land on `/platform`.
  * - Otherwise church admins land on `/admin/dashboard`, members on `/home`.
  */
@@ -69,15 +91,29 @@ export async function resolvePostAuthPath(
   requestedRedirect?: string | null,
 ): Promise<string> {
   const safe = sanitizeAppRedirect(requestedRedirect);
-  if (safe) return safe;
 
   try {
     const me = await apiFetch<AuthMeForRedirect>('/api/v1/auth/me', {
       skipDevAuth: true,
     });
+    const admin = hasAdminShellAccess(me);
+
+    if (safe) {
+      if (safe.startsWith('/admin') && !admin) return memberFallbackPath(me);
+      if (safe.startsWith('/platform') && !me.user?.isPlatformOperator) {
+        return admin ? '/admin/dashboard' : memberFallbackPath(me);
+      }
+      return safe;
+    }
+
     if (me.user?.isPlatformOperator) return '/platform';
-    return isAdminMe(me) ? '/admin/dashboard' : '/home';
+    if (admin) return '/admin/dashboard';
+    return memberFallbackPath(me);
   } catch {
+    // Without /me we cannot trust an /admin redirect for a member session.
+    if (safe && !safe.startsWith('/admin') && !safe.startsWith('/platform')) {
+      return safe;
+    }
     return '/home';
   }
 }
