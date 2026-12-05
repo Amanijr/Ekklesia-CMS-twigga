@@ -8,7 +8,16 @@ import { Icon, type IconName } from '@/app/_ekklesia/icons';
 import { InlineAlert } from '../../_components/kit';
 import { errorMessage } from '../../_lib/errors';
 
-type Kind = 'people' | 'attendance' | 'finance';
+type Kind =
+  | 'people'
+  | 'attendance'
+  | 'finance'
+  | 'finance_expenses'
+  | 'finance_journals'
+  | 'finance_pledges'
+  | 'finance_trial_balance'
+  | 'finance_partnership_contributions'
+  | 'finance_giving_queries';
 
 export function ExportsClient(): React.ReactElement {
   const t = useTranslations('AdminPages');
@@ -20,7 +29,13 @@ export function ExportsClient(): React.ReactElement {
   const [error, setError] = useState<string | null>(null);
 
   const kinds = useMemo(
-    (): Array<{ kind: Kind; title: string; icon: IconName; body: string; needsRange: boolean }> => [
+    (): Array<{
+      kind: Kind;
+      title: string;
+      icon: IconName;
+      body: string;
+      needsRange: boolean;
+    }> => [
       {
         kind: 'people',
         title: tx('peopleTitle'),
@@ -37,9 +52,51 @@ export function ExportsClient(): React.ReactElement {
       },
       {
         kind: 'finance',
-        title: tx('financeTitle'),
-        icon: 'wallet',
-        body: tx('financeBody'),
+        title: tx('offeringsTitle'),
+        icon: 'coin',
+        body: tx('offeringsBody'),
+        needsRange: true,
+      },
+      {
+        kind: 'finance_expenses',
+        title: tx('expensesTitle'),
+        icon: 'card',
+        body: tx('expensesBody'),
+        needsRange: true,
+      },
+      {
+        kind: 'finance_journals',
+        title: tx('journalsTitle'),
+        icon: 'book',
+        body: tx('journalsBody'),
+        needsRange: true,
+      },
+      {
+        kind: 'finance_pledges',
+        title: tx('pledgesTitle'),
+        icon: 'hand',
+        body: tx('pledgesBody'),
+        needsRange: true,
+      },
+      {
+        kind: 'finance_trial_balance',
+        title: tx('trialBalanceTitle'),
+        icon: 'chart',
+        body: tx('trialBalanceBody'),
+        needsRange: true,
+      },
+      {
+        kind: 'finance_partnership_contributions',
+        title: tx('partnershipsTitle'),
+        icon: 'hand',
+        body: tx('partnershipsBody'),
+        needsRange: true,
+      },
+      {
+        kind: 'finance_giving_queries',
+        title: tx('givingQueriesTitle'),
+        icon: 'inbox',
+        body: tx('givingQueriesBody'),
         needsRange: true,
       },
     ],
