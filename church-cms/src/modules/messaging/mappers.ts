@@ -49,6 +49,7 @@ export function toPreferencesResponse(row: Prefs) {
     smsOptIn: row.smsOptIn,
     whatsappOptIn: row.whatsappOptIn,
     emailOptIn: row.emailOptIn,
+    pastoralOptIn: row.pastoralOptIn,
   };
 }
 
