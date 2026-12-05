@@ -59,4 +59,7 @@ export {
   listMembershipApplications,
   decideMembershipApplication,
 } from './service';
-export { createVisitorMembership } from './repository';
+export {
+  createVisitorMembership,
+  ensureMembershipMemberCode,
+} from './repository';
