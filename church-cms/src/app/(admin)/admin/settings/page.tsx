@@ -1,16 +1,18 @@
 import type { Metadata } from 'next';
-import { ChurchProfileForm } from './church-profile-form';
+import { getTranslations } from 'next-intl/server';
+import { PageHeader } from '@/app/_ekklesia/ui';
 import { SettingsAccessClient } from './settings-access-client';
 
 export const metadata: Metadata = {
-  title: 'Church profile',
-  description: 'Organisation profile, branding, and role access for this church.',
+  title: 'Settings',
+  description: 'Roles, invitations, and access for this church.',
 };
 
-export default function ChurchSettingsPage(): React.ReactElement {
+export default async function ChurchSettingsPage(): Promise<React.ReactElement> {
+  const t = await getTranslations('AdminPages');
   return (
     <div className="flex flex-col gap-8">
-      <ChurchProfileForm />
+      <PageHeader title={t('settings')} lede={t('settingsLede')} />
       <SettingsAccessClient />
     </div>
   );
