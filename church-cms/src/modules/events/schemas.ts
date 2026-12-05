@@ -1,8 +1,10 @@
 import { z } from 'zod';
 
 import {
+  AGE_BANDS,
   ATTENDANCE_MODES,
   EVENT_STATUSES,
+  GENDERS,
   PRESENCE_VALUES,
   RECORD_SOURCES,
   REGISTRATION_STATUSES,
@@ -26,6 +28,7 @@ export const createEventBodySchema = z
   .object({
     title: z.string().trim().min(1).max(300),
     description: z.string().trim().max(5000).optional(),
+    location: z.string().trim().max(300).optional(),
     serviceDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     eventTypeId: z.guid().optional(),
     /** Shortcut e.g. sunday_service — resolved to eventTypeId when id omitted. */
@@ -59,6 +62,7 @@ export const updateEventBodySchema = z
   .object({
     title: z.string().trim().min(1).max(300).optional(),
     description: z.string().trim().max(5000).nullable().optional(),
+    location: z.string().trim().max(300).nullable().optional(),
     serviceDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
     eventTypeId: z.guid().nullable().optional(),
     organisationalUnitId: z.guid().nullable().optional(),
@@ -114,18 +118,52 @@ export const recordAttendanceBodySchema = z
 
 export type RecordAttendanceBody = z.infer<typeof recordAttendanceBodySchema>;
 
+export const batchRecordAttendanceBodySchema = z
+  .object({
+    items: z
+      .array(
+        z
+          .object({
+            personId: z.guid(),
+            presence: z.enum(PRESENCE_VALUES),
+            source: z.enum(RECORD_SOURCES).optional(),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(500),
+  })
+  .strict();
+
+export type BatchRecordAttendanceBody = z.infer<
+  typeof batchRecordAttendanceBodySchema
+>;
+
 export const upsertAttendanceSummaryBodySchema = z
   .object({
     menCount: z.number().int().min(0).default(0),
     womenCount: z.number().int().min(0).default(0),
     childrenCount: z.number().int().min(0).default(0),
+    /** Overlay: visitors already counted in men/women/children. */
     visitorsCount: z.number().int().min(0).default(0),
   })
   .strict()
+  .superRefine((value, ctx) => {
+    const body =
+      value.menCount + value.womenCount + value.childrenCount;
+    if (value.visitorsCount > body) {
+      ctx.addIssue({
+        code: 'custom',
+        message:
+          'Visitors cannot exceed Men + Women + Children (visitors are of-which, not a separate bucket).',
+        path: ['visitorsCount'],
+      });
+    }
+  })
   .transform((value) => ({
     ...value,
-    totalCount:
-      value.menCount + value.womenCount + value.childrenCount + value.visitorsCount,
+    // Total present = demographic body only; visitors are an overlay.
+    totalCount: value.menCount + value.womenCount + value.childrenCount,
   }));
 
 export type UpsertAttendanceSummaryBody = z.infer<
@@ -166,10 +204,26 @@ export const qrCheckInBodySchema = z
     personId: z.guid().optional(),
     name: z.string().trim().min(1).max(200).optional(),
     phone: z.string().trim().min(5).max(32).optional(),
+    /** Required for demography → Men/Women/Children (visitor is overlay). */
+    ageBand: z.enum(AGE_BANDS),
+    gender: z.enum(GENDERS),
   })
   .strict()
-  .refine((v) => Boolean(v.personId || v.phone || v.name), {
-    message: 'personId, phone, or name is required',
+  .superRefine((v, ctx) => {
+    if (!v.personId && !v.phone) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'phone is required for guest check-in (or pass personId)',
+        path: ['phone'],
+      });
+    }
+    if (!v.personId && !v.name) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'name is required for guest check-in',
+        path: ['name'],
+      });
+    }
   });
 export type QrCheckInBody = z.infer<typeof qrCheckInBodySchema>;
 
@@ -217,6 +271,7 @@ export const eventResponseSchema = z.object({
   id: z.guid(),
   title: z.string(),
   description: z.string().nullable(),
+  location: z.string().nullable(),
   serviceDate: z.string(),
   eventTypeId: z.guid().nullable(),
   eventTypeCode: z.string().nullable().optional(),
