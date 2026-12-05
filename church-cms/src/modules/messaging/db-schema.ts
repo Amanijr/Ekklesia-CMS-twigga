@@ -57,6 +57,31 @@ export const announcementAudiences = pgTable('announcement_audiences', {
   ),
 });
 
+/** Per-person read receipts for published church announcements. */
+export const announcementReads = pgTable(
+  'announcement_reads',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    churchId: uuid('church_id')
+      .notNull()
+      .references(() => churches.id),
+    announcementId: uuid('announcement_id')
+      .notNull()
+      .references(() => announcements.id),
+    personId: uuid('person_id')
+      .notNull()
+      .references(() => people.id),
+    readAt: timestamp('read_at', { withTimezone: true }).notNull().defaultNow(),
+    ...auditColumns,
+  },
+  (table) => [
+    uniqueIndex('announcement_reads_announcement_person_uidx').on(
+      table.announcementId,
+      table.personId,
+    ),
+  ],
+);
+
 export const messageJobs = pgTable('message_jobs', {
   id: uuid('id').primaryKey().defaultRandom(),
   churchId: uuid('church_id')
@@ -109,6 +134,8 @@ export const communicationPreferences = pgTable(
     smsOptIn: boolean('sms_opt_in').notNull().default(true),
     whatsappOptIn: boolean('whatsapp_opt_in').notNull().default(true),
     emailOptIn: boolean('email_opt_in').notNull().default(true),
+    /** In-app pastoral publication notices (Phase 10). */
+    pastoralOptIn: boolean('pastoral_opt_in').notNull().default(true),
     ...auditColumns,
   },
   (table) => [
