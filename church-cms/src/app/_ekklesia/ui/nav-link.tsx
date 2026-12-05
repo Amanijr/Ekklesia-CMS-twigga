@@ -37,7 +37,7 @@ const SIDEBAR_CLASSES =
 
 const BOTTOM_CLASSES =
   'group relative flex flex-1 flex-col items-center justify-center gap-0.5 py-2 ' +
-  'text-[11px] font-medium text-muted-foreground min-h-[48px] focus-ring ';
+  'text-[11px] font-medium min-h-[48px] focus-ring ';
 
 const TOPBAR_CLASSES =
   'group inline-flex items-center gap-2 rounded-md px-3 py-2 ' +
@@ -78,23 +78,29 @@ export function NavLink({
         aria-current={isActive ? 'page' : undefined}
         className={cn(
           BOTTOM_CLASSES,
-          isActive && 'text-[color:var(--brand-gold-ink)]',
+          isActive
+            ? 'font-semibold text-[color:var(--brand-gold-ink)]'
+            : 'text-muted-foreground',
           className,
         )}
         {...rest}
       >
-        <span className="relative inline-flex h-6 items-center justify-center">
+        <span className="relative inline-flex h-8 w-8 items-center justify-center">
           {icon ? (
             <Icon
               name={icon}
-              size={22}
-              className={isActive ? 'text-[color:var(--brand-gold-strong)]' : undefined}
+              size={20}
+              className={
+                isActive
+                  ? 'text-[color:var(--brand-gold-strong)]'
+                  : 'text-muted-foreground'
+              }
             />
           ) : null}
           {isActive ? (
             <span
               aria-hidden="true"
-              className="absolute -top-1.5 h-1 w-1 rounded-full bg-brand-gold"
+              className="absolute -bottom-0.5 h-0.5 w-4 rounded-full bg-[color:var(--brand-gold)]"
             />
           ) : null}
         </span>
