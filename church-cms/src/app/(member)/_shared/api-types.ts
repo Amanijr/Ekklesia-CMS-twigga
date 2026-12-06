@@ -123,12 +123,11 @@ export interface MyAttendance {
   householdId: string | null;
   calendar: ReadonlyArray<{
     serviceDate: string;
+    /** Finalized session for the day — needed to request a correction. */
     sessionId: string;
     eventTitle: string;
     recordedPresence: string | null;
     status: 'present' | 'absent' | 'notice';
-    /** Finalized session for the day — needed to request a correction. */
-    sessionId?: string | null;
   }>;
 }
 
@@ -158,6 +157,9 @@ export interface MemberFeedItem {
   coverUrl: string | null;
   authorLabel: string | null;
   sourceLabel: string;
+  /** Solid text-post background (text-only Quick Posts). */
+  textBackgroundId?: string | null;
+  textBackground?: { id: string; color: string; ink: string } | null;
   author?: {
     label: string | null;
     kind: 'church' | 'ministry' | 'person' | 'system';
