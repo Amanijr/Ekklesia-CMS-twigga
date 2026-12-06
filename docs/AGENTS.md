@@ -7,15 +7,16 @@
 
 ## 1. What we are building
 
-A **Church Management System (CMS)**:
+**Ekklesia** is a multi-tenant **Church Management System (`church-cms`)** *and* the **verified identity, church-graph, and modular engine** for a broader **Christian digital platform ecosystem** — foremost an upcoming **standalone Christian social media platform** (see [`docs/13-ecosystem-and-social-platform-vision.md`](13-ecosystem-and-social-platform-vision.md) and root [`../AGENTS.md`](../AGENTS.md)):
 
-- A **church admin app** (people, households, membership, ministries, events, attendance, projects, communications).
-- A **member portal** (members see and manage their own information and what they are allowed to see).
-- **Multi-church (multi-tenant):** many churches share one system. One church must never see another church's data.
-- The **first pilot** is one church (CrossLife). More churches come later.
-- **Later:** a separate social/community app, possibly mobile apps, and possibly a **fully dedicated backend** once the system grows.
+- **Church admin app:** people, households, membership & join workflows, organisation/governance/delegations/approvals, ministries, pastoral publishing studio & member-post moderation, events & Sunday attendance, full double-entry finance & stewardship (funds, offerings, expenses, budgets, cashbook, pledges, projects, partnerships), care, SMS/WhatsApp messaging, imports/exports, audit, and church configuration.
+- **Member parish portal:** phone-first Home feed, Spiritual Growth, My Church, Ministries/Community & opt-in directory, Events & QR check-in, Attendance & corrections, Giving & PDF statements, Announcements, Notifications, Onboarding & Profile.
+- **Stage-1 congregation social modules (already in `church-cms`):** `member-home` (`UnifiedPost` feed), `member-posts` (moderated UGC & safety reports), `pastoral` (composer, engagement, `/p/{id}` share permalinks), `media` (resumable uploads & WebP variants), and reusable `_ekklesia` compose/viewer UI (`QuickPostShell`, `PostCardView`, `FeedPostViewer`, `PostDetailModal`) deliberately seed and prove calm social media mechanics inside each `church_id` congregation.
+- **Platform operator console (`/platform`) & onboarding:** tenant review/provisioning (`/register-church` → `/activate-church`), cross-church health, security findings, audit, and enter-with-reason support.
+- **Multi-church (multi-tenant) + strict privacy firewall:** one church never sees another church's data, and sensitive parish records (giving, attendance, pastoral care, household minors, unconsented contacts) **never** cross into external social or ecosystem scopes.
+- **Pilot & ecosystem horizon:** CrossLife Mission Network (Tanzania) is the first pilot church. Companion platforms — starting with the separate Cross-Church Christian Social Media Platform, plus future mobile/media/events apps and an extracted dedicated backend (`docs/07-backend-extraction.md`) — build on `/api/v1`, `domain_event_outbox`, and shared `packages/*` modules without ever reading CMS database tables directly.
 
-Context that shapes every decision: users are in **Tanzania**. Assume **phones first**, slow or unstable internet, **Swahili and English**, and mobile money (M-Pesa, Tigo Pesa, Airtel Money, etc.) arriving later for giving/offerings.
+Context that shapes every decision: users are in **Tanzania**. Assume **phones first**, slow or unstable internet, **Swahili and English**, and mobile money (M-Pesa, Tigo Pesa, Airtel Money, etc.) arriving later for live wallet gateways.
 
 ## 2. The architecture in one paragraph
 
@@ -39,6 +40,7 @@ Read this whole file before ANY task. Then read the documents that match the tas
 | SemVer, tags, changelogs, GitHub Releases      | `docs/10-release-versioning.md` (+ skill `.cursor/skills/release-please`) |
 | Church onboarding / member join (DEC-032)      | `docs/11-church-onboarding.md`         |
 | Church configuration engine (DEC-033)          | `docs/12-church-configuration.md` (+ ADR-0004) |
+| Ecosystem vision, social modules & privacy firewall (DEC-035) | `docs/13-ecosystem-and-social-platform-vision.md` (+ `05_SOCIAL_EXTENSION_MAP.md`) |
 
 ## 4. The Ten Non-Negotiable Rules
 
