@@ -42,6 +42,8 @@ This is the single source of truth for the Meta-inspired posting, viewing and en
 
 Give Ekklesia a calm, beautiful, reliable way for the church to **prepare, publish, show and respond to posts**, adapting the proven Facebook/Instagram/Meta Business Suite patterns to a church context.
 
+> **Ecosystem context (`DEC-035`):** Phases A–F of this plan form **Stage 1 (Congregation Social Layer)** of Ekklesia's broader ecosystem roadmap — deliberately proving unified post contracts (`UnifiedPost`), moderated member UGC (`member-posts`), media variants, and calm viewer/comment UX inside `church_id`-isolated congregations so those modular building blocks can later power **Stage 2: the standalone Christian Social Media Platform** on top of Ekklesia's identity and APIs. See [`../../docs/13-ecosystem-and-social-platform-vision.md`](../../docs/13-ecosystem-and-social-platform-vision.md).
+
 ### 1.2 In scope
 
 - Official church posting (pastoral content: sermons, devotionals, verses, prayer, studies, ministry publications) and announcements on the member feed.

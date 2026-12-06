@@ -24,10 +24,10 @@ Record each decision with ID, date, decision owner, context, options considered,
 **Rationale:** Church operations and member self-service are both core to a usable CMS.
 **Impact:** Shared person, membership, unit, event and attendance domains.
 
-### DEC-005 — Social network deferred
-**Decision:** Facebook-like member social features are a later, separately scoped but integrated application.
-**Rationale:** Keep first release focused on foundational administration and membership operations.
-**Impact:** No first-release feed, posts, comments, reactions, friend graph, direct messages, group chat or stories. Preserve stable APIs and identity boundaries.
+### DEC-005 — Social network deferred (refined by DEC-035)
+**Decision:** Facebook-like cross-church social features are a later, separately scoped but integrated application.
+**Rationale:** Keep initial core CMS release focused on foundational administration and membership operations.
+**Impact:** Historical Stages 1–4 excluded social tables; once core CMS shipped, **DEC-035** established the two-stage social architecture: Stage-1 parish-scoped social modules (`member-home`, `member-posts`, `pastoral` engagement/sharing, `media`, `_ekklesia` compose/viewer UI) inside `church-cms`, and Stage-2 cross-church Christian Social Media Platform as a separate ecosystem app over `/api/v1` + outbox events.
 
 ### DEC-006 — Analysis before schema and implementation
 **Decision:** Validate business processes, authority, data ownership and access rules before finalising physical schema.
@@ -224,3 +224,14 @@ Record each decision with ID, date, decision owner, context, options considered,
 - Do not invent a missing spouse record.
 
 **Impact:** Naming is UX/label; linking is via HouseholdMember / HouseholdChild. Single-parent and guardian households are first-class.
+
+### DEC-035 — Ekklesia Ecosystem Backbone & Two-Stage Social Architecture
+**Date:** 2026-12-06  
+**Decision owner:** Product owner  
+**Decision:**
+1. **Ecosystem north star:** Ekklesia CMS serves both as the multi-tenant operational system for local churches and as the **verified identity, church-affiliation graph, trust, and modular engine** for companion Christian platforms — foremost a **standalone Christian social media platform** (see [`docs/13-ecosystem-and-social-platform-vision.md`](../../../13-ecosystem-and-social-platform-vision.md)).
+2. **Stage-1 Congregation Social Layer (in `church-cms`, shipped Phases A–E):** Parish-scoped (`church_id`) social building blocks — `member-home` (`UnifiedPost` / `MemberFeedItem` cursor feed), `member-posts` (moderated member UGC, hold rules, safety reports), `pastoral` (studio, `post-as`, reactions, threaded comments, bookmarks, `/p/{id}` share permalinks), `media` (resumable uploads, WebP variants), and reusable `_ekklesia` compose/viewer UI (`QuickPostShell`, `PostCardView`, `FeedPostViewer`, `PostDetailModal`) — intentionally introduce and prove calm social mechanics inside high-trust congregations.
+3. **Stage-2 Cross-Church Christian Social Media Platform (separate app & data store):** Cross-church profiles (`CommunityProfile`, handles), follow/connection graphs, cross-church discovery, stories/live, and DMs live in a separate application consuming Ekklesia identity, consent-gated church/ministry verification claims, opted-in syndicated church posts, and `domain_event_outbox` events via `/api/v1` — while sharing extracted `packages/*` contracts and UI primitives (`docs/07-backend-extraction.md`).
+4. **Non-negotiable privacy firewall:** Giving, pledges, attendance records, pastoral care notes, governance/discipline records, household minors (`HouseholdChild`), and unconsented contact details never cross into social or ecosystem DTOs.
+
+**Impact:** Refines `DEC-005` and updates `05_SOCIAL_EXTENSION_MAP.md`. All AI coding agents enforce this boundary via root `AGENTS.md`.
