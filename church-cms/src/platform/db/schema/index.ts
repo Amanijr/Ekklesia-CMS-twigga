@@ -134,6 +134,7 @@ export {
   appointmentRequests,
   meetingMinutes,
   savedReports,
+  workflowNotifications,
 } from '@/modules/governance/db-schema';
 export {
   memberPosts,
