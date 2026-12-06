@@ -37,9 +37,11 @@ function isDevOtpRevealAllowed(): boolean {
  * Last MFA OTP for local UI only (`AUTH_OTP_DEV_REVEAL=1`, non-production).
  * Never exposed in production.
  */
-export function peekDevOtp(): string | null {
+export function peekDevOtp(sinceMs?: number): string | null {
   if (!isDevOtpRevealAllowed() || !lastDevOtp) return null;
   if (Date.now() - lastDevOtp.at > 5 * 60_000) return null;
+  // Never hand back a code from an earlier sign-in (possibly another user's).
+  if (sinceMs !== undefined && lastDevOtp.at < sinceMs) return null;
   return lastDevOtp.otp;
 }
 
@@ -68,6 +70,10 @@ export async function deliverAuthOtp(input: {
   phoneNumber?: string | null;
   email?: string | null;
 }): Promise<OtpDeliveryResult> {
+  // Better Auth sends OTPs in the background, so record the code before any
+  // await — the send-otp route reads it right after Better Auth responds.
+  rememberDevOtp(input.otp);
+
   let accountEmail: string | null = null;
   let accountPhone: string | null = null;
   let baPhone: string | null = null;
@@ -109,7 +115,6 @@ export async function deliverAuthOtp(input: {
     accountEmail?.trim() ||
     null;
 
-  rememberDevOtp(input.otp);
   captureOtpForSmoke(input.otp);
 
   const sent: Array<'sms' | 'email'> = [];
