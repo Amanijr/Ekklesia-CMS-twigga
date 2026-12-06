@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useCallback, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { apiFetch, ApiError, useLoadEffect } from '@/app/_ekklesia/session';
+import { apiFetch, ApiError, useLoadEffect, useSession } from '@/app/_ekklesia/session';
 import {
   buttonClassName,
   EmptyState,
@@ -23,6 +23,8 @@ import {
 import { Icon } from '@/app/_ekklesia/icons';
 import type { Fund, Pledge } from '../../_lib/api-types';
 import { formatCount, formatDate, formatMoney, titleCase } from '../../_lib/format';
+import { isFinanceWorkspace } from '../../_lib/finance-workspace';
+import { WelcomeHero } from '../../_components/welcome-hero';
 
 interface FinancialAccountBalance {
   id: string;
@@ -53,6 +55,8 @@ interface FinanceOverview {
 export function FinanceOverviewClient(): React.ReactElement {
   const t = useTranslations('AdminPages');
   const tf = useTranslations('AdminFinance');
+  const { session } = useSession();
+  const financeWorkspace = isFinanceWorkspace(session?.permissions ?? []);
   const [overview, setOverview] = useState<FinanceOverview | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -85,30 +89,37 @@ export function FinanceOverviewClient(): React.ReactElement {
   const unpaidPledges = overview?.unpaidPledges ?? [];
   const fas = overview?.financialAccounts ?? [];
 
+  const headerActions = (
+    <>
+      <Link
+        href="/admin/finance/settings"
+        className={buttonClassName({ variant: 'secondary' })}
+      >
+        <Icon name="settings" size={14} />
+        {tf('settings')}
+      </Link>
+      <Link
+        href="/admin/finance/offerings"
+        className={buttonClassName({ variant: 'primary' })}
+      >
+        <Icon name="coin" size={14} />
+        {tf('offerings')}
+      </Link>
+    </>
+  );
+
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader
-        title={t('finance')}
-        lede={t('financeLede')}
-        actions={
-          <>
-            <Link
-              href="/admin/finance/settings"
-              className={buttonClassName({ variant: 'secondary' })}
-            >
-              <Icon name="settings" size={14} />
-              {tf('settings')}
-            </Link>
-            <Link
-              href="/admin/finance/offerings"
-              className={buttonClassName({ variant: 'primary' })}
-            >
-              <Icon name="coin" size={14} />
-              {tf('offerings')}
-            </Link>
-          </>
-        }
-      />
+      {financeWorkspace ? (
+        // Finance-only users have no admin dashboard — this page is their home.
+        <WelcomeHero subtitle={t('financeLede')} actions={headerActions} />
+      ) : (
+        <PageHeader
+          title={t('finance')}
+          lede={t('financeLede')}
+          actions={headerActions}
+        />
+      )}
 
       {error ? (
         <p className="rounded-md border border-[color:var(--warning-soft)] bg-[color:var(--warning-soft)] px-3 py-2 text-sm text-[color:var(--warning-ink)]">
