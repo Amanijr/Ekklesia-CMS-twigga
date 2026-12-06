@@ -47,6 +47,7 @@ import type {
   UpdatePastoralContentBody,
 } from './schemas';
 import { detectLiveEditRisks, diffPastoralSnapshots } from './live-edit';
+import { isTextPostBackgroundId } from './text-post-backgrounds';
 
 function isChurchWideAudience(
   audiences: { audienceType: string }[],
@@ -489,7 +490,9 @@ export async function duplicatePastoralContent(ctx: Ctx, id: string) {
     estimatedReadMinutes: existing.estimatedReadMinutes ?? undefined,
     durationSeconds: existing.durationSeconds ?? undefined,
     coverMediaId: existing.coverMediaId ?? undefined,
-    textBackgroundId: existing.textBackgroundId ?? undefined,
+    textBackgroundId: isTextPostBackgroundId(existing.textBackgroundId)
+      ? existing.textBackgroundId
+      : undefined,
     categoryId: existing.categoryId ?? undefined,
     seriesId: existing.seriesId ?? undefined,
     organisationalUnitId: existing.organisationalUnitId ?? undefined,
