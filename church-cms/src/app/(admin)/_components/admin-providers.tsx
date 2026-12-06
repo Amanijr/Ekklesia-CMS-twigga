@@ -1,5 +1,6 @@
 'use client';
 
+import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   apiFetch,
@@ -11,6 +12,11 @@ import {
 import { AdminShell } from '@/app/_ekklesia/shell';
 import { ToastProvider } from '@/app/_ekklesia/ui';
 import { syncLocaleCookie } from '@/i18n/sync-locale-cookie';
+import {
+  FINANCE_WORKSPACE_HOME,
+  isFinanceWorkspace,
+  isFinanceWorkspaceRoute,
+} from '../_lib/finance-workspace';
 import { buildAdminGroups } from '../_lib/nav-groups';
 import { useAdminNavLabels } from '../_lib/use-admin-nav-labels';
 import type { AuthMeResponse } from '../_lib/api-types';
@@ -46,6 +52,8 @@ function sessionHasAdminShellAccess(session: Session | null): boolean {
  * child routes can still mount and render their own empty states.
  */
 export function AdminProviders({ children }: AdminProvidersProps): React.ReactElement {
+  const pathname = usePathname();
+  const router = useRouter();
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<ApiError | Error | null>(null);
@@ -114,10 +122,23 @@ export function AdminProviders({ children }: AdminProvidersProps): React.ReactEl
 
   const adminAllowed = sessionHasAdminShellAccess(session);
 
+  // Finance-only users stay inside the finance workspace (UI scoping; the API
+  // still enforces permissions). Hold rendering while redirecting so no
+  // non-finance page mounts and fires its data calls.
+  const financeOnly = Boolean(
+    session && adminAllowed && isFinanceWorkspace(session.permissions),
+  );
+  const outsideFinanceWorkspace =
+    financeOnly && !isFinanceWorkspaceRoute(pathname ?? '');
+
+  useEffect(() => {
+    if (outsideFinanceWorkspace) router.replace(FINANCE_WORKSPACE_HOME);
+  }, [outsideFinanceWorkspace, router]);
+
   return (
     <SessionProvider session={session} loading={loading}>
       <ToastProvider>
-        {loading || !session || !adminAllowed ? (
+        {loading || !session || !adminAllowed || outsideFinanceWorkspace ? (
           <div className="flex min-h-dvh items-center justify-center bg-[color:var(--ek-ivory)] text-sm text-[color:var(--ek-charcoal-muted)]">
             {loading ? 'Loading…' : null}
           </div>

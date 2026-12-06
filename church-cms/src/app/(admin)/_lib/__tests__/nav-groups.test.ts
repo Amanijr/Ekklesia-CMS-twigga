@@ -61,6 +61,40 @@ describe('buildAdminGroups', () => {
     assert.ok(!rolesOnly.includes('/admin/church-profile'));
   });
 
+  it('scopes finance-only users to finance, approvals, reports and audit', () => {
+    const links = hrefs([
+      'funds:read',
+      'offerings:read',
+      'offerings:write',
+      'journals:read',
+      'disbursements:request',
+      'finance_reports:read',
+      'people:read',
+      'church:read',
+      'audit:read',
+      'projects:read',
+    ]);
+    assert.ok(links.includes('/admin/finance/offerings'));
+    assert.ok(links.includes('/admin/approvals'));
+    assert.ok(links.includes('/admin/reports'));
+    assert.ok(links.includes('/admin/audit'));
+    for (const hidden of [
+      '/admin/dashboard',
+      '/admin/people',
+      '/admin/church-profile',
+      '/admin/projects',
+    ]) {
+      assert.ok(!links.includes(hidden), hidden);
+    }
+  });
+
+  it('keeps the full nav once a finance user holds a non-finance permission', () => {
+    const links = hrefs(['funds:read', 'people:read', 'memberships:read']);
+    assert.ok(links.includes('/admin/dashboard'));
+    assert.ok(links.includes('/admin/people'));
+    assert.ok(links.includes('/admin/memberships'));
+  });
+
   it('hides modules switched off for the church', () => {
     const session = {
       permissions: ['journals:read', 'projects:read'],

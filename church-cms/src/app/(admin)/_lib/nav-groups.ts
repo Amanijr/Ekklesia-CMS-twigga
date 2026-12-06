@@ -5,6 +5,7 @@ import {
   DEFAULT_ADMIN_NAV_LABELS,
   type AdminNavLabels,
 } from './admin-nav-labels';
+import { isFinanceWorkspace, isFinanceWorkspaceRoute } from './finance-workspace';
 
 function can(permissions: ReadonlySet<string>, code: string): boolean {
   return permissions.has(code);
@@ -378,6 +379,16 @@ export function buildAdminGroups(
   }
   if (settingsItems.length > 0) {
     groups.push({ label: labels.settingsGroup, items: settingsItems });
+  }
+
+  // Finance-only users get the finance workspace: Finance, Approvals, Reports, Audit.
+  if (isFinanceWorkspace(permissions)) {
+    return groups
+      .map((group) => ({
+        ...group,
+        items: group.items.filter((item) => isFinanceWorkspaceRoute(item.href)),
+      }))
+      .filter((group) => group.items.length > 0);
   }
 
   return groups;
