@@ -1,5 +1,7 @@
 # Root Agent Guidance — Church Management System
 
+> **Historical Phase-0 BA Baseline — Read [`/AGENTS.md`](../../AGENTS.md) and [`/docs/13-ecosystem-and-social-platform-vision.md`](../13-ecosystem-and-social-platform-vision.md) First:** This document captured pre-implementation discovery rules for Stages 1–4. Core CMS Stages 1–4, full double-entry finance, reviewed church onboarding (`/register-church`), `/platform` console, and **Stage-1 parish social modules** (`member-home`, `member-posts`, `pastoral`, `media`) are now implemented (`DEC-035`). Where early "do not build social features yet" notes below conflict with active codebase rules, root [`/AGENTS.md`](../../AGENTS.md), [`/docs/AGENTS.md`](../AGENTS.md), and [`DEC-035`](07_governance/02_DECISION_LOG.md) govern.
+
 ## 1. Mission
 
 Build a reliable, secure, reusable Church Management System for multiple churches. CrossLife Mission Network is the first pilot/case study, not the product's permanent identity or the only organisational model.
