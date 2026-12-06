@@ -51,6 +51,71 @@ export function assertCanReadLeadershipReports(ctx: Ctx): void {
   }
 }
 
+/** Finance-audience reports (+ the senior-pastor money-flow summary). */
+function isFinanceReportId(reportId: string): boolean {
+  return reportId.startsWith('R-FIN-') || reportId === 'R-SP-05';
+}
+
+/**
+ * Per-report access. Finance holders (`finance_reports:read`) may run finance
+ * reports only — pastoral, membership, attendance and communications reports
+ * need their own operational permission. Unknown ids return true so the
+ * service can answer with its "not implemented" validation error.
+ */
+export function canRunReport(ctx: Ctx, reportId: string): boolean {
+  if (isFinanceReportId(reportId)) {
+    return (
+      can(ctx, 'finance_reports:read') ||
+      can(ctx, 'journals:read') ||
+      can(ctx, 'budgets:read') ||
+      can(ctx, 'projects:read') ||
+      can(ctx, 'disbursements:approve')
+    );
+  }
+
+  switch (reportId) {
+    case 'R-SP-02':
+      return (
+        can(ctx, 'memberships:read') ||
+        can(ctx, 'attendance:stats_leadership') ||
+        can(ctx, 'attendance:record')
+      );
+    case 'R-SP-01':
+    case 'R-SP-03':
+    case 'R-SP-04':
+    case 'R-SP-06':
+    case 'R-ADM-01':
+    case 'R-ADM-03':
+      return (
+        can(ctx, 'memberships:read') ||
+        can(ctx, 'attendance:stats_leadership') ||
+        can(ctx, 'units:write') ||
+        can(ctx, 'church:update')
+      );
+    case 'R-UNIT-01':
+    case 'R-UNIT-03':
+    case 'R-UNIT-04':
+      return (
+        can(ctx, 'units:read') ||
+        can(ctx, 'participations:read') ||
+        can(ctx, 'attendance:read') ||
+        can(ctx, 'attendance:stats_leadership')
+      );
+    case 'R-UNIT-02':
+      return (
+        can(ctx, 'participations:read') ||
+        can(ctx, 'units:write') ||
+        can(ctx, 'memberships:read')
+      );
+    default:
+      return true;
+  }
+}
+
+export function assertCanRunReport(ctx: Ctx, reportId: string): void {
+  if (!canRunReport(ctx, reportId)) throw forbidden();
+}
+
 export function assertCanManageDelegations(ctx: Ctx): void {
   // SP / admin path: appointments:write or roles:assign or church:update
   if (

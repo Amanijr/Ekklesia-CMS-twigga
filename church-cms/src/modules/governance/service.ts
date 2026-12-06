@@ -55,6 +55,8 @@ import {
   assertCanReadMinutes,
   assertCanRequestAppointment,
   assertCanRequestDisbursement,
+  assertCanRunReport,
+  canRunReport,
   assertCanWriteBudgets,
   assertCanWriteMinutes,
   assertCanReadExpenses,
@@ -321,10 +323,12 @@ function reportEnvelope(reportId: keyof typeof REPORT_CATALOGUE, data: unknown) 
 export async function listReportCatalogue(ctx: Ctx) {
   assertCanReadLeadershipReports(ctx);
   return {
-    data: Object.entries(REPORT_CATALOGUE).map(([id, meta]) => ({
-      id,
-      ...meta,
-    })),
+    data: Object.entries(REPORT_CATALOGUE)
+      .filter(([id]) => canRunReport(ctx, id))
+      .map(([id, meta]) => ({
+        id,
+        ...meta,
+      })),
   };
 }
 
@@ -334,6 +338,7 @@ export async function getLeadershipReport(
   query: ReportQuery,
 ) {
   assertCanReadLeadershipReports(ctx);
+  assertCanRunReport(ctx, reportId);
   const db = getDb();
 
   if (reportId === 'R-SP-01') {
