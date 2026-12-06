@@ -11,6 +11,7 @@ export interface SessionChurchConfig {
   branding: {
     productName: string;
     logoMediaId: string | null;
+    coverMediaId?: string | null;
     secondaryLogoMediaId?: string | null;
     faviconMediaId?: string | null;
     primaryColor?: string | null;
@@ -31,6 +32,7 @@ export interface SessionChurchConfig {
     finance: boolean;
     messaging: boolean;
     governance: boolean;
+    pastoral: boolean;
   };
   workflows: {
     announcementDualControl: boolean;
@@ -51,6 +53,10 @@ export interface SessionChurch {
   logoMediaId?: string | null;
   /** Authorised content URL for the organisation logo. */
   logoUrl?: string | null;
+  /** Wide cover / dashboard hero media id, when set. */
+  coverMediaId?: string | null;
+  /** Authorised content URL for the cover / dashboard hero. */
+  coverUrl?: string | null;
   /** Typed church configuration with defaults applied. */
   config?: SessionChurchConfig | null;
 }

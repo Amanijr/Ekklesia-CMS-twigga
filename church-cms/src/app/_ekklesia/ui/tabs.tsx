@@ -161,7 +161,7 @@ export function Tab({
       tabIndex={selected ? 0 : -1}
       onClick={() => setValue(value)}
       className={cn(
-        'relative inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3 py-2 text-sm font-medium focus-ring',
+        'relative inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3 py-2.5 text-sm font-medium focus-ring',
         'text-muted-foreground hover:text-foreground',
         selected && 'text-foreground',
         className,
@@ -172,7 +172,7 @@ export function Tab({
       {selected ? (
         <span
           aria-hidden="true"
-          className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-brand-gold"
+          className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-[color:var(--brand-gold)]"
         />
       ) : null}
     </button>

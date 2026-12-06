@@ -1,8 +1,16 @@
 import type { Ctx } from '@/platform/auth';
+import {
+  generateMemberPin,
+  updateCredentialPin,
+} from '@/platform/auth';
 import { getDb } from '@/platform/db/client';
 import { writeAudit } from '@/platform/audit';
+import { sanitizeAuditMetadata } from '@/platform/audit/sanitize';
 import { notFound, validationFailed } from '@/platform/errors';
+import { retireMediaAsset } from '@/modules/media';
 import { createVisitorMembership } from '@/modules/membership/repository';
+import { notifyPinReset } from '@/modules/membership/join-request-notify';
+import { getChurchById } from '@/modules/churches/repository';
 import { toPersonResponse } from './mappers';
 import {
   assertCanCreatePeople,
@@ -23,6 +31,21 @@ import type {
   UpdatePersonBody,
 } from './schemas';
 import * as repo from './repository';
+
+/** Soft-delete + unlink blob when photo is replaced or cleared. */
+async function maybeRetirePreviousPhoto(
+  ctx: Ctx,
+  previousId: string | null | undefined,
+  nextId: string | null | undefined,
+): Promise<void> {
+  if (nextId === undefined) return;
+  if (!previousId || previousId === nextId) return;
+  try {
+    await retireMediaAsset(ctx, previousId);
+  } catch {
+    // Best-effort GC — profile update already committed.
+  }
+}
 
 async function requireActorPersonId(ctx: Ctx): Promise<string> {
   const personId = await repo.findPersonIdForUser(getDb(), ctx);
@@ -105,6 +128,11 @@ export async function updatePerson(ctx: Ctx, personId: string, body: UpdatePerso
   if (!existing) throw notFound();
 
   await repo.updatePersonRow(db, ctx, personId, body);
+  await maybeRetirePreviousPhoto(
+    ctx,
+    existing.photoMediaId,
+    body.photoMediaId,
+  );
   await writeAudit(db, ctx, {
     action: 'people.person.updated',
     entityType: 'person',
@@ -151,6 +179,11 @@ export async function updateMyProfile(ctx: Ctx, body: UpdateMyProfileBody) {
   if (Object.keys(patch).length > 0) {
     await repo.updatePersonRow(db, ctx, personId, patch);
   }
+  await maybeRetirePreviousPhoto(
+    ctx,
+    existing.photoMediaId,
+    body.photoMediaId,
+  );
   if (body.phoneE164 !== undefined) {
     await repo.upsertPrimaryContact(db, ctx, personId, 'phone', body.phoneE164);
   }
@@ -200,6 +233,85 @@ export async function addPersonContact(
   if (!row) throw notFound();
   const contacts = await repo.listContactsForPerson(db, personId);
   return toPersonResponse(row, contacts, personDtoOptions(ctx, personId));
+}
+
+/**
+ * Admin-assisted PIN reset for a person linked to a login account in this church.
+ * Returns the new PIN once (never audited). Soft-fails notify delivery.
+ */
+export async function resetPersonPin(ctx: Ctx, personId: string) {
+  assertCanUpdatePeople(ctx, personId);
+  const db = getDb();
+  const person = await repo.getPersonInChurch(db, ctx, personId);
+  if (!person) throw notFound();
+
+  const login = await repo.findLoginAccountForPersonInChurch(db, ctx, personId);
+  if (!login) {
+    throw validationFailed([
+      {
+        field: 'personId',
+        code: 'no_login',
+        message: 'This person has no login account for this church.',
+      },
+    ]);
+  }
+
+  const pin = generateMemberPin();
+  const updated = await updateCredentialPin(db, login.userAccountId, pin);
+  if (!updated) {
+    throw validationFailed([
+      {
+        field: 'personId',
+        code: 'no_credentials',
+        message: 'This person has no sign-in credentials to reset.',
+      },
+    ]);
+  }
+
+  await writeAudit(db, ctx, {
+    action: 'people.pin.reset',
+    entityType: 'person',
+    entityId: personId,
+    metadata: sanitizeAuditMetadata({
+      userAccountId: login.userAccountId,
+      phoneE164: login.phoneE164,
+      email: login.email,
+    }),
+  });
+
+  const church = await getChurchById(db, ctx.churchId);
+  const notify = await notifyPinReset({
+    churchName: church?.name ?? 'your church',
+    phoneE164: login.phoneE164,
+    email: login.email,
+    pin,
+    locale: login.preferredLocale,
+  });
+
+  return {
+    personId,
+    userAccountId: login.userAccountId,
+    phoneE164: login.phoneE164,
+    email: login.email,
+    /** Shown once to the resetting admin — not stored in audit. */
+    initialPin: pin,
+    notify,
+  };
+}
+
+/** Active ministry/group affiliations for the authenticated member. */
+export async function listMyAffiliations(ctx: Ctx) {
+  const db = getDb();
+  const personId = await requireActorPersonId(ctx);
+  const rows = await repo.listActiveMinistriesForPerson(db, ctx, personId);
+  return {
+    data: rows.map((r) => ({
+      organisationalUnitId: r.organisationalUnitId,
+      name: r.name,
+      roleInUnit: r.roleInUnit,
+      status: 'active' as const,
+    })),
+  };
 }
 
 export async function listDirectory(ctx: Ctx, query: ListDirectoryQuery) {

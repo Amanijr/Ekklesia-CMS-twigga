@@ -21,9 +21,23 @@ export const mediaAssets = pgTable(
     contentType: text('content_type'),
     byteSize: integer('byte_size'),
     kind: text('kind').notNull().default('file'),
+    /** Original client filename (pastoral / library uploads). */
+    originalFileName: text('original_file_name'),
+    /** SHA-256 hex of bytes for duplicate detection. */
+    contentSha256: text('content_sha256'),
+    widthPx: integer('width_px'),
+    heightPx: integer('height_px'),
+    durationSeconds: integer('duration_seconds'),
+    /** uploaded | processing | ready | failed */
+    processingStatus: text('processing_status').notNull().default('ready'),
+    metadata: jsonb('metadata').$type<Record<string, unknown>>().notNull().default({}),
     ...auditColumns,
   },
-  (table) => [index('media_assets_church_idx').on(table.churchId)],
+  (table) => [
+    index('media_assets_church_idx').on(table.churchId),
+    index('media_assets_church_sha_idx').on(table.churchId, table.contentSha256),
+    index('media_assets_church_kind_idx').on(table.churchId, table.kind),
+  ],
 );
 
 export const importJobs = pgTable(

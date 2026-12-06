@@ -6,7 +6,12 @@ import { newId } from '@/platform/db/ids';
 import { memberships } from '@/modules/membership/db-schema';
 import { participations } from '@/modules/ministries/db-schema';
 import { organisationalUnits } from '@/modules/organisation/db-schema';
-import { organisationUsers, people, personContacts } from './db-schema';
+import {
+  organisationUsers,
+  people,
+  personContacts,
+  userAccounts,
+} from './db-schema';
 
 export interface InsertPersonInput {
   displayName: string;
@@ -103,6 +108,46 @@ export async function findPersonIdForUser(db: Db, ctx: Ctx) {
     )
     .limit(1);
   return row?.personId ?? null;
+}
+
+/**
+ * Login account linked to this person in the active church (tenant-scoped).
+ * Used for admin-assisted PIN reset.
+ */
+export async function findLoginAccountForPersonInChurch(
+  db: Db,
+  ctx: Ctx,
+  personId: string,
+) {
+  const [row] = await db
+    .select({
+      organisationUserId: organisationUsers.id,
+      organisationUserStatus: organisationUsers.status,
+      userAccountId: userAccounts.id,
+      email: userAccounts.email,
+      phoneE164: userAccounts.phoneE164,
+      accountStatus: userAccounts.status,
+      preferredLocale: people.preferredLocale,
+      displayName: people.displayName,
+    })
+    .from(organisationUsers)
+    .innerJoin(
+      userAccounts,
+      eq(userAccounts.id, organisationUsers.userAccountId),
+    )
+    .innerJoin(people, eq(people.id, organisationUsers.personId))
+    .where(
+      and(
+        eq(organisationUsers.churchId, ctx.churchId),
+        eq(organisationUsers.personId, personId),
+        isNull(organisationUsers.deletedAt),
+        isNull(userAccounts.deletedAt),
+        isNull(people.deletedAt),
+      ),
+    )
+    .limit(1);
+
+  return row ?? null;
 }
 
 export async function listContactsForPerson(db: Db, personId: string) {

@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { Icon } from '../icons';
@@ -19,6 +20,10 @@ export interface TopbarProps {
   endSlot?: ReactNode;
   /** Hide the mobile brand mark (useful when it duplicates a page header). */
   hideMobileBrand?: boolean;
+  /** Optional church/context name shown beside the mobile brand mark. */
+  brandSubline?: string;
+  /** Tenant church logo URL — shown as a round mark next to the product brand. */
+  churchLogoUrl?: string | null;
   /** Variant swaps the padding + border treatment. */
   variant?: 'admin' | 'member';
   className?: string;
@@ -36,6 +41,8 @@ export function Topbar({
   centerSlot,
   endSlot,
   hideMobileBrand = false,
+  brandSubline,
+  churchLogoUrl,
   variant = 'admin',
   className,
 }: TopbarProps): React.ReactElement {
@@ -44,10 +51,11 @@ export function Topbar({
     <header
       className={cn(
         'sticky top-0 z-30 flex h-[var(--layout-topbar-height,3.5rem)] items-center gap-2 border-b border-border bg-surface px-4',
+        variant === 'member' && 'border-border/70',
         className,
       )}
     >
-      {onOpenDrawer ? (
+      {onOpenDrawer && variant !== 'member' ? (
         <button
           type="button"
           onClick={onOpenDrawer}
@@ -58,13 +66,42 @@ export function Topbar({
         </button>
       ) : null}
       {hideMobileBrand ? null : (
-        <div className="min-w-0 flex-1 lg:hidden">
-          <BrandMark
-            href={variant === 'admin' ? '/admin/dashboard' : '/home'}
-            size={28}
-            variant="symbol"
-            surface="light"
-          />
+        <div className="flex min-w-0 flex-1 items-center gap-2 lg:hidden">
+          {variant === 'member' && churchLogoUrl ? (
+            <Link
+              href="/church"
+              className="inline-flex shrink-0 focus-ring rounded-full"
+              aria-label={brandSubline ?? t('appName')}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={churchLogoUrl}
+                alt=""
+                className="size-9 rounded-full object-cover ring-1 ring-border"
+              />
+            </Link>
+          ) : (
+            <BrandMark
+              href={variant === 'admin' ? '/admin/dashboard' : '/home'}
+              size={variant === 'member' ? 34 : 28}
+              variant={variant === 'member' ? 'logo' : 'symbol'}
+              surface="light"
+              withWordmark={variant !== 'member'}
+            />
+          )}
+          {brandSubline ? (
+            <span
+              className={cn(
+                // Drop the name under ~340px so logo + actions still fit.
+                'hidden min-[340px]:inline max-w-[7.5rem] truncate min-[400px]:max-w-[10rem] sm:max-w-[14rem]',
+                variant === 'member'
+                  ? 'text-sm font-medium text-foreground'
+                  : 'text-xs text-muted-foreground',
+              )}
+            >
+              {brandSubline}
+            </span>
+          ) : null}
         </div>
       )}
       {centerSlot ? (
@@ -72,7 +109,9 @@ export function Topbar({
       ) : (
         <div className="hidden flex-1 lg:block" />
       )}
-      {endSlot ? <div className="flex shrink-0 items-center gap-1">{endSlot}</div> : null}
+      {endSlot ? (
+        <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1">{endSlot}</div>
+      ) : null}
     </header>
   );
 }

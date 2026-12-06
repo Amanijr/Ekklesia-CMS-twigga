@@ -56,6 +56,9 @@ export { SkipLink } from './skip-link';
 export type { SkipLinkProps } from './skip-link';
 
 export { Avatar } from './avatar';
+export { AvatarCropDialog, imageUrlToFile } from './avatar-crop-dialog';
+export { FilePickerButton } from './file-picker-button';
+export type { FilePickerButtonProps } from './file-picker-button';
 export type { AvatarProps } from './avatar';
 
 export { SearchField } from './search-field';
@@ -80,4 +83,4 @@ export type {
   BrandSurface,
 } from './brand-mark';
 
-export { useIsClient, useObjectUrl } from './hooks';
+export { useIsClient, useObjectUrl, useObjectUrls } from './hooks';

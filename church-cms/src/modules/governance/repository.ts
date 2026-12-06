@@ -56,7 +56,14 @@ export async function insertExpense(db: Db, ctx: Ctx, body: CreateExpenseBody) {
     organisationalUnitId: body.organisationalUnitId,
     accountId: body.accountId,
     paymentAccountId: body.paymentAccountId,
+    categoryId: body.categoryId,
+    financialAccountId: body.financialAccountId,
     fundId: body.fundId,
+    projectId: body.projectId,
+    supplierId: body.supplierId,
+    reimbursementPersonId: body.reimbursementPersonId,
+    attachmentMediaId: body.attachmentMediaId,
+    isRecurring: body.isRecurring ?? false,
     status: 'draft',
     createdBy: ctx.actor.userAccountId,
     updatedBy: ctx.actor.userAccountId,
@@ -69,16 +76,59 @@ export async function linkExpenseJournal(
   ctx: Ctx,
   expenseId: string,
   journalId: string,
+  extras?: {
+    paymentMethod?: string;
+    paymentReference?: string;
+    financialAccountId?: string;
+    paymentAccountId?: string;
+  },
 ) {
+  const now = new Date();
   await db
     .update(expenses)
     .set({
       journalId,
       status: 'posted',
+      paidAt: now,
+      paidBy: ctx.actor.userAccountId,
+      paymentMethod: extras?.paymentMethod,
+      paymentReference: extras?.paymentReference,
+      ...(extras?.financialAccountId
+        ? { financialAccountId: extras.financialAccountId }
+        : {}),
+      ...(extras?.paymentAccountId
+        ? { paymentAccountId: extras.paymentAccountId }
+        : {}),
       updatedBy: ctx.actor.userAccountId,
-      updatedAt: new Date(),
+      updatedAt: now,
     })
     .where(and(eq(expenses.id, expenseId), eq(expenses.churchId, ctx.churchId)));
+}
+
+/** Actor who approved this expense (for pay ≠ approve SoD). */
+export async function findExpenseApproverUserId(
+  db: Db,
+  ctx: Ctx,
+  expenseId: string,
+) {
+  const [row] = await db
+    .select({ actorUserId: approvalActions.actorUserId })
+    .from(approvalActions)
+    .innerJoin(
+      approvalRequests,
+      eq(approvalActions.approvalRequestId, approvalRequests.id),
+    )
+    .where(
+      and(
+        eq(approvalRequests.churchId, ctx.churchId),
+        eq(approvalRequests.subjectType, 'expense'),
+        eq(approvalRequests.subjectId, expenseId),
+        eq(approvalActions.action, 'approve'),
+      ),
+    )
+    .orderBy(desc(approvalActions.actedAt))
+    .limit(1);
+  return row?.actorUserId ?? null;
 }
 
 export async function getExpense(db: Db, ctx: Ctx, id: string) {
@@ -99,12 +149,34 @@ export async function getExpense(db: Db, ctx: Ctx, id: string) {
 export async function listExpenses(db: Db, ctx: Ctx, query: ListExpensesQuery) {
   const conditions = [eq(expenses.churchId, ctx.churchId), isNull(expenses.deletedAt)];
   if (query.status) conditions.push(eq(expenses.status, query.status));
+  if (query.organisationalUnitId) {
+    conditions.push(eq(expenses.organisationalUnitId, query.organisationalUnitId));
+  }
+  if (query.projectId) {
+    conditions.push(eq(expenses.projectId, query.projectId));
+  }
   return db
     .select()
     .from(expenses)
     .where(and(...conditions))
     .orderBy(desc(expenses.expenseDate), desc(expenses.createdAt))
     .limit(query.limit);
+}
+
+/** Expenses still in the approval/pay pipeline for a project (blocks close). */
+export async function countOpenExpensesForProject(db: Db, ctx: Ctx, projectId: string) {
+  const [row] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(expenses)
+    .where(
+      and(
+        eq(expenses.churchId, ctx.churchId),
+        eq(expenses.projectId, projectId),
+        isNull(expenses.deletedAt),
+        sql`${expenses.status} in ('draft','pending_approval','approved')`,
+      ),
+    );
+  return Number(row?.count ?? 0);
 }
 
 export async function setExpenseStatus(
@@ -198,6 +270,28 @@ export async function findPendingApprovalBySubject(
     )
     .limit(1);
   return row ?? null;
+}
+
+export async function cancelApprovalRequest(
+  db: Db,
+  ctx: Ctx,
+  approvalId: string,
+) {
+  await db
+    .update(approvalRequests)
+    .set({
+      status: 'cancelled',
+      updatedBy: ctx.actor.userAccountId,
+      updatedAt: new Date(),
+    })
+    .where(
+      and(
+        eq(approvalRequests.id, approvalId),
+        eq(approvalRequests.churchId, ctx.churchId),
+        eq(approvalRequests.status, 'pending'),
+        isNull(approvalRequests.deletedAt),
+      ),
+    );
 }
 
 export async function recordApprovalDecision(
@@ -645,6 +739,22 @@ export async function listBudgets(db: Db, ctx: Ctx) {
 
 export async function listBudgetLines(db: Db, budgetId: string) {
   return db.select().from(budgetLines).where(eq(budgetLines.budgetId, budgetId));
+}
+
+export async function setBudgetStatus(
+  db: Db,
+  ctx: Ctx,
+  id: string,
+  status: string,
+) {
+  await db
+    .update(budgets)
+    .set({
+      status,
+      updatedBy: ctx.actor.userAccountId,
+      updatedAt: new Date(),
+    })
+    .where(and(eq(budgets.id, id), eq(budgets.churchId, ctx.churchId)));
 }
 
 export async function budgetVsActual(db: Db, ctx: Ctx) {

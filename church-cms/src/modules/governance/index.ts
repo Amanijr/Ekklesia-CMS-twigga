@@ -10,12 +10,14 @@ export {
   EXPENSE_STATUSES,
   DELEGATION_STATUSES,
   BUDGET_PERIOD_KINDS,
+  BUDGET_STATUSES,
   MINUTES_STATUSES,
   IMPLEMENTED_REPORT_IDS,
   REPORT_CATALOGUE,
 } from './constants';
 export {
   createExpenseBodySchema,
+  payExpenseBodySchema,
   listApprovalsQuerySchema,
   listExpensesQuerySchema,
   decideApprovalBodySchema,
@@ -29,6 +31,7 @@ export {
   createMeetingMinutesBodySchema,
   createSavedReportBodySchema,
   type CreateExpenseBody,
+  type PayExpenseBody,
   type ListApprovalsQuery,
   type DecideApprovalBody,
   type CreateDelegationBody,
@@ -43,6 +46,7 @@ export {
 export {
   createExpense,
   submitExpense,
+  payExpense,
   postExpense,
   listApprovalRequests,
   listExpenses,
@@ -55,6 +59,7 @@ export {
   createBudget,
   getBudget,
   listBudgets,
+  submitBudget,
   createAppointmentRequest,
   listAppointmentRequests,
   decideAppointmentRequest,

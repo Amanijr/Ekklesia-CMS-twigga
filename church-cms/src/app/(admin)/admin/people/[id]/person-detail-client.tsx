@@ -85,6 +85,26 @@ export function PersonDetailClient({
   const [error, setError] = useState<string | null>(null);
   const [editOpen, setEditOpen] = useState(false);
   const [contactOpen, setContactOpen] = useState(false);
+  const [resettingPin, setResettingPin] = useState(false);
+  const [copiedPin, setCopiedPin] = useState(false);
+  const [inviting, setInviting] = useState(false);
+  const [copiedInvite, setCopiedInvite] = useState(false);
+  const [issuedPin, setIssuedPin] = useState<{
+    phoneE164: string | null;
+    email: string | null;
+    initialPin: string;
+    notify: {
+      sms: string;
+      email: string;
+      detail: string | null;
+    } | null;
+  } | null>(null);
+  const [issuedInvite, setIssuedInvite] = useState<{
+    phoneE164: string | null;
+    email: string | null;
+    activateUrl?: string;
+    notify: { sms: string; email: string };
+  } | null>(null);
 
   const load = useCallback(async (): Promise<void> => {
     setLoading(true);
@@ -142,6 +162,86 @@ export function PersonDetailClient({
         title: tp('couldNotUpdate'),
         message: err instanceof ApiError ? err.message : tp('pleaseTryAgain'),
       });
+    }
+  };
+
+  const handleResetPin = async (): Promise<void> => {
+    if (!person || resettingPin) return;
+    setResettingPin(true);
+    setCopiedPin(false);
+    try {
+      const result = await apiFetch<{
+        phoneE164: string | null;
+        email: string | null;
+        initialPin: string;
+        notify: {
+          sms: string;
+          email: string;
+          detail: string | null;
+        } | null;
+      }>(`/api/v1/people/${person.id}/reset-pin`, { method: 'POST' });
+      setIssuedPin({
+        phoneE164: result.phoneE164,
+        email: result.email,
+        initialPin: result.initialPin,
+        notify: result.notify,
+      });
+    } catch (err) {
+      push({
+        tone: 'danger',
+        title: tp('pinResetFailed'),
+        message:
+          err instanceof ApiError
+            ? err.message
+            : err instanceof Error
+              ? err.message
+              : tp('pleaseTryAgain'),
+      });
+    } finally {
+      setResettingPin(false);
+    }
+  };
+
+  const copyIssuedPin = async (): Promise<void> => {
+    if (!issuedPin) return;
+    try {
+      await navigator.clipboard.writeText(issuedPin.initialPin);
+      setCopiedPin(true);
+    } catch {
+      setCopiedPin(false);
+    }
+  };
+
+  const handleInvite = async (): Promise<void> => {
+    if (!person || inviting) return;
+    setInviting(true);
+    setCopiedInvite(false);
+    try {
+      const result = await apiFetch<{
+        phoneE164: string | null;
+        email: string | null;
+        activateUrl?: string;
+        notify: { sms: string; email: string };
+      }>(`/api/v1/people/${person.id}/invite`, { method: 'POST' });
+      setIssuedInvite(result);
+      push({
+        tone: 'success',
+        title: tp('inviteSentTitle'),
+        message: tp('inviteSentBody'),
+      });
+    } catch (err) {
+      push({
+        tone: 'danger',
+        title: tp('inviteFailed'),
+        message:
+          err instanceof ApiError
+            ? err.message
+            : err instanceof Error
+              ? err.message
+              : tp('pleaseTryAgain'),
+      });
+    } finally {
+      setInviting(false);
     }
   };
 
@@ -212,6 +312,26 @@ export function PersonDetailClient({
             </Button>
             <Button
               variant="secondary"
+              iconLeft="key"
+              disabled={resettingPin}
+              onClick={() => {
+                void handleResetPin();
+              }}
+            >
+              {resettingPin ? tp('resettingPin') : tp('resetPin')}
+            </Button>
+            <Button
+              variant="secondary"
+              iconLeft="mail"
+              disabled={inviting}
+              onClick={() => {
+                void handleInvite();
+              }}
+            >
+              {inviting ? tp('inviting') : tp('inviteToPortal')}
+            </Button>
+            <Button
+              variant="secondary"
               iconLeft={person.directoryOptIn ? 'eye-off' : 'eye'}
               onClick={() => {
                 void handleToggleDirectory();
@@ -222,6 +342,86 @@ export function PersonDetailClient({
           </>
         }
       />
+
+      {issuedInvite ? (
+        <div className="space-y-2 rounded-lg border border-border bg-surface p-4">
+          <p className="font-medium">{tp('inviteSentTitle')}</p>
+          <p>
+            {issuedInvite.phoneE164 ?? tp('dash')}
+            {issuedInvite.email ? ` · ${issuedInvite.email}` : ''}
+          </p>
+          {issuedInvite.activateUrl ? (
+            <p className="flex flex-wrap items-center gap-2 text-sm">
+              <span className="text-muted-foreground">{tp('inviteActivateUrl')}</span>
+              <code className="break-all text-xs">{issuedInvite.activateUrl}</code>
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  void navigator.clipboard
+                    .writeText(issuedInvite.activateUrl!)
+                    .then(() => setCopiedInvite(true))
+                    .catch(() => setCopiedInvite(false));
+                }}
+              >
+                {copiedInvite ? tp('linkCopied') : tp('copyLink')}
+              </Button>
+            </p>
+          ) : null}
+          <Button type="button" size="sm" variant="ghost" onClick={() => setIssuedInvite(null)}>
+            {tp('dismissPinPanel')}
+          </Button>
+        </div>
+      ) : null}
+
+      {issuedPin ? (
+        <div className="space-y-2 rounded-lg border border-border bg-surface p-4">
+          <p className="font-medium">{tp('pinResetTitle')}</p>
+          <p>
+            {issuedPin.phoneE164 ?? tp('dash')}
+            {issuedPin.email ? ` · ${issuedPin.email}` : ''}
+          </p>
+          <p className="flex flex-wrap items-center gap-2">
+            <span>
+              {tp('pinLabel')} <code>{issuedPin.initialPin}</code>
+            </span>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                void copyIssuedPin();
+              }}
+            >
+              {copiedPin ? tp('copied') : tp('copyPin')}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => setIssuedPin(null)}
+            >
+              {tp('dismissPinPanel')}
+            </Button>
+          </p>
+          <p className="text-sm text-muted-foreground">{tp('pinResetHint')}</p>
+          {issuedPin.notify ? (
+            <p className="text-sm text-muted-foreground">
+              {(issuedPin.notify.sms === 'sent' ||
+                issuedPin.notify.email === 'sent') &&
+              issuedPin.notify.sms !== 'failed' &&
+              issuedPin.notify.email !== 'failed'
+                ? tp('pinResetNotifyOk')
+                : tp('pinResetNotifyPartial', {
+                    detail:
+                      issuedPin.notify.detail ||
+                      `sms=${issuedPin.notify.sms}, email=${issuedPin.notify.email}`,
+                  })}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
 
       <div className="grid gap-6 lg:grid-cols-3">
         <Card>

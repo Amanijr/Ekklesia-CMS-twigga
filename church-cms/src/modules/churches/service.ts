@@ -36,9 +36,11 @@ export async function getCurrentChurch(ctx: Ctx) {
   const row = await repo.getChurchById(getDb(), ctx.churchId);
   if (!row) throw notFound();
   const raw = await settingsRawForChurch(ctx);
+  const config = resolveChurchSettings(raw);
   return toChurchResponse(row, {
     logoMediaId: readLogoMediaId(raw),
-    config: resolveChurchSettings(raw),
+    coverMediaId: config.branding.coverMediaId,
+    config,
   });
 }
 
@@ -82,9 +84,11 @@ export async function updateCurrentChurch(ctx: Ctx, body: UpdateChurchBody) {
   const updated = await repo.getChurchById(db, ctx.churchId);
   if (!updated) throw notFound();
   const raw = await settingsRawForChurch(ctx);
+  const config = resolveChurchSettings(raw);
   return toChurchResponse(updated, {
     logoMediaId: readLogoMediaId(raw),
-    config: resolveChurchSettings(raw),
+    coverMediaId: config.branding.coverMediaId,
+    config,
   });
 }
 
@@ -155,7 +159,21 @@ export async function updateCurrentChurchSettings(
   const existing = await repo.getChurchSettings(db, ctx);
   const base =
     (existing?.settings as Record<string, unknown> | undefined) ?? {};
-  let merged = deepMergeSettings(base, body.settings as Record<string, unknown>);
+  const patch = body.settings as Record<string, unknown>;
+  let merged = deepMergeSettings(base, patch);
+  // deepMerge deletes nulls, so a logo clear leaves the legacy flat key behind.
+  // Drop it before normalize so the previous logo cannot be resurrected.
+  const patchBranding = patch.branding;
+  if (
+    patchBranding &&
+    typeof patchBranding === 'object' &&
+    !Array.isArray(patchBranding) &&
+    Object.prototype.hasOwnProperty.call(patchBranding, 'logoMediaId') &&
+    (patchBranding as { logoMediaId: unknown }).logoMediaId === null
+  ) {
+    const { [CHURCH_LOGO_MEDIA_SETTING]: _cleared, ...rest } = merged;
+    merged = rest;
+  }
   merged = normalizeLogoKeys(merged);
 
   const fieldErrors = validateChurchSettingsDocument(merged);
@@ -179,6 +197,25 @@ export async function updateCurrentChurchSettings(
       ctx,
       parsed.data,
       `settings.branding.logoMediaId`,
+    );
+  }
+
+  const resolvedCover = resolveChurchSettings(merged).branding.coverMediaId;
+  if (resolvedCover) {
+    const parsed = logoMediaIdSchema.safeParse(resolvedCover);
+    if (!parsed.success) {
+      throw validationFailed([
+        {
+          field: 'settings.branding.coverMediaId',
+          code: 'invalid',
+          message: 'coverMediaId must be a media asset id or null',
+        },
+      ]);
+    }
+    await assertLogoMediaExists(
+      ctx,
+      parsed.data,
+      'settings.branding.coverMediaId',
     );
   }
 

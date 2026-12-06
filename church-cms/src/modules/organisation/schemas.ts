@@ -180,7 +180,7 @@ export const listAppointmentsQuerySchema = z
     status: z.enum(APPOINTMENT_STATUSES).optional(),
     personId: z.guid().optional(),
     positionId: z.guid().optional(),
-    limit: z.coerce.number().int().min(1).max(100).default(50),
+    limit: z.coerce.number().int().min(1).max(200).default(50),
   })
   .strict();
 

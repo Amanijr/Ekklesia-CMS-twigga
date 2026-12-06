@@ -9,6 +9,7 @@ import {
   Dialog,
   DialogFooter,
   Field,
+  FilePickerButton,
   Input,
   Select,
   Textarea,
@@ -48,6 +49,7 @@ export function EditEventDialog({
   const [title, setTitle] = useState(event.title);
   const [description, setDescription] = useState(event.description ?? '');
   const [serviceDate, setServiceDate] = useState(event.serviceDate);
+  const [location, setLocation] = useState(event.location ?? '');
   const [eventTypeId, setEventTypeId] = useState(event.eventTypeId ?? '');
   const [status, setStatus] = useState(event.status);
   const [startsAtLocal, setStartsAtLocal] = useState(() =>
@@ -70,6 +72,7 @@ export function EditEventDialog({
     if (open) {
       setTitle(event.title);
       setDescription(event.description ?? '');
+      setLocation(event.location ?? '');
       setServiceDate(event.serviceDate);
       setEventTypeId(event.eventTypeId ?? '');
       setStatus(EVENT_STATUSES.find((s) => s === event.status) ?? 'scheduled');
@@ -120,6 +123,7 @@ export function EditEventDialog({
         serviceDate,
         status,
         description: description.trim() ? description.trim() : null,
+        location: location.trim() ? location.trim() : null,
         eventTypeId: eventTypeId.trim() ? eventTypeId.trim() : null,
         startsAt: localDatetimeToOffsetIso(startsAtLocal),
         endsAt: localDatetimeToOffsetIso(endsAtLocal),
@@ -266,6 +270,19 @@ export function EditEventDialog({
           </div>
 
           <Field
+            label={te('location')}
+            hint={te('locationHint')}
+            error={fieldErrors.location}
+          >
+            <Input
+              value={location}
+              onChange={(e) => setLocation(e.target.value)}
+              maxLength={300}
+              placeholder={te('locationPlaceholder')}
+            />
+          </Field>
+
+          <Field
             label={te('description')}
             hint={te('descriptionHint')}
             error={fieldErrors.description}
@@ -286,14 +303,11 @@ export function EditEventDialog({
             hint={te('posterHintKeep')}
             error={fieldErrors.posterMediaId}
           >
-            <input
-              type="file"
-              accept="image/jpeg,image/png,image/webp,image/gif"
-              onChange={(e) => {
-                setPosterFile(e.target.files?.[0] ?? null);
+            <FilePickerButton
+              onFiles={(files) => {
+                setPosterFile(files[0] ?? null);
                 setClearPoster(false);
               }}
-              className="block w-full text-sm text-foreground file:mr-3 file:rounded-md file:border-0 file:bg-surface-muted file:px-3 file:py-2 file:text-sm file:text-foreground hover:file:bg-border focus-ring"
             />
           </Field>
           <div className="aspect-[3/4] w-full overflow-hidden rounded-md border border-dashed border-border bg-surface-muted">

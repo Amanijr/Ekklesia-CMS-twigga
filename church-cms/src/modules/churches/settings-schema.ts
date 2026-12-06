@@ -12,6 +12,7 @@ export const CHURCH_MODULE_IDS = [
   'finance',
   'messaging',
   'governance',
+  'pastoral',
 ] as const;
 
 export type ChurchModuleId = (typeof CHURCH_MODULE_IDS)[number];
@@ -38,6 +39,8 @@ export const brandingSettingsSchema = z
     /** Member-facing product name (OTP SMS, etc.). */
     productName: z.string().trim().min(1).max(80).optional(),
     logoMediaId: logoIdSchema.optional(),
+    /** Wide cover / hero image for Member My Church. */
+    coverMediaId: logoIdSchema.optional(),
     secondaryLogoMediaId: logoIdSchema.optional(),
     faviconMediaId: logoIdSchema.optional(),
     primaryColor: hexColorSchema,
@@ -45,6 +48,46 @@ export const brandingSettingsSchema = z
     accentColor: hexColorSchema,
   })
   .strict();
+
+export const SERVICE_SCHEDULE_DAYS = [
+  'sunday',
+  'monday',
+  'tuesday',
+  'wednesday',
+  'thursday',
+  'friday',
+  'saturday',
+] as const;
+export type ServiceScheduleDay = (typeof SERVICE_SCHEDULE_DAYS)[number];
+
+/** Recurring service times shown on Member My Church → Services. */
+export const serviceScheduleItemSchema = z
+  .object({
+    id: z.string().trim().min(1).max(64).optional(),
+    name: z.string().trim().min(1).max(200),
+    dayOfWeek: z.enum(SERVICE_SCHEDULE_DAYS),
+    startTime: z
+      .string()
+      .trim()
+      .regex(/^\d{2}:\d{2}$/, 'Use HH:MM (24h)'),
+    endTime: z
+      .union([
+        z
+          .string()
+          .trim()
+          .regex(/^\d{2}:\d{2}$/, 'Use HH:MM (24h)'),
+        z.literal(''),
+        z.null(),
+      ])
+      .optional(),
+    location: optionalText(300),
+    description: optionalText(1000),
+  })
+  .strict();
+
+export const serviceSchedulesSettingsSchema = z
+  .array(serviceScheduleItemSchema)
+  .max(40);
 
 export const identitySettingsSchema = z
   .object({
@@ -122,6 +165,7 @@ export const modulesSettingsSchema = z
     finance: z.boolean().optional(),
     messaging: z.boolean().optional(),
     governance: z.boolean().optional(),
+    pastoral: z.boolean().optional(),
   })
   .strict();
 
@@ -132,11 +176,39 @@ export const workflowsSettingsSchema = z
   })
   .strict();
 
+const optionalMoneyCap = z
+  .union([z.number().int().min(0).max(1_000_000_000_000), z.null()])
+  .optional();
+
 export const thresholdsSettingsSchema = z
   .object({
     adulthoodAgeYears: z.number().int().min(13).max(25).optional(),
+    /** Min distinct partners before ministry leaders see exact partnership aggregates. */
+    partnershipAggregateMinPartners: z.number().int().min(1).max(50).optional(),
+    /**
+     * Expenses at or below this minor amount auto-approve on submit (still need pay).
+     * `null` = always dual-control (default).
+     */
+    expenseAutoApproveMaxMinor: optionalMoneyCap,
+    /**
+     * Budgets whose planned total is at or below this auto-approve on submit.
+     * `null` = always dual-control (default).
+     */
+    budgetAutoApproveMaxMinor: optionalMoneyCap,
   })
   .strict();
+
+/** Opt-in moderated member posts (Phase E). Off by default; never for minors. */
+export const memberPostsSettingsSchema = z
+  .object({
+    enabled: z.boolean().optional(),
+    audience: z.enum(['my_ministries', 'church']).optional(),
+    dailyLimit: z.number().int().min(1).max(20).optional(),
+    holdLinks: z.boolean().optional(),
+    keywords: z.array(z.string().trim().min(1).max(80)).max(100).optional(),
+  })
+  .strict();
+
 
 /**
  * Known church_settings document shape.
@@ -155,15 +227,29 @@ export const churchSettingsDocumentSchema = z
     modules: modulesSettingsSchema.optional(),
     workflows: workflowsSettingsSchema.optional(),
     thresholds: thresholdsSettingsSchema.optional(),
+    memberPosts: memberPostsSettingsSchema.optional(),
+    /** Recurring gathering times for Member My Church Services tab. */
+    serviceSchedules: serviceSchedulesSettingsSchema.optional(),
   })
   .passthrough();
 
 export type ChurchSettingsDocument = z.infer<typeof churchSettingsDocumentSchema>;
 
+export type ResolvedServiceSchedule = {
+  id: string;
+  name: string;
+  dayOfWeek: ServiceScheduleDay;
+  startTime: string;
+  endTime: string | null;
+  location: string | null;
+  description: string | null;
+};
+
 export type ResolvedChurchSettings = {
   branding: {
     productName: string;
     logoMediaId: string | null;
+    coverMediaId: string | null;
     secondaryLogoMediaId: string | null;
     faviconMediaId: string | null;
     primaryColor: string | null;
@@ -217,13 +303,25 @@ export type ResolvedChurchSettings = {
   };
   thresholds: {
     adulthoodAgeYears: number;
+    partnershipAggregateMinPartners: number;
+    expenseAutoApproveMaxMinor: number | null;
+    budgetAutoApproveMaxMinor: number | null;
   };
+  memberPosts: {
+    enabled: boolean;
+    audience: 'my_ministries' | 'church';
+    dailyLimit: number;
+    holdLinks: boolean;
+    keywords: string[];
+  };
+  serviceSchedules: ResolvedServiceSchedule[];
 };
 
 export const DEFAULT_CHURCH_SETTINGS: ResolvedChurchSettings = {
   branding: {
     productName: 'Ekklesia',
     logoMediaId: null,
+    coverMediaId: null,
     secondaryLogoMediaId: null,
     faviconMediaId: null,
     primaryColor: null,
@@ -280,13 +378,25 @@ export const DEFAULT_CHURCH_SETTINGS: ResolvedChurchSettings = {
     finance: true,
     messaging: true,
     governance: true,
+    pastoral: true,
   },
   workflows: {
     announcementDualControl: true,
   },
   thresholds: {
     adulthoodAgeYears: 18,
+    partnershipAggregateMinPartners: 3,
+    expenseAutoApproveMaxMinor: null,
+    budgetAutoApproveMaxMinor: null,
   },
+  memberPosts: {
+    enabled: false,
+    audience: 'my_ministries',
+    dailyLimit: 3,
+    holdLinks: true,
+    keywords: [],
+  },
+  serviceSchedules: [],
 };
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -360,6 +470,7 @@ export function resolveChurchSettings(
         branding.productName?.trim() ||
         DEFAULT_CHURCH_SETTINGS.branding.productName,
       logoMediaId: logoMediaId ?? null,
+      coverMediaId: branding.coverMediaId ?? null,
       secondaryLogoMediaId: branding.secondaryLogoMediaId ?? null,
       faviconMediaId: branding.faviconMediaId ?? null,
       primaryColor: emptyToNull(branding.primaryColor ?? null),
@@ -426,11 +537,58 @@ export function resolveChurchSettings(
       adulthoodAgeYears:
         doc.thresholds?.adulthoodAgeYears ??
         DEFAULT_CHURCH_SETTINGS.thresholds.adulthoodAgeYears,
+      partnershipAggregateMinPartners:
+        doc.thresholds?.partnershipAggregateMinPartners ??
+        DEFAULT_CHURCH_SETTINGS.thresholds.partnershipAggregateMinPartners,
+      expenseAutoApproveMaxMinor:
+        doc.thresholds?.expenseAutoApproveMaxMinor === undefined
+          ? DEFAULT_CHURCH_SETTINGS.thresholds.expenseAutoApproveMaxMinor
+          : doc.thresholds.expenseAutoApproveMaxMinor,
+      budgetAutoApproveMaxMinor:
+        doc.thresholds?.budgetAutoApproveMaxMinor === undefined
+          ? DEFAULT_CHURCH_SETTINGS.thresholds.budgetAutoApproveMaxMinor
+          : doc.thresholds.budgetAutoApproveMaxMinor,
     },
+    memberPosts: {
+      enabled:
+        doc.memberPosts?.enabled ??
+        DEFAULT_CHURCH_SETTINGS.memberPosts.enabled,
+      audience:
+        doc.memberPosts?.audience ??
+        DEFAULT_CHURCH_SETTINGS.memberPosts.audience,
+      dailyLimit:
+        doc.memberPosts?.dailyLimit ??
+        DEFAULT_CHURCH_SETTINGS.memberPosts.dailyLimit,
+      holdLinks:
+        doc.memberPosts?.holdLinks ??
+        DEFAULT_CHURCH_SETTINGS.memberPosts.holdLinks,
+      keywords:
+        doc.memberPosts?.keywords ??
+        DEFAULT_CHURCH_SETTINGS.memberPosts.keywords,
+    },
+    serviceSchedules: (doc.serviceSchedules ?? []).map((item, index) => ({
+      id: item.id?.trim() || `schedule-${index + 1}`,
+      name: item.name.trim(),
+      dayOfWeek: item.dayOfWeek,
+      startTime: item.startTime,
+      endTime: emptyToNull(
+        typeof item.endTime === 'string' ? item.endTime : null,
+      ),
+      location: emptyToNull(
+        typeof item.location === 'string' ? item.location : null,
+      ),
+      description: emptyToNull(
+        typeof item.description === 'string' ? item.description : null,
+      ),
+    })),
   };
 }
 
-/** Normalize logo into both legacy flat key and branding for storage. */
+/**
+ * Normalize logo into both legacy flat key and branding for storage.
+ * `branding.logoMediaId` wins when present; the flat key is only a fallback
+ * for legacy rows. Never let a stale flat value overwrite a newer branding id.
+ */
 export function normalizeLogoKeys(
   settings: Record<string, unknown>,
 ): Record<string, unknown> {
@@ -439,14 +597,41 @@ export function normalizeLogoKeys(
     ? { ...(next.branding as Record<string, unknown>) }
     : {};
 
-  if (Object.prototype.hasOwnProperty.call(next, CHURCH_LOGO_MEDIA_SETTING)) {
-    branding.logoMediaId = next[CHURCH_LOGO_MEDIA_SETTING] ?? null;
+  const brandingHasLogo = Object.prototype.hasOwnProperty.call(
+    branding,
+    'logoMediaId',
+  );
+  const flatHasLogo = Object.prototype.hasOwnProperty.call(
+    next,
+    CHURCH_LOGO_MEDIA_SETTING,
+  );
+
+  let resolved: string | null | undefined;
+  if (brandingHasLogo) {
+    const raw = branding.logoMediaId;
+    resolved = typeof raw === 'string' && raw.length > 0 ? raw : null;
+  } else if (flatHasLogo) {
+    const raw = next[CHURCH_LOGO_MEDIA_SETTING];
+    resolved = typeof raw === 'string' && raw.length > 0 ? raw : null;
   }
-  if (Object.prototype.hasOwnProperty.call(branding, 'logoMediaId')) {
-    next[CHURCH_LOGO_MEDIA_SETTING] = branding.logoMediaId ?? null;
+
+  if (resolved === undefined) {
+    if (Object.keys(branding).length > 0) next.branding = branding;
+    return next;
   }
+
+  if (resolved === null) {
+    delete branding.logoMediaId;
+    delete next[CHURCH_LOGO_MEDIA_SETTING];
+  } else {
+    branding.logoMediaId = resolved;
+    next[CHURCH_LOGO_MEDIA_SETTING] = resolved;
+  }
+
   if (Object.keys(branding).length > 0) {
     next.branding = branding;
+  } else {
+    delete next.branding;
   }
   return next;
 }

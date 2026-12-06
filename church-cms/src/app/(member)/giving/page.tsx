@@ -1,20 +1,23 @@
 import type { Metadata } from 'next';
+import { Suspense } from 'react';
 import { GivingClient } from './giving-client';
 
 export const instant = false;
 
 export const metadata: Metadata = {
   title: 'Giving',
-  description: 'Your pledges and giving history with this church.',
+  description:
+    'Overview, private Sunday notes, tithes, partnerships, contributions, and statements.',
 };
 
 /**
- * Member giving overview.
- *
- * Only surfaces data the backend confirms (open pledges). We never fabricate
- * "paid" status or totals — if a payment stream is not connected yet, the
- * screen stays honest and shows an EmptyState with next steps.
+ * Member Giving hub — tabbed IA (Overview · Sunday · Tithes · Partnerships ·
+ * Contributions · Statements). Not on Home or bottom nav.
  */
 export default function GivingPage(): React.ReactElement {
-  return <GivingClient />;
+  return (
+    <Suspense fallback={null}>
+      <GivingClient />
+    </Suspense>
+  );
 }

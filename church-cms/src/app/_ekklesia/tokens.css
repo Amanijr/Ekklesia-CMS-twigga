@@ -286,6 +286,25 @@
   }
 }
 
+/* Soft rise-in for member Home sections (respects reduced motion). */
+@utility member-home-enter {
+  animation: member-home-rise var(--duration-slow) var(--ease-standard) both;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+@keyframes member-home-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 /* Dark/charcoal text links → champagne gold on hover/press. */
 @utility link-ink {
   color: var(--foreground);

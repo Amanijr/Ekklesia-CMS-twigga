@@ -3,6 +3,7 @@
 import { useTranslations } from 'next-intl';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useCallback, useState } from 'react';
 import { apiFetch, ApiError, useLoadEffect } from '@/app/_ekklesia/session';
 import {
@@ -16,14 +17,13 @@ import {
   Panel,
   Skeleton,
   StatusPill,
+  useToast,
 } from '@/app/_ekklesia/ui';
 import { Icon } from '@/app/_ekklesia/icons';
 import type { EventRow, EventType } from '../../../_lib/api-types';
 import { formatDate, formatDateTime, titleCase } from '../../../_lib/format';
 import { asList } from '../../../_lib/list';
 import type { AttendanceSession } from '../../attendance/attendance-types';
-import { ManageSessionDialog } from '../../attendance/manage-session-dialog';
-import { OpenSessionDialog } from '../../attendance/open-session-dialog';
 import { EditEventDialog } from '../edit-event-dialog';
 import { PosterImage } from '../poster-image';
 import { RegistrationsPanel } from './registrations-panel';
@@ -36,6 +36,8 @@ export function EventDetailClient({
   eventId,
 }: EventDetailClientProps): React.ReactElement {
   const te = useTranslations('AdminEvents');
+  const router = useRouter();
+  const { push: toast } = useToast();
   const [event, setEvent] = useState<EventRow | null>(null);
   const [types, setTypes] = useState<EventType[]>([]);
   const [sessions, setSessions] = useState<AttendanceSession[]>([]);
@@ -43,13 +45,16 @@ export function EventDetailClient({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [editOpen, setEditOpen] = useState(false);
-  const [openSessionOpen, setOpenSessionOpen] = useState(false);
-  const [manageOpen, setManageOpen] = useState(false);
-  const [activeSession, setActiveSession] = useState<AttendanceSession | null>(
-    null,
-  );
   const [qrBusy, setQrBusy] = useState(false);
-  const [qrError, setQrError] = useState<string | null>(null);
+
+  const goCapture = useCallback(
+    (sessionId?: string): void => {
+      const params = new URLSearchParams({ eventId });
+      if (sessionId) params.set('sessionId', sessionId);
+      router.push(`/admin/attendance/capture?${params.toString()}`);
+    },
+    [eventId, router],
+  );
 
   const loadSessions = useCallback(async (): Promise<void> => {
     setSessionsError(null);
@@ -97,18 +102,13 @@ export function EventDetailClient({
 
   useLoadEffect(load);
 
-  const openManage = (session: AttendanceSession): void => {
-    setActiveSession(session);
-    setManageOpen(true);
-  };
-
   /**
-   * Ensure an open QR-capable session exists, then open manage (QR auto-issues).
+   * Ensure an open QR-capable session exists, then enter the capture workspace
+   * (QR auto-issues there for qr_mixed / roll_call).
    */
   const ensureAttendanceQr = async (): Promise<void> => {
     if (qrBusy) return;
     setQrBusy(true);
-    setQrError(null);
     try {
       const openQr = sessions.find(
         (s) =>
@@ -116,15 +116,13 @@ export function EventDetailClient({
           (s.mode === 'qr_mixed' || s.mode === 'roll_call'),
       );
       if (openQr) {
-        openManage(openQr);
+        goCapture(openQr.id);
         return;
       }
       const openAny = sessions.find((s) => s.status === 'open');
       if (openAny) {
-        setQrError(
-          te('headcountExists'),
-        );
-        openManage(openAny);
+        toast({ tone: 'warning', message: te('headcountExists') });
+        goCapture(openAny.id);
         return;
       }
       const session = await apiFetch<AttendanceSession>(
@@ -135,15 +133,17 @@ export function EventDetailClient({
         },
       );
       setSessions((prev) => [session, ...prev.filter((s) => s.id !== session.id)]);
-      openManage(session);
+      goCapture(session.id);
     } catch (err) {
-      setQrError(
-        err instanceof ApiError
-          ? err.message
-          : err instanceof Error
+      toast({
+        tone: 'danger',
+        message:
+          err instanceof ApiError
             ? err.message
-            : te('couldNotOpenQr'),
-      );
+            : err instanceof Error
+              ? err.message
+              : te('couldNotOpenQr'),
+      });
     } finally {
       setQrBusy(false);
     }
@@ -227,7 +227,7 @@ export function EventDetailClient({
                 void ensureAttendanceQr();
               }}
             >
-              {qrBusy ? te('opening') : te('attendanceQr')}
+              {qrBusy ? te('opening') : te('takeAttendance')}
             </Button>
             <Button
               variant="secondary"
@@ -301,14 +301,6 @@ export function EventDetailClient({
                 {sessionsError}
               </div>
             ) : null}
-            {qrError ? (
-              <div
-                role="alert"
-                className="mb-3 rounded-md border border-[color:var(--warning-soft)] bg-[color:var(--warning-soft)] px-3 py-2 text-sm text-[color:var(--warning-ink)]"
-              >
-                {qrError}
-              </div>
-            ) : null}
             {sessions.length === 0 ? (
               <p className="mb-3 text-sm text-muted-foreground">
                 {te('noSessionsYet')}
@@ -339,12 +331,11 @@ export function EventDetailClient({
                     <Button
                       size="sm"
                       variant="ghost"
-                      onClick={() => {
-                        setActiveSession(s);
-                        setManageOpen(true);
-                      }}
+                      onClick={() => goCapture(s.id)}
                     >
-                      {s.status === 'open' ? te('continueSession') : te('viewSession')}
+                      {s.status === 'open'
+                        ? te('continueSession')
+                        : te('viewSession')}
                     </Button>
                   </li>
                 ))}
@@ -359,12 +350,12 @@ export function EventDetailClient({
                   void ensureAttendanceQr();
                 }}
               >
-                {qrBusy ? te('opening') : te('attendanceQr')}
+                {qrBusy ? te('opening') : te('takeAttendance')}
               </Button>
               <Button
                 size="sm"
                 variant="secondary"
-                onClick={() => setOpenSessionOpen(true)}
+                onClick={() => goCapture()}
               >
                 {te('openSession')}
               </Button>
@@ -391,34 +382,6 @@ export function EventDetailClient({
           setEditOpen(false);
         }}
       />
-
-      <OpenSessionDialog
-        open={openSessionOpen}
-        events={[event]}
-        presetEventId={event.id}
-        onClose={() => setOpenSessionOpen(false)}
-        onOpened={(session) => {
-          setSessions((prev) => [session, ...prev.filter((s) => s.id !== session.id)]);
-          setActiveSession(session);
-          setManageOpen(true);
-        }}
-      />
-
-      <ManageSessionDialog
-        open={manageOpen}
-        session={activeSession}
-        eventTitle={event.title}
-        onClose={() => {
-          setManageOpen(false);
-          void loadSessions();
-        }}
-        onChanged={(session) => {
-          setActiveSession(session);
-          setSessions((prev) =>
-            prev.map((s) => (s.id === session.id ? session : s)),
-          );
-        }}
-      />
     </div>
   );
 }
@@ -428,31 +391,26 @@ function Row({
   value,
 }: {
   label: string;
-  value: React.ReactNode;
+  value: string;
 }): React.ReactElement {
   return (
-    <div className="flex items-start justify-between gap-3">
-      <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-        {label}
-      </dt>
-      <dd className="text-right text-sm text-foreground">{value}</dd>
+    <div className="flex justify-between gap-4">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="text-right font-medium text-foreground">{value}</dd>
     </div>
   );
 }
 
 function statusTone(
   status: string,
-): 'neutral' | 'info' | 'warning' | 'success' {
+): 'success' | 'warning' | 'danger' | 'info' | 'neutral' {
   switch (status) {
-    case 'draft':
-      return 'neutral';
-    case 'scheduled':
-    case 'published':
-      return 'info';
     case 'completed':
       return 'success';
     case 'cancelled':
-      return 'warning';
+      return 'danger';
+    case 'scheduled':
+      return 'info';
     default:
       return 'neutral';
   }

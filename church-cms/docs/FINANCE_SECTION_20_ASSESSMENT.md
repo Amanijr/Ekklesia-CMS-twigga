@@ -13,29 +13,31 @@
 
 ## 2. AS-IS (Ekklesia today)
 
+*Updated Phase 4 (Silent Ministry Partnerships).*
+
 | §20 area | API / schema | Admin UI | Notes |
 |---|---|---|---|
-| Income / offerings | Yes | Yes | Manual; post to GL |
-| Pledges (separate from cash) | Yes | Yes | Applications + follow-ups |
-| Funds (general / restricted / designated) | Yes | List + create | No edit/deactivate |
-| Chart of Accounts | Yes | No | Used inside offering dialog |
-| Financial years | Yes | No | Create + close API |
-| Journals (draft / post / reverse) | Yes | No | No list endpoint |
-| Expenses (request → approve → pay) | Yes | No | Dual-control on approve |
-| Budgets + vs actual | Yes | No | M/Q/Y |
-| Projects / contributions | Yes | No | Fundraising seam |
-| R-FIN reports | Yes | No | Trial balance, funds, I&E, etc. |
-| Finance dashboard | Partial | Thin overview | Offerings/funds/pledges summary |
-| Finance Settings (categories, funds, accounts, periods, approvals) | Partial | Missing | No dedicated settings area |
-| Bank / cash accounts + reconciliation | **Missing** | — | Deposit account = GL asset today |
-| Income/expense category taxonomy (church-configurable, beyond CoA) | **Thin** | — | Income ≈ income GL accounts; no separate category entity |
+| Income / offerings | Yes | Yes | recorded→verified→posted; category/FA/method/reference; tithe personId redacted |
+| Pledges (separate from cash) | Yes | Yes | Applications UI + follow-ups |
+| Funds (general / restricted / designated) | Yes | Settings + list | Edit/deactivate via PATCH |
+| Chart of Accounts | Yes | Settings + Accounts | Create + deactivate |
+| Financial years | Yes | Settings + Accounts | Create + close |
+| Journals (draft / post / reverse) | Yes | Yes | List/create/post/reverse |
+| Expenses (request → approve → pay) | Yes | Yes | Dual-control; pay (`disbursements:pay`) posts journal; payer ≠ approver |
+| Budgets + vs actual | Yes | Yes | M/Q/Y; actuals from GL still thin |
+| Projects / contributions | Yes | Yes (Ministry) | Fundraising seam |
+| R-FIN reports | Yes | Reports | Trial balance is GL; some R-FIN still table-based |
+| Finance dashboard | Yes | Overview | Posted income/expense + FA balances |
+| Finance Settings (categories, funds, accounts, periods) | Yes | `/admin/finance/settings` | Opt-in seed makeup (no balances) |
+| Financial accounts (bank/cash/momo) | Yes | Settings | Linked to asset CoA; recon deferred |
+| Income/expense category taxonomy | Yes | Settings | Maps to CoA + optional fund |
 | Org dimensions (ministry / dept / team on txns) | Partial | — | Unit/project links uneven |
-| Role templates (§20.8) | Partial | — | `finance_officer` seeded; CFS not in default pack |
+| Role templates (§20.8) | Partial | — | `finance_officer` / CFS colon perms |
 | TZS default | Yes | Yes | USD/EUR codes; no FX rates |
-| Soft-delete / deactivate categories with history | Partial | — | Soft-delete pattern elsewhere; funds lack deactivate API |
+| Soft-delete / deactivate with history | Yes | Settings | Status `inactive`; no hard delete |
 | Bank rec, AP/AR, payroll, FA, tax automation | Out / deferred | — | Aligns with §20.10 |
 
-**Verdict:** Accounting **foundation is largely API-complete**. The product gap vs §20 is mainly **configuration UX, operator workflows, reporting UI, and bank-account semantics** — not inventing a new ledger from scratch.
+**Verdict:** Stage-4 ledger + Phases 1–9 complete (makeup → income → pay≠approve → partnerships → budgets/transfers → recon → export pack → hardening → approval amount caps). Optional later polish: PDF, batch income UX.
 
 ## 3. TO-BE (aligned with §20, not ERP)
 
@@ -62,7 +64,7 @@ Keep double-entry + funds as source of truth. Add church-configurable **makeup**
 | FIN-CFG-05 | CoA manage UI; map categories → accounts | P0 |
 | FIN-CFG-06 | Accounting periods / FY UI | P0 |
 | FIN-CFG-07 | Currencies (default TZS); no hardcoded tax | P1 |
-| FIN-CFG-08 | Approval settings / limits | P1 |
+| FIN-CFG-08 | Approval settings / limits | P1 — done (`null` = dual-control; Settings → Approvals) |
 | FIN-CFG-09 | CrossLife soft-seed categories (editable; no balances) | P0 |
 | FIN-INC-01 | Income recording with category, fund, method, receiving account, verification | P0 |
 | FIN-INC-02 | Batch / daily contribution summary | P1 |

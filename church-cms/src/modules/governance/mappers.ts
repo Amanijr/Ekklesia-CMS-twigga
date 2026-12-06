@@ -30,9 +30,19 @@ export function toExpenseResponse(row: Expense) {
     organisationalUnitId: row.organisationalUnitId,
     accountId: row.accountId,
     paymentAccountId: row.paymentAccountId,
+    categoryId: row.categoryId,
+    financialAccountId: row.financialAccountId,
     fundId: row.fundId,
+    projectId: row.projectId,
+    supplierId: row.supplierId,
+    reimbursementPersonId: row.reimbursementPersonId,
+    attachmentMediaId: row.attachmentMediaId,
+    isRecurring: row.isRecurring,
     status: row.status,
     journalId: row.journalId,
+    paymentMethod: row.paymentMethod,
+    paymentReference: row.paymentReference,
+    paidAt: row.paidAt?.toISOString() ?? null,
   };
 }
 

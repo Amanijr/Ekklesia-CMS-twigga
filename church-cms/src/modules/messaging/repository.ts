@@ -6,6 +6,7 @@ import { participations } from '@/modules/ministries/db-schema';
 import { people } from '@/modules/people/db-schema';
 import {
   announcementAudiences,
+  announcementReads,
   announcements,
   communicationPreferences,
   messageDeliveries,
@@ -211,6 +212,102 @@ export async function getAnnouncement(db: Db, ctx: Ctx, id: string) {
     .limit(1);
   return row ?? null;
 }
+
+/** Idempotent mark-read for a member; unique on (announcement, person). */
+export async function upsertAnnouncementRead(
+  db: Db,
+  ctx: Ctx,
+  announcementId: string,
+  personId: string,
+) {
+  const existing = await db
+    .select({ id: announcementReads.id })
+    .from(announcementReads)
+    .where(
+      and(
+        eq(announcementReads.announcementId, announcementId),
+        eq(announcementReads.personId, personId),
+        isNull(announcementReads.deletedAt),
+      ),
+    )
+    .limit(1);
+  if (existing[0]) return existing[0].id;
+
+  const id = newId();
+  try {
+    await db.insert(announcementReads).values({
+      id,
+      churchId: ctx.churchId,
+      announcementId,
+      personId,
+      readAt: new Date(),
+      createdBy: ctx.actor.userAccountId,
+      updatedBy: ctx.actor.userAccountId,
+    });
+    return id;
+  } catch (error) {
+    // Race on unique index — treat as already read.
+    if (
+      typeof error === 'object' &&
+      error !== null &&
+      'code' in error &&
+      (error as { code?: string }).code === '23505'
+    ) {
+      return id;
+    }
+    throw error;
+  }
+}
+
+/** Count of published, audience-visible announcements the person has not read. */
+export async function countUnreadAnnouncementsForMember(
+  db: Db,
+  ctx: Ctx,
+  personId: string,
+): Promise<number> {
+  const visible = await listAnnouncementsForMember(db, ctx, personId);
+  if (visible.length === 0) return 0;
+  const ids = visible.map((a) => a.id);
+  const readRows = await db
+    .select({ announcementId: announcementReads.announcementId })
+    .from(announcementReads)
+    .where(
+      and(
+        eq(announcementReads.churchId, ctx.churchId),
+        eq(announcementReads.personId, personId),
+        inArray(announcementReads.announcementId, ids),
+        isNull(announcementReads.deletedAt),
+      ),
+    );
+  const readSet = new Set(readRows.map((r) => r.announcementId));
+  return ids.filter((id) => !readSet.has(id)).length;
+}
+
+/** Unread announcement summaries for the member notifications inbox. */
+export async function listUnreadAnnouncementsForMember(
+  db: Db,
+  ctx: Ctx,
+  personId: string,
+  limit = 20,
+) {
+  const visible = await listAnnouncementsForMember(db, ctx, personId);
+  if (visible.length === 0) return [];
+  const ids = visible.map((a) => a.id);
+  const readRows = await db
+    .select({ announcementId: announcementReads.announcementId })
+    .from(announcementReads)
+    .where(
+      and(
+        eq(announcementReads.churchId, ctx.churchId),
+        eq(announcementReads.personId, personId),
+        inArray(announcementReads.announcementId, ids),
+        isNull(announcementReads.deletedAt),
+      ),
+    );
+  const readSet = new Set(readRows.map((r) => r.announcementId));
+  return visible.filter((a) => !readSet.has(a.id)).slice(0, limit);
+}
+
 export async function listAudiencesForAnnouncement(db: Db, announcementId: string) {
   return db
     .select()
@@ -323,6 +420,7 @@ export async function upsertPreferences(
         smsOptIn: body.smsOptIn ?? existing.smsOptIn,
         whatsappOptIn: body.whatsappOptIn ?? existing.whatsappOptIn,
         emailOptIn: body.emailOptIn ?? existing.emailOptIn,
+        pastoralOptIn: body.pastoralOptIn ?? existing.pastoralOptIn,
         updatedBy: ctx.actor.userAccountId,
         updatedAt: new Date(),
       })
@@ -337,6 +435,7 @@ export async function upsertPreferences(
     smsOptIn: body.smsOptIn ?? true,
     whatsappOptIn: body.whatsappOptIn ?? true,
     emailOptIn: body.emailOptIn ?? true,
+    pastoralOptIn: body.pastoralOptIn ?? true,
     createdBy: ctx.actor.userAccountId,
     updatedBy: ctx.actor.userAccountId,
   });
@@ -345,9 +444,12 @@ export async function upsertPreferences(
 
 export type BlastCandidate = {
   personId: string;
+  /** Phone for SMS/WhatsApp; email when channel is email (service picks). */
   toAddress: string;
+  emailAddress: string;
   smsOptIn: boolean | null;
   whatsappOptIn: boolean | null;
+  emailOptIn: boolean | null;
 };
 
 function rowsOf<T>(result: unknown): T[] {
@@ -374,8 +476,10 @@ export async function listBlastCandidates(
       SELECT
         m.person_id AS "personId",
         COALESCE(ph.value, '') AS "toAddress",
+        COALESCE(em.value, '') AS "emailAddress",
         pref.sms_opt_in AS "smsOptIn",
-        pref.whatsapp_opt_in AS "whatsappOptIn"
+        pref.whatsapp_opt_in AS "whatsappOptIn",
+        pref.email_opt_in AS "emailOptIn"
       FROM memberships m
       INNER JOIN participations p
         ON p.person_id = m.person_id
@@ -392,6 +496,15 @@ export async function listBlastCandidates(
         ORDER BY pc.is_primary DESC, pc.created_at ASC
         LIMIT 1
       ) ph ON true
+      LEFT JOIN LATERAL (
+        SELECT pc.value
+        FROM person_contacts pc
+        WHERE pc.person_id = m.person_id
+          AND pc.channel = 'email'
+          AND pc.deleted_at IS NULL
+        ORDER BY pc.is_primary DESC, pc.created_at ASC
+        LIMIT 1
+      ) em ON true
       LEFT JOIN communication_preferences pref
         ON pref.person_id = m.person_id
        AND pref.church_id = m.church_id
@@ -408,8 +521,10 @@ export async function listBlastCandidates(
     SELECT
       m.person_id AS "personId",
       COALESCE(ph.value, '') AS "toAddress",
+      COALESCE(em.value, '') AS "emailAddress",
       pref.sms_opt_in AS "smsOptIn",
-      pref.whatsapp_opt_in AS "whatsappOptIn"
+      pref.whatsapp_opt_in AS "whatsappOptIn",
+      pref.email_opt_in AS "emailOptIn"
     FROM memberships m
     LEFT JOIN LATERAL (
       SELECT pc.value
@@ -420,6 +535,15 @@ export async function listBlastCandidates(
       ORDER BY pc.is_primary DESC, pc.created_at ASC
       LIMIT 1
     ) ph ON true
+    LEFT JOIN LATERAL (
+      SELECT pc.value
+      FROM person_contacts pc
+      WHERE pc.person_id = m.person_id
+        AND pc.channel = 'email'
+        AND pc.deleted_at IS NULL
+      ORDER BY pc.is_primary DESC, pc.created_at ASC
+      LIMIT 1
+    ) em ON true
     LEFT JOIN communication_preferences pref
       ON pref.person_id = m.person_id
      AND pref.church_id = m.church_id

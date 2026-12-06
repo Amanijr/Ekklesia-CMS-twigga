@@ -24,8 +24,8 @@ import { TANZANIA_PHONE_EXAMPLE_LOCAL } from '@/platform/phone';
 type IdentifierKind = 'phone' | 'email';
 
 /**
- * Sign-in form — FundFlow panel rhythm (no nested card on the split shell).
- * Phone-first; PIN reveal on request. Auth API unchanged.
+ * Sign-in — member visual reference: Welcome back, rounded fields, solid gold CTA.
+ * Product auth stays phone/email + PIN (no Google OAuth in product).
  */
 export function SignInClient(): React.ReactElement {
   const t = useTranslations('SignIn');
@@ -94,8 +94,6 @@ export function SignInClient(): React.ReactElement {
         const verifyQs = requestedRedirect
           ? `?redirect=${encodeURIComponent(requestedRedirect)}`
           : '';
-        // Hard nav so the Better Auth 2FA challenge cookie from login is
-        // present when /verify auto-sends OTP (soft push can race).
         window.location.assign(`/verify${verifyQs}`);
         return;
       }
@@ -120,29 +118,25 @@ export function SignInClient(): React.ReactElement {
 
   return (
     <div className="flex flex-col">
-      <div className="mb-8 text-center lg:text-left">
-        <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-[1.75rem]">
+      <div className="mb-8 text-center">
+        <h1 className="font-[family-name:var(--font-scripture)] text-[1.75rem] font-medium tracking-tight text-foreground sm:text-[1.875rem]">
           {t('title')}
         </h1>
-        <p className="mt-2 text-sm text-muted-foreground">
-          {t('subtitle')}
-        </p>
+        <p className="mt-2 text-sm text-muted-foreground">{t('subtitle')}</p>
       </div>
 
       {showHelp ? (
-        <div className="mb-6 rounded-xl border border-[color:var(--brand-gold-soft)] bg-[color:var(--brand-gold-tint)] px-4 py-3 text-sm text-foreground">
+        <div className="mb-6 rounded-2xl border border-[color:var(--brand-gold-soft)] bg-[color:var(--brand-gold-tint)] px-4 py-3 text-sm text-foreground">
           <p className="font-medium">{t('helpTitle')}</p>
-          <p className="mt-1 text-muted-foreground">
-            {t('helpBody')}
-          </p>
+          <p className="mt-1 text-muted-foreground">{t('helpBody')}</p>
         </div>
       ) : null}
 
-      <form className="flex flex-col gap-5" onSubmit={handleSubmit} noValidate>
+      <form className="flex flex-col gap-4" onSubmit={handleSubmit} noValidate>
         <div
           role="tablist"
           aria-label={t('methodLabel')}
-          className="flex rounded-xl border border-border bg-[color:var(--peach-soft)]/50 p-1"
+          className="flex rounded-2xl border border-border bg-surface p-1"
         >
           {(
             [
@@ -163,10 +157,10 @@ export function SignInClient(): React.ReactElement {
                   setFieldErrors((f) => ({ ...f, identifier: undefined }));
                 }}
                 className={cn(
-                  'flex-1 rounded-lg py-2.5 text-sm font-medium transition-colors focus-ring',
+                  'flex-1 rounded-xl py-2.5 text-sm font-medium transition-colors focus-ring',
                   active
-                    ? 'bg-surface text-foreground shadow-card ring-1 ring-[color:var(--brand-gold-soft)]'
-                    : 'text-muted-foreground hover:text-[color:var(--brand-gold-ink)]',
+                    ? 'bg-[color:var(--brand-gold)] text-foreground shadow-sm'
+                    : 'text-muted-foreground hover:text-foreground',
                 )}
               >
                 {tab.label}
@@ -175,88 +169,107 @@ export function SignInClient(): React.ReactElement {
           })}
         </div>
 
-        <Field
-          label={identifierLabel}
-          required
-          hint={
-            identifierKind === 'phone' ? t('phoneHint') : t('emailHint')
-          }
-          error={fieldErrors.identifier}
-        >
-          <Input
-            type={identifierKind === 'phone' ? 'tel' : 'email'}
-            inputMode={identifierKind === 'phone' ? 'tel' : 'email'}
-            autoComplete={identifierKind === 'phone' ? 'tel' : 'email'}
-            placeholder={
-              identifierKind === 'phone'
-                ? TANZANIA_PHONE_EXAMPLE_LOCAL
-                : tCommon('emailPlaceholder')
+        <div className="ek-auth-field">
+          <Field
+            label={identifierLabel}
+            required
+            hint={
+              identifierKind === 'phone' ? t('phoneHint') : t('emailHint')
             }
-            value={identifier}
-            onChange={(e) => setIdentifier(e.target.value)}
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-          />
-        </Field>
+            error={fieldErrors.identifier}
+          >
+            <Input
+              type={identifierKind === 'phone' ? 'tel' : 'email'}
+              inputMode={identifierKind === 'phone' ? 'tel' : 'email'}
+              autoComplete={identifierKind === 'phone' ? 'tel' : 'email'}
+              placeholder={
+                identifierKind === 'phone'
+                  ? TANZANIA_PHONE_EXAMPLE_LOCAL
+                  : tCommon('emailPlaceholder')
+              }
+              value={identifier}
+              onChange={(e) => setIdentifier(e.target.value)}
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+            />
+          </Field>
+        </div>
 
-        <Field
-          label={t('pinLabel')}
-          required
-          hint={t('pinHint')}
-          error={fieldErrors.pin}
-          labelAccessory={
-            <button
-              type="button"
-              onClick={() => setShowPin((v) => !v)}
-              className="-my-3 -mr-2 inline-flex min-h-10 items-center gap-1 rounded-sm px-2 text-xs font-medium text-muted-foreground hover:text-[color:var(--brand-gold-ink)] active:text-[color:var(--brand-gold-strong)] focus-ring"
-              aria-pressed={showPin}
-            >
-              <Icon name={showPin ? 'eye-off' : 'eye'} size={14} />
-              {showPin ? tCommon('hide') : tCommon('show')}
-            </button>
-          }
-        >
-          <Input
-            type={showPin ? 'text' : 'password'}
-            inputMode="numeric"
-            autoComplete="current-password"
-            placeholder="••••"
-            value={pin}
-            onChange={(e) => setPin(e.target.value.replace(/[^\d]/g, ''))}
-            maxLength={8}
-          />
-        </Field>
+        <div className="ek-auth-field">
+          <Field
+            label={t('pinLabel')}
+            required
+            hint={t('pinHint')}
+            error={fieldErrors.pin}
+            labelAccessory={
+              <button
+                type="button"
+                onClick={() => setShowPin((v) => !v)}
+                className="-my-3 -mr-2 inline-flex min-h-10 items-center gap-1 rounded-sm px-2 text-xs font-medium text-muted-foreground hover:text-[color:var(--brand-gold-ink)] active:text-[color:var(--brand-gold-strong)] focus-ring"
+                aria-pressed={showPin}
+                aria-label={showPin ? tCommon('hide') : tCommon('show')}
+              >
+                <Icon name={showPin ? 'eye-off' : 'eye'} size={14} />
+                {showPin ? tCommon('hide') : tCommon('show')}
+              </button>
+            }
+          >
+            <Input
+              type={showPin ? 'text' : 'password'}
+              inputMode="numeric"
+              autoComplete="current-password"
+              placeholder="••••"
+              value={pin}
+              onChange={(e) => setPin(e.target.value.replace(/[^\d]/g, ''))}
+              maxLength={8}
+            />
+          </Field>
+        </div>
 
         {error ? (
           <div
             role="alert"
-            className="flex items-start gap-2 rounded-xl border border-[color:var(--danger-soft)] bg-[color:var(--danger-soft)] px-3 py-2.5 text-sm text-[color:var(--danger-ink)]"
+            className="flex items-start gap-2 rounded-2xl border border-[color:var(--danger-soft)] bg-[color:var(--danger-soft)] px-3 py-2.5 text-sm text-[color:var(--danger-ink)]"
           >
             <Icon name="alert-circle" size={16} className="mt-0.5 shrink-0" />
             <span>{error}</span>
           </div>
         ) : null}
 
-        <Button type="submit" size="lg" block loading={submitting} className="mt-1">
+        <Button
+          type="submit"
+          variant="gold"
+          size="lg"
+          block
+          loading={submitting}
+          iconRight={submitting ? undefined : 'arrow-right'}
+          className="mt-1 rounded-2xl font-medium"
+        >
           {submitting ? t('submitting') : t('submit')}
         </Button>
 
-        <p className="text-center text-xs leading-relaxed text-muted-foreground">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 pt-1 text-sm">
+          <Link
+            href="/forgot-pin"
+            className="link-ink font-medium underline-offset-2 hover:underline focus-ring rounded-sm"
+          >
+            {t('forgotPin')}
+          </Link>
+          <Link
+            href="/register"
+            className="link-ink font-medium underline-offset-2 hover:underline focus-ring rounded-sm"
+          >
+            {t('createAccount')}
+          </Link>
+        </div>
+
+        <p className="pt-1 text-center text-xs leading-relaxed text-muted-foreground">
           {t('privacy')}
         </p>
       </form>
 
       <p className="mt-8 text-center text-sm text-muted-foreground">
-        {t('newHere')}{' '}
-        <Link
-          href="/register"
-          className="link-ink font-medium underline-offset-2 hover:underline focus-ring rounded-sm"
-        >
-          {t('requestJoin')}
-        </Link>
-      </p>
-      <p className="mt-2 text-center text-sm text-muted-foreground">
         {t('churchRegisterPrompt')}{' '}
         <Link
           href="/register-church"

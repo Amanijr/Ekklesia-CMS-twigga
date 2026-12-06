@@ -5,6 +5,7 @@ export type ErrorCode =
   | 'not_found'
   | 'validation_failed'
   | 'conflict'
+  | 'requires_approval'
   | 'rate_limited'
   | 'internal_error';
 
@@ -78,6 +79,23 @@ export function conflict(detail: string): AppError {
     status: 409,
     title: 'Conflict',
     detail,
+  });
+}
+
+/** Live-edit / publish changes that must go through approval again. */
+export function requiresApproval(
+  detail: string,
+  errors: FieldError[] = [],
+): AppError {
+  return new AppError({
+    code: 'requires_approval',
+    status: 409,
+    title: 'Requires approval',
+    detail,
+    errors:
+      errors.length > 0
+        ? errors
+        : [{ field: 'body', code: 'requires_approval', message: detail }],
   });
 }
 

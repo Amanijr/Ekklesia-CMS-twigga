@@ -131,6 +131,7 @@ export interface EventRow {
   id: string;
   title: string;
   description: string | null;
+  location: string | null;
   serviceDate: string;
   eventTypeId: string | null;
   eventTypeCode?: string | null;
@@ -159,17 +160,28 @@ export interface Fund {
   status: string;
 }
 
-/** Offering row. */
+/** Offering / income row. */
 export interface Offering {
   id: string;
   serviceDate: string;
   fundId: string | null;
   incomeAccountId: string | null;
   depositAccountId: string | null;
+  categoryId: string | null;
+  financialAccountId: string | null;
+  paymentMethod: string | null;
+  reference: string | null;
+  /** Present only when actor has people:read_restricted. */
+  personId: string | null;
+  attributed: boolean;
   amountMinor: number;
   currency: string;
   note: string | null;
+  status: 'recorded' | 'verified' | 'posted' | 'rejected' | string;
   journalId: string | null;
+  verifiedAt?: string | null;
+  rejectedAt?: string | null;
+  rejectionReason?: string | null;
   postedAt?: string | null;
 }
 
@@ -285,6 +297,7 @@ export interface AuthMeChurchConfig {
     finance: boolean;
     messaging: boolean;
     governance: boolean;
+    pastoral: boolean;
   };
   workflows: { announcementDualControl: boolean };
   thresholds: { adulthoodAgeYears: number };
@@ -309,6 +322,8 @@ export interface AuthMeResponse {
     defaultLocale: string | null;
     logoMediaId?: string | null;
     logoUrl?: string | null;
+    coverMediaId?: string | null;
+    coverUrl?: string | null;
     config?: AuthMeChurchConfig | null;
   };
   organisationUser: {

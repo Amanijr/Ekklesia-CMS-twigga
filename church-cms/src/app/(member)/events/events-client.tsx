@@ -5,28 +5,26 @@ import { useTranslations } from 'next-intl';
 import { useEffect, useMemo, useState } from 'react';
 import { ApiError, apiFetch } from '@/app/_ekklesia/session';
 import {
-  Badge,
   Button,
   Card,
   EmptyState,
-  PageHeader,
   SearchField,
   Skeleton,
   Tab,
   TabList,
   TabPanel,
   Tabs,
+  buttonClassName,
 } from '@/app/_ekklesia/ui';
 import { Icon } from '@/app/_ekklesia/icons';
+import { cn } from '@/app/_ekklesia/ui/utils';
 import type { MemberEvent } from '../_shared/api-types';
 import {
   formatEventTime,
-  formatLongDate,
-  formatRelativeToToday,
   todayIso,
 } from '../_shared/formatters';
 
-type Filter = 'upcoming' | 'all';
+type Filter = 'upcoming' | 'past';
 
 const MONTH_KEYS = [
   'monthJan',
@@ -43,6 +41,20 @@ const MONTH_KEYS = [
   'monthDec',
 ] as const;
 
+const WEEKDAY_KEYS = [
+  'weekdaySun',
+  'weekdayMon',
+  'weekdayTue',
+  'weekdayWed',
+  'weekdayThu',
+  'weekdayFri',
+  'weekdaySat',
+] as const;
+
+/**
+ * Events — visual-reference-member-side.jpg
+ * Upcoming / Past tabs, dark date badge, Register / View Details.
+ */
 export function MemberEventsClient(): React.ReactElement {
   const t = useTranslations('MemberEvents');
   const [filter, setFilter] = useState<Filter>('upcoming');
@@ -53,16 +65,16 @@ export function MemberEventsClient(): React.ReactElement {
 
   useEffect(() => {
     let cancelled = false;
-    // Read the date here, not during render (Cache Components prerender).
     const today = todayIso();
     const url =
       filter === 'upcoming'
         ? `/api/v1/events?from=${today}&limit=50`
-        : `/api/v1/events?limit=100`;
+        : `/api/v1/events?to=${today}&limit=50`;
+    setLoading(true);
     apiFetch<MemberEvent[]>(url)
       .then((data) => {
         if (cancelled) return;
-        setEvents(data);
+        setEvents(Array.isArray(data) ? data : []);
       })
       .catch((e: unknown) => {
         if (cancelled) return;
@@ -82,48 +94,50 @@ export function MemberEventsClient(): React.ReactElement {
 
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const list = events ?? [];
-    // Event statuses are scheduled / cancelled / completed. Show them all;
-    // cancelled ones carry a badge so members aren't caught out.
+    const list = Array.isArray(events) ? events : [];
     const sorted = list
       .slice()
-      .sort((a, b) => a.serviceDate.localeCompare(b.serviceDate));
+      .sort((a, b) =>
+        filter === 'past'
+          ? b.serviceDate.localeCompare(a.serviceDate)
+          : a.serviceDate.localeCompare(b.serviceDate),
+      );
     if (!q) return sorted;
     return sorted.filter(
       (e) =>
         e.title.toLowerCase().includes(q) ||
         (e.eventTypeName?.toLowerCase().includes(q) ?? false),
     );
-  }, [events, search]);
+  }, [events, search, filter]);
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title={t('title')} lede={t('lede')} />
+      <header>
+        <h1 className="font-[family-name:var(--font-scripture)] text-2xl font-medium tracking-tight text-foreground">
+          {t('title')}
+        </h1>
+      </header>
 
       <Tabs
         value={filter}
         onValueChange={(v) => {
-          // Reset in the handler, not the fetch effect, to avoid a
-          // cascading render.
           setFilter(v as Filter);
           setLoading(true);
           setError(null);
         }}
       >
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-3">
           <TabList aria-label={t('eventRangeAria')}>
             <Tab value="upcoming">{t('upcoming')}</Tab>
-            <Tab value="all">{t('all')}</Tab>
+            <Tab value="past">{t('past')}</Tab>
           </TabList>
-          <div className="sm:w-72">
-            <SearchField
-              label={t('searchLabel')}
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              onClear={() => setSearch('')}
-              placeholder={t('searchPlaceholder')}
-            />
-          </div>
+          <SearchField
+            label={t('searchLabel')}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            onClear={() => setSearch('')}
+            placeholder={t('searchPlaceholder')}
+          />
         </div>
 
         <TabPanel value={filter} className="mt-4">
@@ -136,19 +150,19 @@ export function MemberEventsClient(): React.ReactElement {
               icon="calendar"
               tone="sky"
               title={
-                filter === 'upcoming' ? t('emptyUpcoming') : t('emptySearch')
+                filter === 'upcoming' ? t('emptyUpcoming') : t('emptyPast')
               }
               description={
                 filter === 'upcoming'
                   ? t('emptyUpcomingBody')
-                  : t('emptySearchBody')
+                  : t('emptyPastBody')
               }
             />
           ) : (
             <ul className="flex flex-col gap-3">
               {visible.map((event) => (
                 <li key={event.id}>
-                  <EventListCard event={event} />
+                  <EventListCard event={event} past={filter === 'past'} />
                 </li>
               ))}
             </ul>
@@ -159,66 +173,72 @@ export function MemberEventsClient(): React.ReactElement {
   );
 }
 
-function EventListCard({ event }: { event: MemberEvent }): React.ReactElement {
+function EventListCard({
+  event,
+  past,
+}: {
+  event: MemberEvent;
+  past: boolean;
+}): React.ReactElement {
   const t = useTranslations('MemberEvents');
   const time = formatEventTime(event.startsAt);
+  const day = Number(event.serviceDate.slice(8, 10));
+  const weekday = weekdayShort(event.serviceDate, t);
+  const month = monthShort(event.serviceDate, t);
+  const venue = event.location;
+
   return (
-    <Link
-      href={`/events/${event.id}`}
-      className="group flex overflow-hidden rounded-card border border-border bg-surface shadow-card transition-colors hover:border-foreground/15 hover:bg-surface-muted/40 focus-ring motion-reduce:transition-none"
-    >
-      {event.posterUrl ? (
-        <div className="hidden w-32 shrink-0 bg-surface-muted sm:block">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={event.posterUrl}
-            alt=""
-            loading="lazy"
-            className="h-full w-full object-cover"
-          />
-        </div>
-      ) : (
-        <div
-          aria-hidden="true"
-          className="hidden w-32 shrink-0 items-center justify-center tone-sky sm:flex"
-        >
-          <Icon name="calendar" size={32} />
-        </div>
-      )}
-      <div className="flex min-w-0 flex-1 items-start gap-3 p-4">
-        <div className="flex w-14 shrink-0 flex-col items-center rounded-md border border-border bg-surface px-1 py-1.5 text-center sm:hidden">
-          <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-            {monthShort(event.serviceDate, t)}
-          </span>
-          <span className="text-lg font-semibold leading-none text-foreground">
-            {Number(event.serviceDate.slice(8, 10))}
-          </span>
-        </div>
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-base font-semibold text-foreground">
-            {event.title}
-          </p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            <span>{formatLongDate(event.serviceDate)}</span>
-            {time ? <span> · {time}</span> : null}
-          </p>
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            {event.status === 'cancelled' ? (
-              <Badge tone="peach">{t('cancelled')}</Badge>
-            ) : null}
-            <Badge tone="sky">{event.eventTypeName ?? t('gathering')}</Badge>
-            <Badge tone="neutral">
-              {formatRelativeToToday(event.serviceDate)}
-            </Badge>
-          </div>
-        </div>
-        <Icon
-          name="chevron-right"
-          size={18}
-          className="mt-1 shrink-0 text-muted-foreground"
+    <article className="flex items-center gap-3 rounded-2xl border border-border/70 bg-surface p-3">
+      <div
+        aria-hidden
+        className="flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-xl bg-[color:var(--sidebar-background)] text-center text-[color:var(--sidebar-foreground)]"
+      >
+        <span className="text-[10px] font-medium text-[color:var(--brand-gold)]">
+          {weekday}
+        </span>
+        <span className="text-lg font-medium leading-none tabular-nums">{day}</span>
+        <span className="text-[10px] font-medium text-[color:var(--sidebar-muted)]">
+          {month}
+        </span>
+      </div>
+      <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-xl bg-surface-muted">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={event.posterUrl || '/brand/imagery/hero-church.jpg'}
+          alt=""
+          loading="lazy"
+          className="h-full w-full object-cover"
         />
       </div>
-    </Link>
+      <div className="min-w-0 flex-1">
+        <h2 className="truncate text-sm font-medium text-foreground">
+          {event.title}
+        </h2>
+        <p className="mt-1 truncate text-xs text-muted-foreground tabular-nums">
+          {time ? <span>{time}</span> : null}
+          {venue ? (
+            <span>
+              {time ? ' · ' : null}
+              {venue}
+            </span>
+          ) : null}
+        </p>
+        <div className="mt-2">
+          <Link
+            href={`/events/${event.id}`}
+            className={cn(
+              buttonClassName({
+                variant: past ? 'secondary' : 'gold',
+                size: 'sm',
+              }),
+              'rounded-xl px-3.5 text-xs',
+            )}
+          >
+            {past ? t('viewDetails') : t('register')}
+          </Link>
+        </div>
+      </div>
+    </article>
   );
 }
 
@@ -231,17 +251,29 @@ function monthShort(
   return key ? t(key) : '';
 }
 
+function weekdayShort(
+  iso: string,
+  t: ReturnType<typeof useTranslations<'MemberEvents'>>,
+): string {
+  try {
+    const d = new Date(`${iso}T12:00:00`);
+    const key = WEEKDAY_KEYS[d.getDay()];
+    return key ? t(key) : '';
+  } catch {
+    return '';
+  }
+}
+
 function EventListSkeleton(): React.ReactElement {
   return (
     <ul className="flex flex-col gap-3">
       {Array.from({ length: 3 }).map((_, i) => (
         <li key={i}>
-          <div className="flex gap-3 overflow-hidden rounded-card border border-border bg-surface p-3">
-            <Skeleton size="block" className="h-20 w-20" radius="md" />
-            <div className="flex-1 space-y-2">
+          <div className="overflow-hidden rounded-2xl border border-border bg-surface">
+            <Skeleton size="block" className="aspect-[16/9] w-full rounded-none" />
+            <div className="space-y-2 p-4">
               <Skeleton size="heading" />
-              <Skeleton size="line" />
-              <Skeleton size="line" className="w-1/3" />
+              <Skeleton size="line" className="w-1/2" />
             </div>
           </div>
         </li>

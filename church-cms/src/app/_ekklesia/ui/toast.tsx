@@ -26,6 +26,9 @@ export interface Toast {
   tone?: ToastTone;
   /** Milliseconds to auto-dismiss (0 = sticky). Default 5000. */
   duration?: number;
+  /** Optional action link (e.g. open library after save). */
+  actionHref?: string;
+  actionLabel?: string;
 }
 
 interface ToastContextValue {
@@ -158,6 +161,15 @@ function ToastItem({
           <p className="text-sm font-semibold">{toast.title}</p>
         ) : null}
         <p className="text-sm">{toast.message}</p>
+        {toast.actionHref && toast.actionLabel ? (
+          <a
+            href={toast.actionHref}
+            className="mt-1 inline-block text-sm font-medium underline underline-offset-2 focus-ring rounded-sm"
+            onClick={() => onDismiss(toast.id)}
+          >
+            {toast.actionLabel}
+          </a>
+        ) : null}
       </div>
       <button
         type="button"

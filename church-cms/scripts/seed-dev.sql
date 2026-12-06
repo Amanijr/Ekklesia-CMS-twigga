@@ -46,6 +46,8 @@ VALUES
   ('aaaaaaaa-0001-0001-0001-000000000016', 'accounts:write', 'Write accounts'),
   ('aaaaaaaa-0001-0001-0001-000000000017', 'periods:write', 'Write financial periods'),
   ('aaaaaaaa-0001-0001-0001-000000000018', 'offerings:write', 'Write offerings'),
+  ('aaaaaaaa-0001-0001-0001-000000000041', 'offerings:read', 'Read offerings'),
+  ('aaaaaaaa-0001-0001-0001-000000000042', 'offerings:verify', 'Verify offerings'),
   ('aaaaaaaa-0001-0001-0001-000000000019', 'pledges:read', 'Read pledges'),
   ('aaaaaaaa-0001-0001-0001-00000000001a', 'pledges:write', 'Write pledges'),
   ('aaaaaaaa-0001-0001-0001-00000000001b', 'pledges:follow_up', 'Follow up pledges'),
@@ -64,6 +66,13 @@ VALUES
   ('aaaaaaaa-0001-0001-0001-000000000027', 'messages:bulk_send', 'Queue leadership text blasts'),
   ('aaaaaaaa-0001-0001-0001-000000000028', 'disbursements:request', 'Request disbursements / expenses'),
   ('aaaaaaaa-0001-0001-0001-000000000029', 'disbursements:approve', 'Approve disbursements / expenses'),
+  ('aaaaaaaa-0001-0001-0001-000000000043', 'disbursements:pay', 'Pay approved expenses'),
+  ('aaaaaaaa-0001-0001-0001-000000000044', 'partnerships:confidential_read', 'View silent partnerships'),
+  ('aaaaaaaa-0001-0001-0001-000000000045', 'partnerships:write', 'Write silent partnerships'),
+  ('aaaaaaaa-0001-0001-0001-000000000046', 'partnerships:approve', 'Approve silent partnerships'),
+  ('aaaaaaaa-0001-0001-0001-000000000047', 'partnerships:payment_record', 'Record partnership payments'),
+  ('aaaaaaaa-0001-0001-0001-000000000048', 'partnerships:payment_verify', 'Verify partnership payments'),
+  ('aaaaaaaa-0001-0001-0001-000000000049', 'partnerships:aggregate_read', 'Read partnership aggregates'),
   ('aaaaaaaa-0001-0001-0001-00000000002a', 'finance_reports:read', 'Read finance / leadership finance reports'),
   ('aaaaaaaa-0001-0001-0001-00000000002b', 'church:update', 'Update church profile / manage delegations'),
   ('aaaaaaaa-0001-0001-0001-00000000003e', 'church:read', 'Read church profile and settings'),
@@ -72,6 +81,9 @@ VALUES
   ('aaaaaaaa-0001-0001-0001-00000000003d', 'exports:run', 'Run data exports'),
   ('aaaaaaaa-0001-0001-0001-00000000002d', 'budgets:read', 'Read budgets'),
   ('aaaaaaaa-0001-0001-0001-00000000002e', 'budgets:write', 'Write budgets'),
+  ('aaaaaaaa-0001-0001-0001-00000000004a', 'budgets:approve', 'Approve budgets'),
+  ('aaaaaaaa-0001-0001-0001-00000000004b', 'transfers:write', 'Transfer between financial accounts'),
+  ('aaaaaaaa-0001-0001-0001-00000000004c', 'reconciliations:write', 'Reconcile financial accounts'),
   ('aaaaaaaa-0001-0001-0001-00000000002f', 'attendance:stats_leadership', 'Leadership attendance stats / follow-up'),
   ('aaaaaaaa-0001-0001-0001-000000000030', 'attendance:absence_notice', 'Create absence notices'),
   ('aaaaaaaa-0001-0001-0001-000000000031', 'attendance:check_in_self', 'Self QR check-in'),
@@ -84,7 +96,8 @@ VALUES
   ('aaaaaaaa-0001-0001-0001-000000000038', 'projects:interest', 'Express interest in a project'),
   ('aaaaaaaa-0001-0001-0001-000000000039', 'media:upload', 'Upload media assets'),
   ('aaaaaaaa-0001-0001-0001-00000000003a', 'events:register', 'Register for events'),
-  ('aaaaaaaa-0001-0001-0001-00000000003b', 'audit:read', 'Read audit events')
+  ('aaaaaaaa-0001-0001-0001-00000000003b', 'audit:read', 'Read audit events'),
+  ('aaaaaaaa-0001-0001-0001-00000000004d', 'member_posts:moderate', 'Moderate member posts and reports')
 ON CONFLICT (code) DO NOTHING;
 
 INSERT INTO roles (id, church_id, code, name)
@@ -110,18 +123,19 @@ WHERE code IN (
   'attendance:stats_leadership','attendance:absence_notice','attendance:check_in_self',
   'attendance:correct_request','attendance:correct_resolve',
   'funds:read','funds:write','accounts:read','accounts:write','periods:write',
-  'offerings:write','pledges:read','pledges:write','pledges:follow_up',
+  'offerings:read','offerings:write','offerings:verify','pledges:read','pledges:write','pledges:follow_up',
   'journals:read','journals:draft','journals:post','journals:reverse',
   'templates:write','announcements:write','announcements:publish','preferences:self',
   'messages:send','messages:bulk_send',
-  'disbursements:request','disbursements:approve','finance_reports:read',
-  'budgets:read','budgets:write',
+  'disbursements:request','disbursements:approve','disbursements:pay','finance_reports:read',
+  'budgets:read','budgets:write','budgets:approve','transfers:write','reconciliations:write',
   'projects:read','projects:write','projects:assign','projects:interest',
   'directory:read',
   'media:upload',
   'audit:read',
   'church:read','church:update','roles:read','roles:assign',
-  'exports:run','imports:run'
+  'exports:run','imports:run',
+  'member_posts:moderate'
 )
 ON CONFLICT DO NOTHING;
 
@@ -235,11 +249,12 @@ WHERE code IN (
   'accounts:read','accounts:write',
   'periods:write',
   'journals:read','journals:draft','journals:post','journals:reverse',
-  'disbursements:request',
+  'disbursements:request','disbursements:pay',
   'finance_reports:read',
-  'offerings:write',
+  'offerings:read','offerings:write',
+  'people:read',
   'pledges:read','pledges:write','pledges:follow_up',
-  'budgets:read','budgets:write',
+  'budgets:read','budgets:write','transfers:write','reconciliations:write',
   'audit:read'
 )
 ON CONFLICT DO NOTHING;
@@ -305,7 +320,7 @@ VALUES
     '11111111-1111-1111-1111-111111111111',
     'cccccccc-0001-0001-0001-000000000002',
     'bbbbbbbb-0001-0001-0001-000000000002',
-    'self'
+    'church'
   ),
   (
     'ffffffff-0001-0001-0001-000000000003',

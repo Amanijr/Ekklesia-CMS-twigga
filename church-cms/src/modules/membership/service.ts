@@ -70,8 +70,14 @@ export async function getMembershipForPerson(ctx: Ctx, personId: string) {
 }
 
 export async function getMyMembership(ctx: Ctx) {
-  if (!ctx.actor.personId) throw notFound();
-  return getMembershipForPerson(ctx, ctx.actor.personId);
+  // Self-read: members lack memberships:read; resolve person via org link.
+  const { findPersonIdForUser } = await import('@/modules/people/repository');
+  const personId =
+    ctx.actor.personId ?? (await findPersonIdForUser(getDb(), ctx));
+  if (!personId) throw notFound();
+  const row = await repo.getMembershipForPerson(getDb(), ctx, personId);
+  if (!row) throw notFound();
+  return toMembershipResponse(row);
 }
 
 export async function createMembership(ctx: Ctx, body: CreateMembershipBody) {

@@ -31,18 +31,36 @@ export async function resolve(specifier, context, nextResolve) {
     if (!url) {
       return nextResolve(specifier, context);
     }
+    if (url.endsWith('.json')) {
+      return {
+        shortCircuit: true,
+        url,
+        importAttributes: { type: 'json' },
+      };
+    }
     return { shortCircuit: true, url };
   }
 
   if (
     context.parentURL &&
-    (specifier.startsWith('./') || specifier.startsWith('../')) &&
-    !path.extname(specifier)
+    (specifier.startsWith('./') || specifier.startsWith('../'))
   ) {
     const parentDir = path.dirname(fileURLToPath(context.parentURL));
-    const url = resolveFsPath(path.resolve(parentDir, specifier));
-    if (url) {
-      return { shortCircuit: true, url };
+    if (specifier.endsWith('.json')) {
+      const jsonPath = path.resolve(parentDir, specifier);
+      const url = fileIfExists(jsonPath);
+      if (url) {
+        return {
+          shortCircuit: true,
+          url,
+          importAttributes: { type: 'json' },
+        };
+      }
+    } else if (!path.extname(specifier)) {
+      const url = resolveFsPath(path.resolve(parentDir, specifier));
+      if (url) {
+        return { shortCircuit: true, url };
+      }
     }
   }
 

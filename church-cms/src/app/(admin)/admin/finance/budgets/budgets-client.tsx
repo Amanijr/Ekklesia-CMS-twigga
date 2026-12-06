@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { Fragment, useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { apiFetch } from '@/app/_ekklesia/session';
+import { apiFetch, useRole } from '@/app/_ekklesia/session';
 import {
   Button,
   buttonClassName,
@@ -20,10 +20,11 @@ import {
   TH,
   THead,
   TR,
+  useToast,
 } from '@/app/_ekklesia/ui';
 import type { Fund, OrganisationalUnit } from '../../../_lib/api-types';
 import { FormDialog, ListState } from '../../../_components/kit';
-import { toMinorUnits } from '../../../_lib/errors';
+import { errorMessage, toMinorUnits } from '../../../_lib/errors';
 import { formatMoney } from '../../../_lib/format';
 import { useApiList } from '../../../_lib/use-api-list';
 import {
@@ -35,9 +36,18 @@ import {
 
 const PERIOD_KINDS = ['monthly', 'quarterly', 'yearly'] as const;
 
+const BUDGET_TONE = {
+  draft: 'neutral',
+  pending_approval: 'pending',
+  approved: 'success',
+  rejected: 'danger',
+} as const;
+
 export function BudgetsClient(): React.ReactElement {
   const t = useTranslations('AdminPages');
   const tf = useTranslations('AdminFinance');
+  const { can } = useRole();
+  const canWrite = can('budgets:write');
   const budgets = useApiList<Budget>('/api/v1/budgets');
   const accounts = useApiList<Account>('/api/v1/accounts');
   const years = useApiList<FinancialYear>('/api/v1/financial-years');
@@ -45,6 +55,9 @@ export function BudgetsClient(): React.ReactElement {
   const units = useApiList<OrganisationalUnit>('/api/v1/organisational-units?limit=100');
   const [expanded, setExpanded] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const { push } = useToast();
+  const tCommon = useTranslations('Common');
+  const [submitBusyId, setSubmitBusyId] = useState<string | null>(null);
 
   const accountById = useMemo(
     () => new Map(accounts.items.map((a) => [a.id, a])),
@@ -75,6 +88,50 @@ export function BudgetsClient(): React.ReactElement {
       .filter(Boolean)
       .join(' · ') || tf('churchWide');
 
+  const statusLabel = (status: string): string => {
+    switch (status) {
+      case 'draft':
+        return tf('statusDraft');
+      case 'pending_approval':
+        return tf('statusPendingApproval');
+      case 'approved':
+        return tf('statusApproved');
+      case 'rejected':
+        return tf('statusRejected');
+      default:
+        return status;
+    }
+  };
+
+  const submit = async (b: Budget): Promise<void> => {
+    if (submitBusyId !== null) return;
+    setSubmitBusyId(b.id);
+    try {
+      const result = await apiFetch<{ autoApproved?: boolean }>(
+        `/api/v1/budgets/${b.id}/submit`,
+        { method: 'POST' },
+      );
+      push({
+        tone: 'success',
+        title: result.autoApproved
+          ? tf('budgetAutoApproved')
+          : tf('budgetSubmitted'),
+        message: result.autoApproved
+          ? tf('budgetAutoApprovedDetail')
+          : tf('budgetSubmittedDetail'),
+      });
+      void budgets.reload();
+    } catch (err) {
+      push({
+        tone: 'danger',
+        title: tf('couldNotSubmitBudget'),
+        message: errorMessage(err, tCommon('pleaseTryAgain')),
+      });
+    } finally {
+      setSubmitBusyId(null);
+    }
+  };
+
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
@@ -83,14 +140,22 @@ export function BudgetsClient(): React.ReactElement {
         actions={
           <div className="flex flex-wrap gap-2">
             <Link
+              href="/admin/approvals"
+              className={buttonClassName({ variant: 'secondary' })}
+            >
+              {t('approvals')}
+            </Link>
+            <Link
               href="/admin/reports?report=R-FIN-06"
               className={buttonClassName({ variant: 'secondary' })}
             >
               {tf('budgetVsActual')}
             </Link>
-            <Button iconLeft="plus" onClick={() => setCreating(true)}>
-              {tf('newBudget')}
-            </Button>
+            {canWrite ? (
+              <Button iconLeft="plus" onClick={() => setCreating(true)}>
+                {tf('newBudget')}
+              </Button>
+            ) : null}
           </div>
         }
       />
@@ -125,11 +190,18 @@ export function BudgetsClient(): React.ReactElement {
                   <TH>{tf('scope')}</TH>
                   <TH className="text-right">{tf('planned')}</TH>
                   <TH>{tf('status')}</TH>
+                  <TH className="w-28" />
                 </TR>
               </THead>
               <TBody>
                 {budgets.items.map((b) => {
                   const open = expanded === b.id;
+                  const tone =
+                    BUDGET_TONE[b.status as keyof typeof BUDGET_TONE] ?? 'neutral';
+                  const canSubmit =
+                    canWrite &&
+                    (b.status === 'draft' || b.status === 'rejected') &&
+                    b.lines.length > 0;
                   return (
                     <Fragment key={b.id}>
                       <TR>
@@ -155,14 +227,25 @@ export function BudgetsClient(): React.ReactElement {
                         <TD className="text-sm text-muted-foreground">{scope(b)}</TD>
                         <TD className="text-right tabular-nums">{formatMoney(b.plannedMinor)}</TD>
                         <TD>
-                          <StatusPill tone={b.status === 'active' ? 'success' : 'neutral'}>
-                            {b.status === 'active' ? tf('statusActive') : b.status}
-                          </StatusPill>
+                          <StatusPill tone={tone}>{statusLabel(b.status)}</StatusPill>
+                        </TD>
+                        <TD>
+                          {canSubmit ? (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              loading={submitBusyId === b.id}
+                              disabled={submitBusyId !== null}
+                              onClick={() => void submit(b)}
+                            >
+                              {tf('submit')}
+                            </Button>
+                          ) : null}
                         </TD>
                       </TR>
                       {open ? (
                         <TR noHover>
-                          <TD colSpan={5} className="bg-surface-muted">
+                          <TD colSpan={6} className="bg-surface-muted">
                             <ul className="divide-y divide-border text-sm">
                               {b.lines.map((l) => (
                                 <li key={l.id} className="flex justify-between py-1">

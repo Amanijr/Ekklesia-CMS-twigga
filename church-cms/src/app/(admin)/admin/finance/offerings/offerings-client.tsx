@@ -2,7 +2,7 @@
 
 import { useCallback, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { apiFetch, ApiError, useLoadEffect } from '@/app/_ekklesia/session';
+import { apiFetch, ApiError, useLoadEffect, useRole } from '@/app/_ekklesia/session';
 import {
   Button,
   EmptyState,
@@ -25,17 +25,40 @@ import { formatDate, formatMoney } from '../../../_lib/format';
 import { asList } from '../../../_lib/list';
 import { CreateOfferingDialog } from './create-offering-dialog';
 
+type OfferingTone = 'pending' | 'success' | 'warning' | 'danger' | 'neutral';
+
+function statusTone(status: string): OfferingTone {
+  switch (status) {
+    case 'posted':
+      return 'success';
+    case 'verified':
+      return 'success';
+    case 'rejected':
+      return 'danger';
+    case 'recorded':
+    default:
+      return 'pending';
+  }
+}
+
 export function OfferingsClient(): React.ReactElement {
   const t = useTranslations('AdminPages');
   const tf = useTranslations('AdminFinance');
   const tc = useTranslations('Common');
   const { push } = useToast();
+  const { can } = useRole();
+  const canWrite = can('offerings:write');
+  const canVerify = can('offerings:verify');
+  const canSeePerson = can('people:read_restricted');
+
   const [offerings, setOfferings] = useState<Offering[]>([]);
   const [funds, setFunds] = useState<Fund[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
-  const [postingId, setPostingId] = useState<string | null>(null);
+  const [actionId, setActionId] = useState<string | null>(null);
+  const [summaryDate, setSummaryDate] = useState('');
+  const [summaryTotal, setSummaryTotal] = useState<number | null>(null);
 
   const load = useCallback(async (): Promise<void> => {
     setLoading(true);
@@ -65,26 +88,65 @@ export function OfferingsClient(): React.ReactElement {
 
   useLoadEffect(load);
 
-  const isPosted = (o: Offering): boolean =>
-    Boolean(o.journalId || o.postedAt);
+  // Default summary date client-side (avoid prerender clock).
+  const [didInitDate, setDidInitDate] = useState(false);
+  if (!didInitDate) {
+    setDidInitDate(true);
+    setSummaryDate(new Date().toISOString().slice(0, 10));
+  }
 
-  const handlePost = async (offering: Offering): Promise<void> => {
-    if (postingId || isPosted(offering)) return;
-    setPostingId(offering.id);
+  const loadSummary = useCallback(
+    async (date: string): Promise<void> => {
+      if (!date) return;
+      try {
+        const res = await apiFetch<{
+          totals: { count: number; amountMinor: number };
+        }>(`/api/v1/offerings/summary?serviceDate=${encodeURIComponent(date)}`);
+        setSummaryTotal(res.totals.amountMinor);
+      } catch {
+        setSummaryTotal(null);
+      }
+    },
+    [],
+  );
+
+  useLoadEffect(() => {
+    if (summaryDate) void loadSummary(summaryDate);
+  });
+
+  const runAction = async (
+    offering: Offering,
+    action: 'verify' | 'reject' | 'post',
+  ): Promise<void> => {
+    if (actionId) return;
+    setActionId(offering.id);
     try {
-      await apiFetch<Offering>(`/api/v1/offerings/${offering.id}/post`, {
+      const path =
+        action === 'verify'
+          ? `/api/v1/offerings/${offering.id}/verify`
+          : action === 'reject'
+            ? `/api/v1/offerings/${offering.id}/reject`
+            : `/api/v1/offerings/${offering.id}/post`;
+      await apiFetch<Offering>(path, {
         method: 'POST',
+        json: action === 'reject' ? {} : undefined,
       });
       push({
-        tone: 'success',
-        title: tf('offeringPosted'),
+        tone: action === 'reject' ? 'warning' : 'success',
+        title:
+          action === 'verify'
+            ? tf('offeringVerified')
+            : action === 'reject'
+              ? tf('offeringRejected')
+              : tf('offeringPosted'),
         message: formatMoney(offering.amountMinor, offering.currency),
       });
       void load();
+      if (summaryDate) void loadSummary(summaryDate);
     } catch (err) {
       push({
         tone: 'danger',
-        title: tf('couldNotPostOffering'),
+        title: tf('couldNotUpdateOffering'),
         message:
           err instanceof ApiError
             ? err.message
@@ -93,17 +155,34 @@ export function OfferingsClient(): React.ReactElement {
               : tf('somethingWrong'),
       });
     } finally {
-      setPostingId(null);
+      setActionId(null);
     }
   };
 
   const currency = offerings[0]?.currency ?? 'TZS';
   const total = offerings.reduce((sum, o) => sum + (o.amountMinor ?? 0), 0);
   const postedTotal = offerings
-    .filter((o) => isPosted(o))
+    .filter((o) => o.status === 'posted')
     .reduce((sum, o) => sum + (o.amountMinor ?? 0), 0);
-  const pendingTotal = total - postedTotal;
+  const awaitingVerify = offerings
+    .filter((o) => o.status === 'recorded')
+    .reduce((sum, o) => sum + (o.amountMinor ?? 0), 0);
   const fundMap = Object.fromEntries(funds.map((f) => [f.id, f] as const));
+
+  const statusLabel = (status: string): string => {
+    switch (status) {
+      case 'recorded':
+        return tf('statusRecorded');
+      case 'verified':
+        return tf('statusVerified');
+      case 'posted':
+        return tf('posted');
+      case 'rejected':
+        return tf('statusRejected');
+      default:
+        return status;
+    }
+  };
 
   return (
     <div className="flex flex-col gap-6">
@@ -111,22 +190,30 @@ export function OfferingsClient(): React.ReactElement {
         title={t('offerings')}
         lede={t('offeringsLede')}
         actions={
-          <Button
-            iconLeft="plus"
-            onClick={() => setCreateOpen(true)}
-            disabled={funds.length === 0}
-          >
-            {tf('recordOffering')}
-          </Button>
+          canWrite ? (
+            <Button
+              iconLeft="plus"
+              onClick={() => setCreateOpen(true)}
+              disabled={funds.length === 0}
+            >
+              {tf('recordOffering')}
+            </Button>
+          ) : null
         }
       />
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-4">
         <Metric
           label={tf('totalRecorded')}
           value={loading ? '—' : formatMoney(total, currency)}
           icon="coin"
           tone="peach"
+        />
+        <Metric
+          label={tf('awaitingVerification')}
+          value={loading ? '—' : formatMoney(awaitingVerify, currency)}
+          icon="clock"
+          tone="gold"
         />
         <Metric
           label={tf('postedToLedger')}
@@ -135,11 +222,32 @@ export function OfferingsClient(): React.ReactElement {
           tone="sage"
         />
         <Metric
-          label={tf('draft')}
-          value={loading ? '—' : formatMoney(pendingTotal, currency)}
-          icon="clock"
-          tone="gold"
+          label={tf('dayTotal')}
+          value={
+            summaryTotal === null
+              ? '—'
+              : formatMoney(summaryTotal, currency)
+          }
+          icon="calendar"
+          tone="neutral"
+          hint={summaryDate || undefined}
         />
+      </div>
+
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="flex flex-col gap-1 text-sm">
+          <span className="text-muted-foreground">{tf('summaryDate')}</span>
+          <input
+            type="date"
+            className="rounded-md border border-border bg-background px-3 py-2"
+            value={summaryDate}
+            onChange={(e) => {
+              const next = e.target.value;
+              setSummaryDate(next);
+              void loadSummary(next);
+            }}
+          />
+        </label>
       </div>
 
       {funds.length === 0 && !loading ? (
@@ -170,14 +278,16 @@ export function OfferingsClient(): React.ReactElement {
             title={tf('noOfferingsRecorded')}
             description={tf('noOfferingsBody')}
             action={
-              <Button
-                iconLeft="plus"
-                size="sm"
-                onClick={() => setCreateOpen(true)}
-                disabled={funds.length === 0}
-              >
-                {tf('recordOffering')}
-              </Button>
+              canWrite ? (
+                <Button
+                  iconLeft="plus"
+                  size="sm"
+                  onClick={() => setCreateOpen(true)}
+                  disabled={funds.length === 0}
+                >
+                  {tf('recordOffering')}
+                </Button>
+              ) : undefined
             }
           />
         ) : (
@@ -188,18 +298,20 @@ export function OfferingsClient(): React.ReactElement {
                   <TH>{tf('serviceDate')}</TH>
                   <TH>{tf('amount')}</TH>
                   <TH>{tf('fund')}</TH>
+                  <TH>{tf('method')}</TH>
+                  <TH>{tf('attribution')}</TH>
                   <TH>{tf('status')}</TH>
                   <TH>{tf('note')}</TH>
-                  <TH className="w-28">
+                  <TH className="w-40">
                     <span className="sr-only">{tf('actions')}</span>
                   </TH>
                 </TR>
               </THead>
               <TBody>
                 {offerings.map((o) => {
-                  const posted = isPosted(o);
-                  const canPost =
-                    !posted &&
+                  const busy = actionId === o.id;
+                  const canPostRow =
+                    o.status === 'verified' &&
                     Boolean(o.incomeAccountId && o.depositAccountId);
                   return (
                     <TR key={o.id}>
@@ -210,39 +322,73 @@ export function OfferingsClient(): React.ReactElement {
                       <TD className="text-sm text-muted-foreground">
                         {o.fundId ? fundMap[o.fundId]?.name ?? '—' : '—'}
                       </TD>
+                      <TD className="text-sm text-muted-foreground">
+                        {o.paymentMethod
+                          ? tf(`payment_${o.paymentMethod}` as 'payment_cash')
+                          : '—'}
+                      </TD>
+                      <TD className="text-sm text-muted-foreground">
+                        {o.attributed
+                          ? canSeePerson && o.personId
+                            ? o.personId.slice(0, 8)
+                            : tf('attributedPrivate')
+                          : tf('anonymousGift')}
+                      </TD>
                       <TD>
-                        {posted ? (
-                          <StatusPill tone="success" hideDot>
-                            {tf('posted')}
-                          </StatusPill>
-                        ) : (
-                          <StatusPill tone="pending" hideDot>
-                            {tf('draft')}
-                          </StatusPill>
-                        )}
+                        <StatusPill tone={statusTone(o.status)} hideDot>
+                          {statusLabel(o.status)}
+                        </StatusPill>
                       </TD>
                       <TD className="text-sm text-muted-foreground max-w-xs truncate">
-                        {o.note ?? '—'}
+                        {o.note ?? o.reference ?? '—'}
                       </TD>
                       <TD>
-                        {!posted ? (
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            loading={postingId === o.id}
-                            disabled={!canPost || postingId !== null}
-                            title={
-                              canPost
-                                ? tf('postOfferingTitle')
-                                : tf('accountsRequiredToPost')
-                            }
-                            onClick={() => {
-                              void handlePost(o);
-                            }}
-                          >
-                            {tf('post')}
-                          </Button>
-                        ) : null}
+                        <div className="flex flex-wrap gap-1">
+                          {canVerify && o.status === 'recorded' ? (
+                            <>
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                loading={busy}
+                                disabled={actionId !== null}
+                                onClick={() => {
+                                  void runAction(o, 'verify');
+                                }}
+                              >
+                                {tf('verify')}
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                loading={busy}
+                                disabled={actionId !== null}
+                                onClick={() => {
+                                  void runAction(o, 'reject');
+                                }}
+                              >
+                                {tf('reject')}
+                              </Button>
+                            </>
+                          ) : null}
+                          {canWrite && o.status === 'verified' ? (
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              loading={busy}
+                              disabled={!canPostRow || actionId !== null}
+                              title={
+                                canPostRow
+                                  ? tf('postOfferingTitle')
+                                  : tf('accountsRequiredToPost')
+                              }
+                              onClick={() => {
+                                void runAction(o, 'post');
+                              }}
+                            >
+                              {tf('post')}
+                            </Button>
+                          ) : null}
+                        </div>
                       </TD>
                     </TR>
                   );
@@ -253,20 +399,23 @@ export function OfferingsClient(): React.ReactElement {
         )}
       </Panel>
 
-      <CreateOfferingDialog
-        open={createOpen}
-        funds={funds}
-        onClose={() => setCreateOpen(false)}
-        onCreated={(o) => {
-          push({
-            tone: 'success',
-            title: tf('offeringRecorded'),
-            message: formatMoney(o.amountMinor, o.currency),
-          });
-          setCreateOpen(false);
-          void load();
-        }}
-      />
+      {canWrite ? (
+        <CreateOfferingDialog
+          open={createOpen}
+          funds={funds}
+          onClose={() => setCreateOpen(false)}
+          onCreated={(o) => {
+            push({
+              tone: 'success',
+              title: tf('offeringRecorded'),
+              message: formatMoney(o.amountMinor, o.currency),
+            });
+            setCreateOpen(false);
+            void load();
+            if (summaryDate) void loadSummary(summaryDate);
+          }}
+        />
+      ) : null}
     </div>
   );
 }

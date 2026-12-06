@@ -36,6 +36,10 @@ export interface MemberShellProps {
   banner?: ReactNode;
   /** Church name for the drawer brand subline. */
   churchName?: string;
+  /** Tenant logo for the mobile topbar (falls back to Ekklesia mark). */
+  churchLogoUrl?: string | null;
+  /** Optional drawer footer (e.g. language switcher). */
+  drawerFooter?: ReactNode;
   /** Footer customisation. */
   footerProps?: AppFooterProps;
   children: ReactNode;
@@ -56,6 +60,8 @@ export function MemberShell({
   topbarCenter,
   banner,
   churchName,
+  churchLogoUrl,
+  drawerFooter,
   footerProps,
   children,
 }: MemberShellProps): React.ReactElement {
@@ -65,21 +71,29 @@ export function MemberShell({
       <SkipLink />
       {banner ? <div className="border-b border-border bg-surface">{banner}</div> : null}
       <Topbar
-        onOpenDrawer={() => setDrawerOpen(true)}
         endSlot={topbarEnd}
-        centerSlot={topbarCenter ?? <DesktopNav items={desktopItems ?? bottomItems} />}
+        centerSlot={topbarCenter ?? (
+          <DesktopNav
+            items={desktopItems ?? bottomItems}
+            churchLogoUrl={churchLogoUrl}
+            churchName={churchName}
+          />
+        )}
         variant="member"
+        brandSubline={churchName}
+        churchLogoUrl={churchLogoUrl}
       />
       <main
         id="main-content"
         tabIndex={-1}
         className={cn(
           'flex-1 outline-none',
-          'px-4 py-5 sm:px-6 sm:py-6',
+          // Tight gutters on the smallest phones; open up from ~360px.
+          'px-3 py-4 min-[360px]:px-4 min-[360px]:py-5 sm:px-6 sm:py-6',
           'pb-24 md:pb-6',
         )}
       >
-        <div className="mx-auto w-full max-w-3xl">{children}</div>
+        <div className="mx-auto w-full max-w-lg md:max-w-2xl">{children}</div>
       </main>
       <AppFooter className="hidden md:block" {...footerProps} />
       <BottomNav items={bottomItems} />
@@ -88,18 +102,47 @@ export function MemberShell({
         onClose={() => setDrawerOpen(false)}
         groups={drawerGroups}
         churchName={churchName}
+        footer={drawerFooter}
       />
     </div>
   );
 }
 
-/** lg+ member navigation: brand mark plus a row of primary links. */
-function DesktopNav({ items }: { items: readonly BottomNavItem[] }): React.ReactElement {
+/** lg+ member navigation: church (or product) mark plus a row of primary links. */
+function DesktopNav({
+  items,
+  churchLogoUrl,
+  churchName,
+}: {
+  items: readonly BottomNavItem[];
+  churchLogoUrl?: string | null;
+  churchName?: string;
+}): React.ReactElement {
   const t = useTranslations('Common');
   const pathname = usePathname() ?? '';
   return (
     <div className="flex min-w-0 flex-1 items-center gap-6">
-      <BrandMark href="/home" size={28} variant="symbol" surface="light" />
+      {churchLogoUrl ? (
+        <Link
+          href="/church"
+          className="inline-flex shrink-0 items-center gap-2 focus-ring rounded-full"
+          aria-label={churchName ?? t('appName')}
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={churchLogoUrl}
+            alt=""
+            className="size-9 rounded-full object-cover ring-1 ring-border"
+          />
+          {churchName ? (
+            <span className="hidden max-w-[10rem] truncate text-sm font-medium text-foreground xl:inline">
+              {churchName}
+            </span>
+          ) : null}
+        </Link>
+      ) : (
+        <BrandMark href="/home" size={32} variant="logo" surface="light" withWordmark={false} />
+      )}
       <nav aria-label={t('primary')} className="flex min-w-0 items-center gap-1 overflow-x-auto">
         {items.map((item) => {
           const active =

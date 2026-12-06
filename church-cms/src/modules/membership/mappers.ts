@@ -14,6 +14,7 @@ export interface MembershipRow {
   status: string;
   effectiveFrom: string;
   effectiveTo: string | null;
+  memberCode?: string | null;
 }
 
 type ApplicationRow = typeof membershipApplications.$inferSelect;
@@ -27,6 +28,7 @@ export function toMembershipResponse(row: MembershipRow): MembershipResponse {
     status: row.status as MembershipStatus,
     effectiveFrom: row.effectiveFrom,
     effectiveTo: row.effectiveTo,
+    memberCode: row.memberCode ?? null,
   };
 }
 

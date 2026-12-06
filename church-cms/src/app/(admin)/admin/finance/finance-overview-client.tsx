@@ -21,82 +21,69 @@ import {
   TR,
 } from '@/app/_ekklesia/ui';
 import { Icon } from '@/app/_ekklesia/icons';
-import type { Fund, Offering, Pledge } from '../../_lib/api-types';
+import type { Fund, Pledge } from '../../_lib/api-types';
 import { formatCount, formatDate, formatMoney, titleCase } from '../../_lib/format';
-import { asList } from '../../_lib/list';
+
+interface FinancialAccountBalance {
+  id: string;
+  code: string;
+  name: string;
+  kind: string;
+  currency: string;
+  status: string;
+  balanceMinor?: number;
+}
+
+interface FinanceOverview {
+  from: string;
+  to: string;
+  currency: string;
+  postedIncomeMinor: number;
+  postedExpenseMinor: number;
+  netMinor: number;
+  cashPositionMinor: number;
+  financialAccounts: FinancialAccountBalance[];
+  funds: Fund[];
+  unpaidPledges: Pledge[];
+}
 
 /**
- * Finance landing page — a calm overview that lets administrators see the
- * giving picture without diving into a specific sub-module first. Each panel
- * opens into the fuller list screen.
+ * Finance landing — metrics from posted journals, cashbook balances, unpaid pledges.
  */
 export function FinanceOverviewClient(): React.ReactElement {
   const t = useTranslations('AdminPages');
   const tf = useTranslations('AdminFinance');
-  const [offerings, setOfferings] = useState<Offering[]>([]);
-  const [funds, setFunds] = useState<Fund[]>([]);
-  const [pledges, setPledges] = useState<Pledge[]>([]);
-  const [unpaidPledges, setUnpaidPledges] = useState<Pledge[]>([]);
+  const [overview, setOverview] = useState<FinanceOverview | null>(null);
   const [loading, setLoading] = useState(true);
-  const [errors, setErrors] = useState<string[]>([]);
+  const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async (): Promise<void> => {
     setLoading(true);
-    setErrors([]);
-    const results = await Promise.allSettled([
-      apiFetch<Offering[] | { data: Offering[] }>('/api/v1/offerings?limit=50'),
-      apiFetch<Fund[] | { data: Fund[] }>('/api/v1/funds'),
-      apiFetch<Pledge[] | { data: Pledge[] }>('/api/v1/pledges'),
-      apiFetch<Pledge[] | { data: Pledge[] }>('/api/v1/pledges/unpaid'),
-    ]);
-    const [offRes, fundRes, pledgeRes, unpaidRes] = results;
-    const nextErrors: string[] = [];
-
-    if (offRes.status === 'fulfilled') {
-      setOfferings(asList(offRes.value));
-    } else {
-      setOfferings([]);
-      nextErrors.push(apiErrorMessage(offRes.reason, tf('labelOfferings'), tf));
+    setError(null);
+    try {
+      const data = await apiFetch<FinanceOverview>('/api/v1/finance/overview');
+      setOverview(data);
+    } catch (err) {
+      setOverview(null);
+      setError(
+        err instanceof ApiError
+          ? `${err.status} ${err.message}`
+          : err instanceof Error
+            ? err.message
+            : tf('unavailable'),
+      );
+    } finally {
+      setLoading(false);
     }
-    if (fundRes.status === 'fulfilled') {
-      setFunds(asList(fundRes.value));
-    } else {
-      setFunds([]);
-      nextErrors.push(apiErrorMessage(fundRes.reason, tf('labelFunds'), tf));
-    }
-    if (pledgeRes.status === 'fulfilled') {
-      setPledges(asList(pledgeRes.value));
-    } else {
-      setPledges([]);
-      nextErrors.push(apiErrorMessage(pledgeRes.reason, tf('labelPledges'), tf));
-    }
-    if (unpaidRes.status === 'fulfilled') {
-      setUnpaidPledges(asList(unpaidRes.value));
-    } else {
-      setUnpaidPledges([]);
-      nextErrors.push(apiErrorMessage(unpaidRes.reason, tf('labelUnpaidPledges'), tf));
-    }
-
-    setErrors(nextErrors);
-    setLoading(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- load once on mount
   }, []);
 
   useLoadEffect(load);
 
-  const currency = offerings[0]?.currency ?? pledges[0]?.currency ?? 'TZS';
-  const offeringsTotal = offerings.reduce(
-    (sum, o) => sum + (o.amountMinor ?? 0),
-    0,
-  );
-  const pledgeTotal = pledges.reduce(
-    (sum, p) => sum + (p.amountMinor ?? 0),
-    0,
-  );
-  const unpaidTotal = unpaidPledges.reduce(
-    (sum, p) => sum + Math.max(0, (p.amountMinor ?? 0) - (p.appliedMinor ?? 0)),
-    0,
-  );
+  const currency = overview?.currency ?? 'TZS';
+  const funds = overview?.funds ?? [];
+  const unpaidPledges = overview?.unpaidPledges ?? [];
+  const fas = overview?.financialAccounts ?? [];
 
   return (
     <div className="flex flex-col gap-6">
@@ -106,29 +93,27 @@ export function FinanceOverviewClient(): React.ReactElement {
         actions={
           <>
             <Link
-              href="/admin/finance/offerings"
+              href="/admin/finance/settings"
               className={buttonClassName({ variant: 'secondary' })}
+            >
+              <Icon name="settings" size={14} />
+              {tf('settings')}
+            </Link>
+            <Link
+              href="/admin/finance/offerings"
+              className={buttonClassName({ variant: 'primary' })}
             >
               <Icon name="coin" size={14} />
               {tf('offerings')}
-            </Link>
-            <Link
-              href="/admin/finance/funds"
-              className={buttonClassName({ variant: 'primary' })}
-            >
-              <Icon name="briefcase" size={14} />
-              {tf('funds')}
             </Link>
           </>
         }
       />
 
-      {errors.length > 0 ? (
-        <ul className="rounded-md border border-[color:var(--warning-soft)] bg-[color:var(--warning-soft)] px-3 py-2 text-sm text-[color:var(--warning-ink)] space-y-1">
-          {errors.map((e, i) => (
-            <li key={i}>{e}</li>
-          ))}
-        </ul>
+      {error ? (
+        <p className="rounded-md border border-[color:var(--warning-soft)] bg-[color:var(--warning-soft)] px-3 py-2 text-sm text-[color:var(--warning-ink)]">
+          {tf('loadErrorLabel', { label: tf('overview'), detail: error })}
+        </p>
       ) : null}
 
       <section aria-labelledby="finance-metrics">
@@ -137,34 +122,49 @@ export function FinanceOverviewClient(): React.ReactElement {
         </h2>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Metric
-            label={tf('recentOfferings')}
-            value={loading ? '—' : formatMoney(offeringsTotal, currency)}
+            label={tf('postedIncome')}
+            value={loading ? '—' : formatMoney(overview?.postedIncomeMinor ?? 0, currency)}
             icon="coin"
             tone="peach"
-            href="/admin/finance/offerings"
-            hint={tf('last50Recorded')}
+            href="/admin/reports?report=R-FIN-01"
+            hint={
+              overview
+                ? tf('periodHint', { from: overview.from, to: overview.to })
+                : tf('fromPostedJournals')
+            }
           />
           <Metric
-            label={tf('activeFunds')}
-            value={loading ? '—' : formatCount(funds.filter((f) => f.status === 'active').length)}
-            icon="briefcase"
+            label={tf('postedExpense')}
+            value={loading ? '—' : formatMoney(overview?.postedExpenseMinor ?? 0, currency)}
+            icon="card"
+            tone="neutral"
+            href="/admin/finance/expenses"
+            hint={tf('fromPostedJournals')}
+          />
+          <Metric
+            label={tf('cashPosition')}
+            value={loading ? '—' : formatMoney(overview?.cashPositionMinor ?? 0, currency)}
+            icon="wallet"
             tone="gold"
-            href="/admin/finance/funds"
-            hint={tf('fundsTotal', { count: funds.length })}
-          />
-          <Metric
-            label={tf('pledgeTotal')}
-            value={loading ? '—' : formatMoney(pledgeTotal, currency)}
-            icon="hand"
-            tone="sage"
-            href="/admin/finance/pledges"
-            hint={tf('pledgesCount', { count: pledges.length })}
+            href="/admin/finance/settings"
+            hint={tf('financialAccountsHint')}
           />
           <Metric
             label={tf('stillOwed')}
-            value={loading ? '—' : formatMoney(unpaidTotal, currency)}
+            value={
+              loading
+                ? '—'
+                : formatMoney(
+                    unpaidPledges.reduce(
+                      (s, p) =>
+                        s + Math.max(0, (p.amountMinor ?? 0) - (p.appliedMinor ?? 0)),
+                      0,
+                    ),
+                    currency,
+                  )
+            }
             icon="alert-circle"
-            tone="neutral"
+            tone="sage"
             href="/admin/finance/pledges"
             hint={tf('openCount', { count: unpaidPledges.length })}
           />
@@ -173,65 +173,61 @@ export function FinanceOverviewClient(): React.ReactElement {
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Panel
-          title={tf('recentOfferings')}
-          subtitle={tf('recentOfferingsSubtitle')}
-          linkHref="/finance/offerings"
+          title={tf('financialAccounts')}
+          subtitle={tf('financialAccountsSubtitle')}
+          linkHref="/admin/finance/settings"
         >
           {loading ? (
             <Skeleton size="block" />
-          ) : offerings.length === 0 ? (
+          ) : fas.length === 0 ? (
             <EmptyState
-              icon="coin"
-              tone="peach"
-              title={tf('noOfferingsRecorded')}
-              description={tf('noOfferingsOverviewBody')}
+              icon="wallet"
+              tone="gold"
+              title={tf('noFinancialAccountsYet')}
+              description={tf('noFinancialAccountsBody')}
               action={
                 <Link
-                  href="/admin/finance/offerings"
-                  className={buttonClassName({
-                    variant: 'primary',
-                    size: 'sm',
-                  })}
+                  href="/admin/finance/settings"
+                  className={buttonClassName({ variant: 'primary', size: 'sm' })}
                 >
-                  {tf('recordOffering')}
+                  {tf('openSettings')}
                 </Link>
               }
             />
           ) : (
-            <ul className="divide-y divide-border">
-              {offerings.slice(0, 6).map((o) => (
-                <li
-                  key={o.id}
-                  className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
-                >
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium text-foreground">
-                      {formatMoney(o.amountMinor, o.currency)}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      {formatDate(o.serviceDate)}
-                      {o.note ? ` · ${o.note}` : ''}
-                    </p>
-                  </div>
-                  {o.postedAt ? (
-                    <StatusPill tone="success" hideDot>
-                      {tf('posted')}
-                    </StatusPill>
-                  ) : (
-                    <StatusPill tone="pending" hideDot>
-                      {tf('draft')}
-                    </StatusPill>
-                  )}
-                </li>
-              ))}
-            </ul>
+            <TableWrap>
+              <Table>
+                <THead>
+                  <TR noHover>
+                    <TH>{tf('code')}</TH>
+                    <TH>{tf('name')}</TH>
+                    <TH>{tf('type')}</TH>
+                    <TH className="text-right">{tf('balance')}</TH>
+                  </TR>
+                </THead>
+                <TBody>
+                  {fas.slice(0, 8).map((f) => (
+                    <TR key={f.id}>
+                      <TD className="font-mono text-xs">{f.code}</TD>
+                      <TD className="font-medium text-foreground">{f.name}</TD>
+                      <TD className="text-sm text-muted-foreground">
+                        {titleCase(f.kind.replace(/_/g, ' '))}
+                      </TD>
+                      <TD className="text-right tabular-nums">
+                        {formatMoney(f.balanceMinor ?? 0, f.currency)}
+                      </TD>
+                    </TR>
+                  ))}
+                </TBody>
+              </Table>
+            </TableWrap>
           )}
         </Panel>
 
         <Panel
           title={tf('funds')}
           subtitle={tf('fundsPanelSubtitle')}
-          linkHref="/finance/funds"
+          linkHref="/admin/finance/funds"
         >
           {loading ? (
             <Skeleton size="block" />
@@ -243,10 +239,10 @@ export function FinanceOverviewClient(): React.ReactElement {
               description={tf('noFundsOverviewBody')}
               action={
                 <Link
-                  href="/admin/finance/funds"
+                  href="/admin/finance/settings"
                   className={buttonClassName({ variant: 'primary', size: 'sm' })}
                 >
-                  {tf('newFund')}
+                  {tf('openSettings')}
                 </Link>
               }
             />
@@ -288,7 +284,7 @@ export function FinanceOverviewClient(): React.ReactElement {
       <Panel
         title={tf('openPledges')}
         subtitle={tf('openPledgesSubtitle')}
-        linkHref="/finance/pledges"
+        linkHref="/admin/finance/pledges"
       >
         {loading ? (
           <Skeleton size="block" />
@@ -322,10 +318,7 @@ export function FinanceOverviewClient(): React.ReactElement {
                     </TD>
                     <TD className="tabular-nums font-medium text-foreground">
                       {formatMoney(
-                        Math.max(
-                          0,
-                          (p.amountMinor ?? 0) - (p.appliedMinor ?? 0),
-                        ),
+                        Math.max(0, (p.amountMinor ?? 0) - (p.appliedMinor ?? 0)),
                         p.currency,
                       )}
                     </TD>
@@ -344,6 +337,14 @@ export function FinanceOverviewClient(): React.ReactElement {
           </TableWrap>
         )}
       </Panel>
+
+      {!loading && overview ? (
+        <p className="text-xs text-muted-foreground">
+          {tf('activeFunds')}: {formatCount(funds.filter((f) => f.status === 'active').length)}
+          {' · '}
+          {tf('netPosted')}: {formatMoney(overview.netMinor, currency)}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -378,14 +379,4 @@ function pledgeStatusLabel(status: string, tf: FinanceT): string {
     default:
       return titleCase(status);
   }
-}
-
-function apiErrorMessage(reason: unknown, label: string, tf: FinanceT): string {
-  if (reason instanceof ApiError) {
-    return tf('loadErrorLabel', { label, detail: `${reason.status} ${reason.message}` });
-  }
-  if (reason instanceof Error) {
-    return tf('loadErrorLabel', { label, detail: reason.message });
-  }
-  return tf('loadErrorLabel', { label, detail: tf('unavailable') });
 }

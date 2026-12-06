@@ -1,0 +1,33 @@
+---
+description: Execute, resume or review Posting & Feed plan phases (A, B1, D, B2, B3, B4, B5, C, E, F) from the implementation plan
+alwaysApply: true
+---
+
+# Posting & Feed plan phases
+
+Applies when the user mentions the **posting plan**, **feed plan**, or a phase id (`B1`, `D`, `B2`, `B3`, `B4`, `B5`, `C`, `E`, `F`) — e.g. "build phase B1", "next posting phase", "continue D", "review B2".
+
+## Sources of truth
+
+- Plan: `church-cms/docs/POSTING_AND_FEED_IMPLEMENTATION_PLAN.md`
+- Phase prompts: `church-cms/docs/POSTING_PHASE_PROMPTS.md`
+- Order: `B1 → D → B2 → B3 → B4 → B5 → C → E → F` (A is shipped)
+
+## Resolve the request
+
+| User says | Do |
+|---|---|
+| "build/start/implement phase X" | Run the Phase X prompt |
+| "next phase" | Read phase status in the plan; run the first phase not marked done |
+| "continue X" | Run the **Resume** prompt for X |
+| "review X" | Run the **Review** prompt for X (no code changes) |
+
+## How to run a phase
+
+1. Read the matching prompt in `POSTING_PHASE_PROMPTS.md` and follow it exactly, plus the plan sections it lists.
+2. Check the **PRECONDITION**; if unmet, stop and tell the user.
+3. Track every numbered step as a todo; do them in order.
+4. Never change locked decisions (plan Section 5). If the code contradicts the plan, stop and ask.
+5. Ask for permission before network installs (e.g. `sharp`).
+6. Complete every **FINISH WITH** item: Section 7 checks, Meta benchmark rows, UAT entry, docs, mark phase status in the plan.
+7. **Stop after one phase** and report built / passed / deferred. Never start the next phase unprompted.

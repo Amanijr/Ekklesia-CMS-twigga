@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useEffect, useMemo, useState, type ChangeEvent, type ReactNode } from 'react';
 import { ApiError, apiFetch } from '@/app/_ekklesia/session';
@@ -15,15 +16,25 @@ import {
   useToast,
 } from '@/app/_ekklesia/ui';
 import { Icon } from '@/app/_ekklesia/icons';
-import type { MemberPreferences } from '../_shared/api-types';
+import { NotificationRowView } from '@/app/_ekklesia/member-surfaces';
+import type { MemberAnnouncement, MemberPreferences } from '../_shared/api-types';
 
-type Channel = 'smsOptIn' | 'whatsappOptIn' | 'emailOptIn';
+type Channel = 'smsOptIn' | 'whatsappOptIn' | 'emailOptIn' | 'pastoralOptIn';
 
 interface ChannelMeta {
   key: Channel;
   label: string;
   description: string;
   icon: Parameters<typeof Icon>[0]['name'];
+}
+
+interface PastoralNotice {
+  id: string;
+  contentId: string;
+  title: string;
+  summary: string | null;
+  href: string;
+  publishedAt: string;
 }
 
 export function NotificationsClient(): React.ReactElement {
@@ -48,42 +59,82 @@ export function NotificationsClient(): React.ReactElement {
       description: t('emailDesc'),
       icon: 'mail',
     },
+    {
+      key: 'pastoralOptIn',
+      label: t('pastoral'),
+      description: t('pastoralDesc'),
+      icon: 'book',
+    },
   ];
   const [prefs, setPrefs] = useState<MemberPreferences | null>(null);
   const [original, setOriginal] = useState<MemberPreferences | null>(null);
+  const [unread, setUnread] = useState<MemberAnnouncement[]>([]);
+  const [pastoralNotices, setPastoralNotices] = useState<PastoralNotice[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
-    apiFetch<MemberPreferences>('/api/v1/communication-preferences/me')
-      .then((data) => {
-        if (cancelled) return;
-        setPrefs(data);
-        setOriginal(data);
-      })
-      .catch((e: unknown) => {
-        if (cancelled) return;
-        if (e instanceof ApiError && e.status === 404) {
-          // Backend returns defaults on 404 per contract, but guard anyway.
-          const fallback: MemberPreferences = {
-            personId: '',
-            smsOptIn: true,
-            whatsappOptIn: true,
-            emailOptIn: true,
-          };
-          setPrefs(fallback);
-          setOriginal(fallback);
-        } else if (e instanceof ApiError) {
-          setLoadError(e.message);
-        } else {
-          setLoadError(t('connection'));
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
+    (async () => {
+      const [prefsRes, unreadRes, pastoralRes] = await Promise.allSettled([
+        apiFetch<MemberPreferences>('/api/v1/communication-preferences/me'),
+        apiFetch<{ data: MemberAnnouncement[]; unreadCount: number }>(
+          '/api/v1/announcements/unread',
+        ),
+        apiFetch<{ items: PastoralNotice[]; unreadCount: number }>(
+          '/api/v1/member/pastoral/notices',
+        ),
+      ]);
+      if (cancelled) return;
+
+      if (prefsRes.status === 'fulfilled') {
+        setPrefs(prefsRes.value);
+        setOriginal(prefsRes.value);
+      } else if (
+        prefsRes.reason instanceof ApiError &&
+        prefsRes.reason.status === 404
+      ) {
+        const fallback: MemberPreferences = {
+          personId: '',
+          smsOptIn: true,
+          whatsappOptIn: true,
+          emailOptIn: true,
+          pastoralOptIn: true,
+        };
+        setPrefs(fallback);
+        setOriginal(fallback);
+      } else if (prefsRes.reason instanceof ApiError) {
+        setLoadError(prefsRes.reason.message);
+      } else {
+        setLoadError(t('connection'));
+      }
+
+      let announcementUnread = 0;
+      if (unreadRes.status === 'fulfilled') {
+        const payload = unreadRes.value;
+        // apiFetch may unwrap { data } — handle both shapes.
+        const list = Array.isArray(payload)
+          ? payload
+          : Array.isArray(payload.data)
+            ? payload.data
+            : [];
+        setUnread(list);
+        announcementUnread = Array.isArray(payload)
+          ? list.length
+          : (payload.unreadCount ?? list.length);
+      }
+
+      let pastoralUnread = 0;
+      if (pastoralRes.status === 'fulfilled') {
+        setPastoralNotices(pastoralRes.value.items ?? []);
+        pastoralUnread = pastoralRes.value.unreadCount ?? 0;
+      }
+
+      setUnreadCount(announcementUnread + pastoralUnread);
+      setLoading(false);
+    })();
     return () => {
       cancelled = true;
     };
@@ -94,7 +145,8 @@ export function NotificationsClient(): React.ReactElement {
     return (
       prefs.smsOptIn !== original.smsOptIn ||
       prefs.whatsappOptIn !== original.whatsappOptIn ||
-      prefs.emailOptIn !== original.emailOptIn
+      prefs.emailOptIn !== original.emailOptIn ||
+      (prefs.pastoralOptIn ?? true) !== (original.pastoralOptIn ?? true)
     );
   }, [prefs, original]);
 
@@ -110,6 +162,7 @@ export function NotificationsClient(): React.ReactElement {
             smsOptIn: prefs.smsOptIn,
             whatsappOptIn: prefs.whatsappOptIn,
             emailOptIn: prefs.emailOptIn,
+            pastoralOptIn: prefs.pastoralOptIn ?? true,
           },
         },
       );
@@ -153,22 +206,84 @@ export function NotificationsClient(): React.ReactElement {
         />
       ) : prefs ? (
         <>
+          <Panel
+            title={t('inboxTitle')}
+            subtitle={
+              unreadCount > 0
+                ? t('inboxUnread', { count: unreadCount })
+                : t('inboxEmpty')
+            }
+            linkHref="/announcements"
+            linkLabel={t('seeAllAnnouncements')}
+          >
+            {unread.length === 0 && pastoralNotices.length === 0 ? (
+              <p className="px-1 py-2 text-sm text-muted-foreground">
+                {t('inboxCaughtUp')}
+              </p>
+            ) : (
+              <ul className="flex flex-col gap-2">
+                {pastoralNotices.map((item) => (
+                  <li key={`pastoral-${item.id}`}>
+                    <NotificationRowView
+                      item={item}
+                      interactive
+                      onOpen={() => {
+                        void apiFetch(
+                          `/api/v1/member/pastoral/notices/${item.id}/read`,
+                          { method: 'POST' },
+                        ).catch(() => undefined);
+                      }}
+                    />
+                  </li>
+                ))}
+                {unread.map((item) => (
+                  <li key={item.id}>
+                    <Link
+                      href={`/announcements/${item.id}`}
+                      className="flex items-start gap-3 rounded-md border border-border bg-surface p-3 hover:bg-surface-muted/50 focus-ring"
+                    >
+                      <span className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md tone-peach">
+                        <Icon name="bell" size={16} />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-sm font-medium text-foreground line-clamp-1">
+                          {item.title}
+                        </span>
+                        <span className="mt-0.5 block text-xs text-muted-foreground line-clamp-2">
+                          {item.body}
+                        </span>
+                      </span>
+                      <Icon
+                        name="chevron-right"
+                        size={16}
+                        className="mt-1 text-muted-foreground"
+                      />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+
           <Panel title={t('channels')} subtitle={t('channelsSubtitle')}>
             <div className="flex flex-col gap-3">
-              {channels.map((ch) => (
-                <ChannelToggle
-                  key={ch.key}
-                  meta={ch}
-                  value={prefs[ch.key]}
-                  onChange={(event) =>
-                    setPrefs({ ...prefs, [ch.key]: event.target.checked })
-                  }
-                  ariaLabel={t('channelState', {
-                    label: ch.label,
-                    state: prefs[ch.key] ? t('on') : t('off'),
-                  })}
-                />
-              ))}
+              {channels.map((ch) => {
+                const value = prefs[ch.key] ?? true;
+                return (
+                  <ChannelToggle
+                    key={ch.key}
+                    meta={ch}
+                    value={value}
+                    onChange={(event) =>
+                      setPrefs({ ...prefs, [ch.key]: event.target.checked })
+                    }
+                    ariaLabel={t('channelState', {
+                      label: ch.label,
+                      state: value ? t('on') : t('off'),
+                    })}
+                  />
+                );
+              })}
             </div>
           </Panel>
 

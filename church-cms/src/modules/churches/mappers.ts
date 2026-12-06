@@ -9,10 +9,13 @@ export function toChurchResponse(
   row: ChurchRow,
   opts?: {
     logoMediaId?: string | null;
+    coverMediaId?: string | null;
     config?: ResolvedChurchSettings;
   },
 ) {
   const logoMediaId = opts?.logoMediaId ?? null;
+  const coverMediaId =
+    opts?.coverMediaId ?? opts?.config?.branding.coverMediaId ?? null;
   return {
     id: row.id,
     name: row.name,
@@ -23,6 +26,8 @@ export function toChurchResponse(
     defaultLocale: row.defaultLocale,
     logoMediaId,
     logoUrl: churchLogoContentUrl(logoMediaId),
+    coverMediaId,
+    coverUrl: churchLogoContentUrl(coverMediaId),
     config: opts?.config,
   };
 }

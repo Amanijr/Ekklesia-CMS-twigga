@@ -181,6 +181,16 @@ export const iconPaths = {
       <path d="M15 9V6a2 2 0 1 1 4 0v8c0 4-3 7-7 7s-7-2-7-6v-2a2 2 0 1 1 4 0" />
     </>
   ),
+  /** Amen / prayer response (Phase D). */
+  'praying-hands': (
+    <>
+      <path d="M8.5 14.5c-1.2-1.4-1.7-3.2-1.5-5 .3-2.2 1.6-3.8 3-4.7" />
+      <path d="M15.5 14.5c1.2-1.4 1.7-3.2 1.5-5-.3-2.2-1.6-3.8-3-4.7" />
+      <path d="M9 20c0-2.2 1.3-3.5 3-3.5s3 1.3 3 3.5" />
+      <path d="M10.2 9.2c.4 1.4 1.1 2.4 1.8 3" />
+      <path d="M13.8 9.2c-.4 1.4-1.1 2.4-1.8 3" />
+    </>
+  ),
 
   // Content + comms
   calendar: (
@@ -231,6 +241,14 @@ export const iconPaths = {
     </>
   ),
   bookmark: <path d="M6 3h12v18l-6-4-6 4V3Z" />,
+  share: (
+    <>
+      <circle cx="18" cy="5" r="3" />
+      <circle cx="6" cy="12" r="3" />
+      <circle cx="18" cy="19" r="3" />
+      <path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4" />
+    </>
+  ),
   file: (
     <>
       <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9l-6-6Z" />

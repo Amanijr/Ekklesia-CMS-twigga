@@ -29,6 +29,7 @@ import type {
   Offering,
   Person,
 } from '../../_lib/api-types';
+import { demographicFromDay } from '../../_lib/attendance-demography';
 import { formatCount, formatDate, formatDateTime, formatMoney, titleCase } from '../../_lib/format';
 import { asList } from '../../_lib/list';
 
@@ -173,19 +174,28 @@ export function DashboardClient(): React.ReactElement {
   // displayName can fall back to the email address; show a tidy first name.
   const rawFirst = user?.displayName?.split(/[\s@._]/)[0] ?? '';
   const firstName = rawFirst ? rawFirst.charAt(0).toUpperCase() + rawFirst.slice(1) : '';
+  const heroSrc =
+    church?.coverUrl ||
+    (church?.coverMediaId
+      ? `/api/v1/media/${church.coverMediaId}/content`
+      : null) ||
+    (church?.config?.branding.coverMediaId
+      ? `/api/v1/media/${church.config.branding.coverMediaId}/content`
+      : null) ||
+    '/brand/imagery/hero-church.jpg';
 
   return (
     <div className="flex flex-col gap-6 lg:gap-8">
-      {/* Welcome hero — mockup band with church photo */}
+      {/* Welcome hero — church cover from Branding, else default scene */}
       <section
         aria-labelledby="dashboard-welcome"
         className="relative overflow-hidden rounded-2xl border border-border bg-surface shadow-card"
       >
         <div className="absolute inset-0">
-          {/* Replace /brand/imagery/hero-church.jpg with church-owned photos */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src="/brand/imagery/hero-church.jpg"
+            key={heroSrc}
+            src={heroSrc}
             alt=""
             className="h-full w-full object-cover"
           />
@@ -295,13 +305,12 @@ export function DashboardClient(): React.ReactElement {
       </section>
 
       <div className="grid gap-6 lg:grid-cols-5">
-        {/* Attendance — calm placeholder until series API exists */}
         <div className="min-w-0 lg:col-span-2">
           <Panel
             title={td('recentAttendance')}
             subtitle={td('recentAttendanceSubtitle')}
-            linkHref="/admin/attendance"
-            linkLabel={td('attendanceLink')}
+            linkHref="/admin/reports?report=R-SP-02"
+            linkLabel={td('attendanceReportLink')}
           >
             <AttendanceTrend />
           </Panel>
@@ -380,7 +389,7 @@ export function DashboardClient(): React.ReactElement {
                 >
                   <div className="flex items-center justify-between gap-2">
                     <p className="truncate text-sm font-medium text-foreground">
-                      {td('awaitingSecondApproval', {
+                      {td('awaitingDecision', {
                         subject: titleCase(a.subjectType),
                       })}
                     </p>
@@ -469,16 +478,18 @@ function EventThumb({
 interface AttendanceDay {
   serviceDate: string;
   totalCount: number;
+  breakdown?: Record<string, unknown> | null;
 }
 
 /**
- * Live attendance bars from the R-SP-02 report (day aggregates). Shows a calm
- * empty state rather than an invented chart when nothing is recorded yet.
+ * Compact attendance sparkline from R-SP-02 day aggregates.
+ * Latest present total + quiet M/W/C/V split; visitors are of-which.
  */
 function AttendanceTrend(): React.ReactElement {
   const td = useTranslations('AdminDashboard');
   const [days, setDays] = useState<AttendanceDay[] | null>(null);
   const [unavailable, setUnavailable] = useState(false);
+  const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
 
   const load = useCallback(async (): Promise<void> => {
     const since = new Date(Date.now() - 56 * 86_400_000).toISOString().slice(0, 10);
@@ -491,9 +502,11 @@ function AttendanceTrend(): React.ReactElement {
         .sort((a, b) => a.serviceDate.localeCompare(b.serviceDate))
         .slice(-8);
       setDays(rows);
+      setSelectedIndex(rows.length > 0 ? rows.length - 1 : null);
     } catch {
       setUnavailable(true);
       setDays([]);
+      setSelectedIndex(null);
     }
   }, []);
   useLoadEffect(load);
@@ -512,54 +525,133 @@ function AttendanceTrend(): React.ReactElement {
     );
   }
 
-  const max = Math.max(...days.map((d) => d.totalCount));
-  const latest = days[days.length - 1]!;
-  const previous = days.length > 1 ? days[days.length - 2]! : null;
-  const change = previous ? latest.totalCount - previous.totalCount : null;
+  const totals = days.map((d) => demographicFromDay(d).total);
+  const max = Math.max(...totals, 1);
+  const latestIndex = days.length - 1;
+  const safeIndex = Math.min(
+    selectedIndex ?? latestIndex,
+    latestIndex,
+  );
+  // Newest first — easier to scan than a chart.
+  const rows = [...days]
+    .map((day, index) => ({ day, index, total: totals[index]! }))
+    .reverse()
+    .slice(0, 5);
+  const selected = days[safeIndex]!;
+  const selectedDemo = demographicFromDay(selected);
+  const compare =
+    safeIndex > 0 ? demographicFromDay(days[safeIndex - 1]!).total : null;
+  const change =
+    compare !== null ? selectedDemo.total - compare : null;
 
   return (
-    <figure className="flex flex-col gap-4">
-      <div className="flex items-baseline justify-between gap-3">
-        <p className="text-3xl font-semibold tabular-nums text-foreground">
-          {formatCount(latest.totalCount)}
-        </p>
-        <p className="text-xs text-muted-foreground">
-          {formatDate(latest.serviceDate)}
-          {change !== null ? (
-            <span className={change >= 0 ? 'ml-2 text-[color:var(--success-ink)]' : 'ml-2 text-[color:var(--danger-ink)]'}>
-              {change >= 0 ? '+' : ''}
-              {formatCount(change)} {td('vsPrevious')}
-            </span>
-          ) : null}
-        </p>
+    <figure className="flex flex-col gap-3">
+      <div className="flex items-end justify-between gap-3">
+        <div>
+          <p className="text-3xl font-semibold tabular-nums leading-none text-foreground">
+            {formatCount(selectedDemo.total)}
+          </p>
+          <p className="mt-1.5 text-xs text-muted-foreground">
+            {td('presentTotal')}
+            <span className="text-border"> · </span>
+            {formatDate(selected.serviceDate)}
+          </p>
+        </div>
+        {change !== null ? (
+          <p
+            className={
+              'shrink-0 text-xs font-medium tabular-nums ' +
+              (change >= 0
+                ? 'text-[color:var(--success-ink)]'
+                : 'text-[color:var(--danger-ink)]')
+            }
+          >
+            {change >= 0 ? '+' : ''}
+            {formatCount(change)} {td('vsPrevious')}
+          </p>
+        ) : null}
       </div>
-      <div
-        aria-hidden="true"
-        className="flex h-36 items-end gap-2 rounded-xl bg-surface-muted/60 px-3 pb-2 pt-3"
-      >
-        {days.map((d, i) => (
-          <div key={d.serviceDate} className="flex h-full flex-1 flex-col items-center justify-end gap-1">
-            <div
-              className={
-                i === days.length - 1
-                  ? 'w-full rounded-t-md bg-gold-gradient'
-                  : 'w-full rounded-t-md bg-[color:var(--brand-gold-soft)]'
-              }
-              style={{ height: `${Math.max(6, Math.round((d.totalCount / max) * 100))}%` }}
-              title={`${formatDate(d.serviceDate)}: ${d.totalCount}`}
-            />
-          </div>
-        ))}
-      </div>
+
+      {selectedDemo.hasSplit ? (
+        <p
+          className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground"
+          title={td('visitorsOfWhich')}
+        >
+          <span>
+            <span className="tabular-nums font-medium text-foreground">
+              {formatCount(selectedDemo.men)}
+            </span>{' '}
+            {td('men')}
+          </span>
+          <span>
+            <span className="tabular-nums font-medium text-foreground">
+              {formatCount(selectedDemo.women)}
+            </span>{' '}
+            {td('women')}
+          </span>
+          <span>
+            <span className="tabular-nums font-medium text-foreground">
+              {formatCount(selectedDemo.children)}
+            </span>{' '}
+            {td('children')}
+          </span>
+          <span>
+            <span className="tabular-nums font-medium text-foreground">
+              {formatCount(selectedDemo.visitors)}
+            </span>{' '}
+            {td('visitorsShort')}
+          </span>
+        </p>
+      ) : null}
+
+      <ul className="flex flex-col gap-1.5" aria-label={td('attendanceTrendAria')}>
+        {rows.map(({ day, index, total }) => {
+          const active = index === safeIndex;
+          const widthPct = Math.max(8, Math.round((total / max) * 100));
+          return (
+            <li key={day.serviceDate}>
+              <button
+                type="button"
+                onClick={() => setSelectedIndex(index)}
+                className={
+                  'grid w-full grid-cols-[5.5rem_2.5rem_1fr] items-center gap-2 rounded-md px-1.5 py-1 text-left focus-ring ' +
+                  (active ? 'bg-brand-gold-tint' : 'hover:bg-surface-muted/70')
+                }
+              >
+                <span className="truncate text-xs text-muted-foreground">
+                  {formatDate(day.serviceDate)}
+                </span>
+                <span className="text-right text-xs font-medium tabular-nums text-foreground">
+                  {formatCount(total)}
+                </span>
+                <span className="h-1.5 overflow-hidden rounded-full bg-surface-muted">
+                  <span
+                    className={
+                      'block h-full rounded-full ' +
+                      (active
+                        ? 'bg-[color:var(--brand-gold)]'
+                        : 'bg-[color:var(--brand-gold-soft)]')
+                    }
+                    style={{ width: `${widthPct}%` }}
+                  />
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
       <figcaption className="sr-only">
         {td('attendanceByDay', {
-          summary: days.map((d) => `${formatDate(d.serviceDate)} ${d.totalCount}`).join('; '),
+          summary: days
+            .map((d) => {
+              const demo = demographicFromDay(d);
+              return demo.hasSplit
+                ? `${formatDate(d.serviceDate)} ${demo.total} (men ${demo.men}, women ${demo.women}, children ${demo.children}, visitors ${demo.visitors})`
+                : `${formatDate(d.serviceDate)} ${demo.total}`;
+            })
+            .join('; '),
         })}
       </figcaption>
-      <div className="flex justify-between text-[11px] text-muted-foreground" aria-hidden="true">
-        <span>{formatDate(days[0]!.serviceDate)}</span>
-        <span>{formatDate(latest.serviceDate)}</span>
-      </div>
     </figure>
   );
 }

@@ -381,5 +381,6 @@ export const CHURCH_WORKSPACE_MODULES: {
   { href: '/admin/finance', label: 'Finance', icon: 'chart' },
   { href: '/admin/messaging/jobs', label: 'Messaging jobs', icon: 'chat' },
   { href: '/admin/leadership', label: 'Leadership', icon: 'users' },
-  { href: '/admin/settings', label: 'Church settings', icon: 'settings' },
+  { href: '/admin/church-profile', label: 'Church profile', icon: 'church' },
+  { href: '/admin/settings', label: 'Settings', icon: 'settings' },
 ];

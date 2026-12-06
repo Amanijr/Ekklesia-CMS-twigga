@@ -74,6 +74,7 @@ describe('createBreakGlassBodySchema', () => {
       operatorEmail: 'ops@example.com',
       reason: 'Production outage needs temporary elevate',
       permissions: ['platform:impersonate_tenant'],
+      pin: '123456',
     });
     assert.equal(ok.expiresInMinutes, 60);
   });

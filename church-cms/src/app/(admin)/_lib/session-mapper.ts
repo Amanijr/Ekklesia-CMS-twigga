@@ -41,6 +41,8 @@ export function toUiSession(me: AuthMeResponse): Session {
         slug: me.church.slug ?? undefined,
         logoMediaId: me.church.logoMediaId ?? null,
         logoUrl: me.church.logoUrl ?? null,
+        coverMediaId: me.church.coverMediaId ?? null,
+        coverUrl: me.church.coverUrl ?? null,
         config: me.church.config ?? null,
       }
     : null;

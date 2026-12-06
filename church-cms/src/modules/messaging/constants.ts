@@ -2,7 +2,7 @@ export const MESSAGE_CHANNELS = ['sms', 'whatsapp', 'email', 'in_app'] as const;
 export type MessageChannel = (typeof MESSAGE_CHANNELS)[number];
 
 /** Channels allowed for leadership text blasts in MVP. */
-export const BLAST_CHANNELS = ['sms', 'whatsapp'] as const;
+export const BLAST_CHANNELS = ['sms', 'whatsapp', 'email'] as const;
 export type BlastChannel = (typeof BLAST_CHANNELS)[number];
 
 export const MESSAGE_JOB_STATUSES = [

@@ -4,15 +4,20 @@ export {
   CHURCH_LOGO_MEDIA_SETTING,
   COMMON_TIMEZONES,
   churchLogoContentUrl,
+  churchMediaContentUrl,
   readLogoMediaId,
+  readCoverMediaId,
   type ChurchLocale,
 } from './constants';
 export {
   CHURCH_MODULE_IDS,
   DEFAULT_CHURCH_SETTINGS,
+  SERVICE_SCHEDULE_DAYS,
   resolveChurchSettings,
   type ChurchModuleId,
   type ResolvedChurchSettings,
+  type ResolvedServiceSchedule,
+  type ServiceScheduleDay,
 } from './settings-schema';
 export {
   updateChurchBodySchema,

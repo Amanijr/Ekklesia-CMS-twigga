@@ -1,5 +1,20 @@
-export const APPROVAL_SUBJECT_TYPES = ['expense', 'announcement', 'appointment_request'] as const;
+export const APPROVAL_SUBJECT_TYPES = [
+  'expense',
+  'announcement',
+  'appointment_request',
+  'budget',
+  'project',
+  'pastoral_content',
+] as const;
 export type ApprovalSubjectType = (typeof APPROVAL_SUBJECT_TYPES)[number];
+
+export const BUDGET_STATUSES = [
+  'draft',
+  'pending_approval',
+  'approved',
+  'rejected',
+] as const;
+export type BudgetStatus = (typeof BUDGET_STATUSES)[number];
 
 export const APPROVAL_STATUSES = ['pending', 'approved', 'rejected', 'cancelled'] as const;
 export type ApprovalStatus = (typeof APPROVAL_STATUSES)[number];
@@ -54,6 +69,11 @@ export const IMPLEMENTED_REPORT_IDS = [
   'R-FIN-04',
   'R-FIN-05',
   'R-FIN-06',
+  'R-FIN-07',
+  'R-FIN-08',
+  'R-FIN-09',
+  'R-FIN-10',
+  'R-FIN-11',
 ] as const;
 export type ImplementedReportId = (typeof IMPLEMENTED_REPORT_IDS)[number];
 
@@ -75,8 +95,13 @@ export const REPORT_CATALOGUE: Record<
   'R-UNIT-04': { name: 'Unit engagement follow-up', audience: 'unit_leaders' },
   'R-FIN-01': { name: 'Trial balance', audience: 'finance' },
   'R-FIN-02': { name: 'Fund balances', audience: 'finance' },
-  'R-FIN-03': { name: 'Income & expense', audience: 'finance' },
+  'R-FIN-03': { name: 'Income & expenditure', audience: 'finance' },
   'R-FIN-04': { name: 'Disbursement register', audience: 'finance' },
   'R-FIN-05': { name: 'Pledges', audience: 'finance' },
   'R-FIN-06': { name: 'Budget vs actual', audience: 'finance' },
+  'R-FIN-07': { name: 'Account activity / general ledger', audience: 'finance' },
+  'R-FIN-08': { name: 'Statement of financial position', audience: 'finance' },
+  'R-FIN-09': { name: 'Cash flow statement', audience: 'finance' },
+  'R-FIN-10': { name: 'Project financial report', audience: 'finance' },
+  'R-FIN-11': { name: 'Ministry financial report', audience: 'finance' },
 };

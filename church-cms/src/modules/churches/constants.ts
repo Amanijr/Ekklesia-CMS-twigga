@@ -21,6 +21,9 @@ export function churchLogoContentUrl(
   return `/api/v1/media/${mediaId}/content`;
 }
 
+/** Alias for cover / any church media content URL. */
+export const churchMediaContentUrl = churchLogoContentUrl;
+
 /** Read logoMediaId from a church settings blob (branding or legacy flat key). */
 export function readLogoMediaId(
   settings: Record<string, unknown> | null | undefined,
@@ -37,4 +40,21 @@ export function readLogoMediaId(
   }
   const raw = settings?.[CHURCH_LOGO_MEDIA_SETTING];
   return typeof raw === 'string' && raw.length > 0 ? raw : null;
+}
+
+/** Read branding.coverMediaId from church settings. */
+export function readCoverMediaId(
+  settings: Record<string, unknown> | null | undefined,
+): string | null {
+  const branding = settings?.branding;
+  if (
+    branding &&
+    typeof branding === 'object' &&
+    !Array.isArray(branding) &&
+    typeof (branding as { coverMediaId?: unknown }).coverMediaId === 'string'
+  ) {
+    const id = (branding as { coverMediaId: string }).coverMediaId;
+    return id.length > 0 ? id : null;
+  }
+  return null;
 }
