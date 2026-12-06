@@ -1,0 +1,23 @@
+---
+description: Core Ekklesia ecosystem vision, modular social-media architecture, and implementation philosophies binding on every task
+alwaysApply: true
+---
+
+# Ekklesia Core Ecosystem & Implementation Philosophies
+
+Canonical references: `AGENTS.md`, `docs/AGENTS.md`, `docs/13-ecosystem-and-social-platform-vision.md`.
+
+## What You Are Building
+
+Ekklesia is **both** a multi-tenant, phone-first **Church Management System (`church-cms/`)** **and** the **verified identity, church-graph, trust, and modular engine** for a broader **Christian digital platform ecosystem** — foremost a **standalone Christian social media platform**.
+
+Stage-1 social media building blocks already ship inside `church-cms/` (`member-home` `UnifiedPost` feed, `member-posts` moderated UGC & reports, `pastoral` studio/engagement/`/p/{id}` share, `media` variants/uploads, `_ekklesia/compose`, `_ekklesia/member-surfaces`, `FeedPostViewer`, `PostDetailModal`) to seed and prove calm community mechanics inside each `church_id` congregation first.
+
+## Enforce All Six Philosophies on Every Change
+
+1. **Parish First, Ecosystem Backbone Always:** Serve local church workflows cleanly today while keeping `/api/v1` DTOs, identity, and `domain_event_outbox` clean for companion Ekklesia apps. External apps **never** read CMS DB tables directly.
+2. **Two-Stage Social Boundary & Privacy Firewall:** In-CMS social features stay strictly scoped to server-session `church_id`. Cross-church follow graphs, public handles (`CommunityProfile`), and DMs belong in the separate Stage-2 Christian Social Platform. **Never expose giving, pledges, attendance records, pastoral care notes, discipline, household children, or unconsented contacts in social/ecosystem DTOs.**
+3. **Portable Modules & Shared Contracts:** Keep `src/modules/**` free of `next/*`, `react`, and `src/app/**` (export only via `index.ts`; Zod DTOs) and keep `_ekklesia/*` UI primitives reusable so they lift cleanly into workspace `packages/*` (`docs/07-backend-extraction.md`).
+4. **Calm, Craft-Led Social UX:** Keep modern craft (carousels, WebP blur-up variants, resumable uploads, fullscreen viewer, desktop side-by-side / phone bottom-sheet comment modal); reject rage/ML ranking (`showCounts` restrained/off on member posts; moderation first).
+5. **Sharp Domain Seams:** `UserAccount != Person != Membership != MinistryParticipation != CommunityProfile`; `Position != Appointment != RoleAssignment`; `ChurchTitle != SystemPermission`; `FinancialEvent != SettledJournalPost`.
+6. **Africa-First & Bilingual (`en` + `sw`):** Phones & slow links first (cursor pagination, lean DTOs), UTC storage / `Africa/Dar_es_Salaam` display, integer minor-unit money, E.164 phones, zero hard-coded UI strings, and tiny single-concern Conventional Commits.

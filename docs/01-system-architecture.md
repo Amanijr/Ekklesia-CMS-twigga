@@ -1,37 +1,39 @@
 # 01 — System Architecture
 
-**Status:** Accepted (pilot). **Audience:** coding agents and developers. **Read with:** `AGENTS.md`, `07-backend-extraction.md`.
+**Status:** Accepted (pilot + ecosystem backbone). **Audience:** coding agents and developers. **Read with:** `AGENTS.md`, `07-backend-extraction.md`, `13-ecosystem-and-social-platform-vision.md`.
 
 ## 1. Purpose
 
-Describe how the Church CMS is put together, so that every change fits the same shape. The shape has two goals:
+Describe how Ekklesia (`church-cms`) is put together so every change fits the same shape. The shape has three goals:
 
-1. **Pilot fast and cheap:** one deployable app on Vercel + Neon.
-2. **Grow without a rewrite:** clear boundaries so a dedicated backend can be extracted later.
+1. **Pilot fast and cheap:** one deployable modular monolith on Vercel + Neon.
+2. **Grow without a rewrite:** framework-free modules and `/api/v1` contracts so workspace `packages/*` and a dedicated backend can be extracted cleanly (`07-backend-extraction.md`).
+3. **Anchor the Ekklesia Christian platform ecosystem:** prove calm Stage-1 social primitives inside local congregations today and expose clean identity, verified church/ministry claims, and outbox events for companion platforms — foremost the **standalone Christian Social Media Platform** (`13-ecosystem-and-social-platform-vision.md`).
 
 ## 2. Context
 
 ```
- Church admins        Members            (Later) Social/community app,
- (phone / laptop)     (mostly phone)      mobile apps, integrations
-        │                  │                        │
-        └──────────┬───────┘                        │
-                   ▼                                │
-        ┌───────────────────────┐                   │
-        │  Next.js on Vercel    │                   │
-        │  • Admin UI           │                   │
-        │  • Member portal UI   │                   │
-        │  • REST API /api/v1 ◄─┼───────────────────┘
-        │  • Modules (services) │      (same API, scoped access)
-        └──────────┬────────────┘
-                   ▼
-        ┌───────────────────────┐
-        │  Neon PostgreSQL      │   Other services: file storage (S3-compatible),
-        │  (pooled connections) │   email / SMS / WhatsApp provider, error tracking
-        └───────────────────────┘
+ Church admins      Members          Platform ops     (Stage 2) Christian Social Platform,
+ (phone / laptop)   (mostly phone)   (/platform)       mobile apps & companion platforms
+        │                 │               │                         │
+        └─────────┬───────┴───────────────┘                         │
+                  ▼                                                 │
+        ┌─────────────────────────────────┐                         │
+        │  Next.js Modular Monolith       │                         │
+        │  • (admin), (member), (auth) UI │                         │
+        │  • /platform operator console   │                         │
+        │  • _ekklesia shared UI & compose│                         │
+        │  • REST API /api/v1 ◄───────────┼─────────────────────────┘
+        │  • Modules (framework-free)     │   (scoped API + OIDC + outbox events;
+        └─────────────────┬───────────────┘    strict parish privacy firewall)
+                          ▼
+        ┌─────────────────────────────────┐
+        │  Neon PostgreSQL (RLS)          │   Other services: media storage,
+        │  strict church_id isolation     │   email / SMS / WhatsApp, error tracking
+        └─────────────────────────────────┘
 ```
 
-Rule: **nothing but the app's backend layer talks to Neon.** The future social app, mobile apps and integrations use the API, never the database.
+Rule: **nothing but `church-cms`'s backend layer talks to the CMS PostgreSQL database.** The Stage-2 Christian Social Platform, mobile apps, and external integrations use `/api/v1` and `domain_event_outbox` — never the CMS database directly.
 
 ## 3. Architectural style
 
@@ -44,8 +46,8 @@ Rule: **nothing but the app's backend layer talks to Neon.** The future social a
 
 | Layer | Location | Responsibility | May call |
 | --- | --- | --- | --- |
-| Proxy (ex-middleware) | `src/proxy.ts` | Cheap early checks: redirect if no session cookie, locale routing, basic headers. **Not security.** | nothing in modules |
-| UI | `src/app/(admin)/**`, `src/app/(portal)/**`, `src/ui/**` | Screens and components. Reads data through the API or server components that call **services via the public API layer**. | API layer |
+| Proxy (ex-middleware) | `src/proxy.ts` | Cheap early checks: redirect if no session cookie, legacy `platform.*` subdomain redirect to `/platform`, locale routing, basic headers. **Not security.** | nothing in modules |
+| UI | `src/app/(admin)/**`, `src/app/(member)/**`, `src/app/(auth)/**`, `src/app/platform/**`, `src/app/_ekklesia/**` | Screens, shells, and portable design/compose/post-viewer primitives (`_ekklesia/*`). Reads/mutates data via `/api/v1`. | API layer |
 | API layer | `src/app/api/v1/**/route.ts` | HTTP concerns only: parse, build `Ctx`, validate (Zod), call a service, map to response, map errors. | services |
 | Services | `src/modules/<name>/service.ts` | Business rules, workflows, authorisation via policies, transactions, domain events. | repositories, other modules' public services |
 | Repositories | `src/modules/<name>/repository.ts` | Database queries with Drizzle. Always tenant-scoped. | `platform/db` |
@@ -57,55 +59,61 @@ Rule: **nothing but the app's backend layer talks to Neon.** The future social a
 
 ```
 church-cms/
-├── AGENTS.md
-├── docs/                         # these documents + api/ openapi.yaml later
-├── drizzle/                      # generated SQL migrations (never hand-edit applied ones)
+├── AGENTS.md                     # Next.js agent block + pointer to root /AGENTS.md
+├── docs/                         # OpenAPI spec, endpoint map, posting/feed plan, finance, pilot gates
+├── drizzle/                      # SQL migrations 0000–0059 (never hand-edit applied ones)
+├── messages/                     # en.json + sw.json (next-intl)
 ├── src/
 │   ├── app/
 │   │   ├── (admin)/              # church admin screens
-│   │   ├── (portal)/             # member portal screens
-│   │   └── api/v1/               # REST route handlers (thin)
-│   │       ├── auth/ people/ households/ memberships/ ministries/
-│   │       └── events/ attendance/ projects/ notifications/ ...
-│   ├── modules/                  # business modules (framework-free)
-│   │   └── people/
+│   │   ├── (member)/             # member parish portal + fullscreen feed/comment viewers
+│   │   ├── (auth)/               # sign-in, MFA verify, PIN reset, /register, /register-church, /activate*
+│   │   ├── platform/             # path-based platform operator console (/platform/*)
+│   │   ├── p/[id]/               # audience/share-policy gated post permalink
+│   │   ├── preview/[token]/      # 24h staff phone preview
+│   │   ├── _ekklesia/            # shared tokens, shells, UI kit, QuickPostShell, PostCardView
+│   │   └── api/v1/               # thin REST route handlers
+│   ├── modules/                  # framework-free business & Stage-1 social modules
+│   │   └── <module>/
 │   │       ├── index.ts          # the ONLY public surface of the module
 │   │       ├── service.ts
 │   │       ├── repository.ts
 │   │       ├── policies.ts       # who may do what
-│   │       ├── schemas.ts        # Zod request/response schemas (= future DTOs)
+│   │       ├── schemas.ts        # Zod request/response schemas (= portable DTOs)
 │   │       ├── mappers.ts        # row → response DTO
-│   │       ├── events.ts         # domain events this module emits
 │   │       ├── db-schema.ts      # Drizzle tables owned by this module
 │   │       └── __tests__/
-│   ├── platform/                 # db, config, logger, errors, audit, http, i18n
-│   ├── ui/                       # shared components
+│   ├── platform/                 # db, auth (Better Auth + Ctx), config, logger, errors, audit, http, i18n
 │   └── proxy.ts
-├── .nvmrc  .github/  eslint.config.*  drizzle.config.ts  package.json
+└── scripts/                      # migrations, bootstrap, OpenAPI generator, DB/HTTP smokes
 ```
 
-## 6. Module catalogue
+## 6. Module catalogue (`church-cms/src/modules/*`)
 
-| Module | Owns | Depends on |
+| Module | Owns | Role in CMS & Ecosystem |
 | --- | --- | --- |
-| `auth` | users, sessions, credentials, MFA, API clients | `platform` |
-| `churches` | churches (tenants), settings, branches/campuses | `platform` |
-| `access-control` | roles, permissions, role assignments, policy helpers | `churches`, `auth` |
-| `people` | person records, contact details, consents | `access-control` |
-| `households` | households, relationships, guardians | `people` |
-| `membership` | membership status, history, class/process steps | `people`, `churches` |
-| `organisation` | organisational units, positions, appointments | `people`, `churches` |
-| `ministries` | ministries, ministry members, leaders | `people`, `organisation` |
-| `events` | events, registrations | `people`, `ministries` |
-| `attendance` | sessions, attendance records | `events`, `people` |
-| `projects` | projects, participants, tasks | `people`, `ministries` |
-| `communications` | announcements, message templates | `people` |
-| `notifications` | in-app/SMS/email/WhatsApp delivery, preferences | `communications` |
-| `audit` | append-only audit trail | `platform` |
+| `churches` | churches (tenants), settings, venues, configuration (`DEC-033`) | Tenant root & institutional church identity |
+| `access-control` | roles, permissions, scoped role assignments, leadership invites, policies | RBAC & scoped parish authority |
+| `people` | adult person records, contacts, consents, directory opt-in | Operational parish identity |
+| `households` | households, adult relationships, `HouseholdChild` records | Family & guardian structure |
+| `membership` | membership lifecycle, applications, member join requests (`/register`) | Verified church membership seam |
+| `organisation` | offices/departments, ministries, life groups, programmes, positions, appointments | Organisational & leadership structure |
+| `ministries` | ministry rosters, leaders, participation & join-request queues | Ministry group seam |
+| `governance` | dual-control approvals, temporary SP delegations, minutes, leadership reports | Parish governance & oversight |
+| `events` | events, posters, registrations, Sunday attendance sessions, QR check-in, absence notices, corrections | Gatherings & attendance |
+| `pastoral` | sermons/devotionals/studies, studio composer, `post-as`, templates, live-edit, reactions/comments/library, `/p/{id}` sharing | Official church publishing & Stage-1 social engagement |
+| `member-home` | `UnifiedPost` / `MemberFeedItem` mappers, cursor feed, Spiritual Growth & My Church readers | Unified post contract (`community_post` reserved) |
+| `member-posts` | moderated member UGC, eligibility/hold checks, reactions, comments, safety reports | Stage-1 community UGC & trust/safety seed |
+| `media` | `media_assets`, resumable upload sessions, WebP variants (`thumb`, `card`, `full`), `blurDataUrl` | Bandwidth-aware social & document media pipeline |
+| `member-services` | member onboarding, self-service profile & care/request helpers | Member self-service |
+| `messaging` | church/unit announcements, SMS & WhatsApp templates, blasts, notification delivery | Operational parish messaging |
+| `finance` | CoA, funds, fiscal years, double-entry journals, budgets, offerings, expenses, cashbook/reconcile, pledges, fundraising projects | Restricted church accounting (strictly CMS-private) |
+| `giving` | member gift history, downloadable PDF statements, finance queries | Member stewardship view (strictly CMS-private) |
+| `partnerships` | recurring/covenant partnership commitments & verification into ledger | Stewardship partnerships (strictly CMS-private) |
+| `imports` / `exports` | validated Excel/CSV member imports & permission-gated CSV exports | Operational data interchange |
+| `platform` / `platform-ops` | `domain_event_outbox`, idempotency, `/register-church` review & provisioning, health, security findings, cross-tenant audit & support | Ecosystem & operator control plane |
 
-Giving/offerings (mobile money) is **not** in the pilot. When added, it becomes its own module with the strictest data class (see `04-security.md`).
-
-Check the catalogue before creating a module. A new module needs a `docs(architecture):` commit first.
+Live mobile-money wallet webhooks (M-Pesa, Tigo Pesa, Airtel Money) plug into `finance` / `giving` next via idempotent webhook handlers. Check this catalogue before creating a new module; a new module needs a `docs(arch):` commit first.
 
 ## 7. Request lifecycle
 
@@ -171,6 +179,11 @@ For `POST /api/v1/people`:
 Microservices · Kubernetes · GraphQL · WebSockets/real-time · message brokers · Server Actions for business logic · multi-region · custom auth/crypto · running long jobs inside request handlers.
 Each can be reconsidered through an ADR when real need appears.
 
-## 14. Future shape
+## 14. Future shape & ecosystem extraction
 
-When the triggers in `07-backend-extraction.md` are met, `src/modules/*` becomes a workspace package set and a dedicated NestJS (or similar) service serves `/api/v1` behind the same contract. The Next.js app then becomes a pure frontend. Nothing in this document should make that move hard; if a change would, stop and ask.
+When the triggers in `07-backend-extraction.md` or Stage-2 ecosystem work (`13-ecosystem-and-social-platform-vision.md`) arrive:
+- `src/modules/*` and reusable `_ekklesia/*` social/UI primitives lift into workspace `packages/*`.
+- A dedicated backend service can host `/api/v1` behind the exact same Zod/OpenAPI contracts.
+- Companion platforms — foremost the **standalone Christian Social Media Platform** — authenticate via Ekklesia OIDC/OAuth scopes and consume consent-gated church/ministry claims and `domain_event_outbox` events without ever touching the CMS database or restricted parish records.
+
+Nothing in a day-to-day change may make that extraction or privacy boundary harder; if a change would, stop and ask.

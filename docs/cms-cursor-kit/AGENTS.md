@@ -1,5 +1,7 @@
 # AGENTS.md — Church Management System (CMS)
 
+> **Historical Starter Kit — Superseded for Active Engineering:** This folder (`docs/cms-cursor-kit/`) is the original pre-implementation BA & discovery starter kit. Active engineering and AI coding agents **must** follow repository-root [`/AGENTS.md`](../../AGENTS.md), [`/docs/AGENTS.md`](../AGENTS.md), and [`/docs/13-ecosystem-and-social-platform-vision.md`](../13-ecosystem-and-social-platform-vision.md) (`DEC-035`).
+
 ## 1. Mission
 
 Help deliver a reliable, secure and usable Church Management System, beginning with a practical single-church pilot for CrossLife Mission Network. Work as a disciplined business analyst, product planner and software engineering agent. Protect the integrity of business requirements and the maintainability of the product.

@@ -1,81 +1,75 @@
-# 05 — Social Extension Map
+# 05 — Social Extension Map (Two-Stage Architecture)
 
-**Status:** Reserved future product boundary (not MVP implementation)  
-**Decision:** DEC-005 — social/community app deferred; preserve integration foundations.
+**Status:** Active boundary — Stage-1 Congregation Social shipped in `church-cms`; Stage-2 Cross-Church Christian Social Media Platform reserved as a separate ecosystem app.  
+**Decision:** `DEC-035` (refining `DEC-005`).  
+**Canonical reference:** [`docs/13-ecosystem-and-social-platform-vision.md`](../../13-ecosystem-and-social-platform-vision.md).
 
-## 1. Rule
+## 1. Two-Stage Rule
 
-Do **not** create feed, friendship, DM, reaction, story, or comment tables in the MVP schema.  
-Do design MVP entities so a future social app can reference them by **stable ID via `/api/v1`**, without sharing the database.
+1. **Stage 1 — Congregation Social Layer (inside `church-cms`, shipped):** Parish-scoped (`church_id` + RLS) social media modules (`member-home`, `member-posts`, `pastoral` engagement & `/p/{id}` sharing, `media` WebP variants & upload sessions, `_ekklesia/compose`, `_ekklesia/member-surfaces`, `FeedPostViewer`, `PostDetailModal`) deliberately seed and prove calm social mechanics inside local churches.
+2. **Stage 2 — Cross-Church Christian Social Media Platform (separate app & data store):** Cross-church social graphs (`CommunityProfile`, handles, follow/connection edges, DMs/group chats, stories/live, cross-church discovery) **must not** be added as tenant tables inside `church-cms`. They live in a separate application that integrates with Ekklesia by **stable UUIDs, scoped `/api/v1` DTOs, OAuth/OIDC claims, and `domain_event_outbox`** — never by sharing the CMS database.
 
 ```mermaid
 flowchart LR
-  subgraph cmsMvp [CMS_MVP]
+  subgraph cms [Ekklesia_CMS_Stage_1]
+    UserAcc[UserAccount]
     Person
     Membership
     OrgUnit
-    Event
-    Project
+    EventAndProject["Event / Project"]
     Consent
-    MediaMeta[MediaAsset]
+    ParishSocial["Stage-1 Social Modules (UnifiedPost, member_posts, pastoral, media_assets)"]
+    Outbox[DomainEventOutbox]
   end
-  subgraph futureSocial [Future_Social_App]
+  subgraph stage2Social [Christian_Social_Platform_Stage_2]
     CommunityProfile
-    FeedPost
-    Chat
-    Reactions
+    CrossChurchGraph["Follow / Faith Graph"]
+    SocialFeed["Cross-Church Feed & Syndicated Church Posts"]
+    Chat["DMs & Fellowship Groups"]
   end
-  Person -->|"person_id via API"| CommunityProfile
-  OrgUnit -->|"group context via API"| FeedPost
-  Event -->|"event_id via API"| FeedPost
-  Consent -->|"visibility"| CommunityProfile
+  UserAcc -->|"SSO / OIDC scopes"| CommunityProfile
+  Membership -->|"consent-gated verified badge"| CommunityProfile
+  OrgUnit -->|"ministry/page identity via API"| SocialFeed
+  EventAndProject -->|"event_id via API"| SocialFeed
+  ParishSocial -->|"opted-in /p/id & UnifiedPost package"| SocialFeed
+  Outbox -->|"verified lifecycle events"| stage2Social
+  Consent -->|"deny-by-default visibility"| CommunityProfile
 ```
 
-## 2. MVP seams that must stay stable
+## 2. Ecosystem seams that must stay stable
 
-| Seam | Why social needs it |
+| Seam in `church-cms` | Why Stage-2 Christian Social & companion platforms need it |
 |---|---|
-| Global `Person` + `UserAccount` | One identity across CMS and community |
-| Church tenancy | Isolate communities per church |
-| Membership status | Gate who may join social features |
-| Ministry / unit participation | Group membership foundation |
-| Event + Project IDs | Attach posts/check-ins to church life |
-| Consent + CommunicationPreference + directory_opt_in | Deny-by-default visibility |
-| Notification abstraction | Social notifications later |
-| MediaAsset metadata | Profile photo / later media |
-| DomainEventOutbox | `people.person.updated`, `membership.member.activated`, etc. |
-| Scoped OAuth / API clients | Social app gets least-privilege scopes |
+| Global `users` (Better Auth) vs. tenant `people` | One Ekklesia login across parish portal and ecosystem apps |
+| `churches` + `/platform` verification | Institutional trust root for verified church & pastor/ministry pages |
+| `memberships` & `participations` | Consent-gated verified affiliation claims (revoked automatically via outbox if ended) |
+| `UnifiedPost` / `MemberFeedItem` (`member-home`) | Shared post DTO contract (`pastoral`, `announcement`, `member_post`, reserved `community_post`) |
+| `media_assets` variants (`thumb`, `card`, `full`, `blurDataUrl`) | Bandwidth-aware media rendering across parish and social clients |
+| `member-posts` moderation & `member_post_reports` | Proven Christian trust, hold-detection, and community safety patterns |
+| `Consent` + `directory_opt_in` | Deny-by-default cross-surface visibility |
+| `domain_event_outbox` | Async cross-app integration without shared DB coupling |
 
-## 3. Member profile ≠ community profile
+## 3. Operational parish profile != cross-church `CommunityProfile`
 
-| MVP (CMS) | Future (Social) |
+| `church-cms` (Parish-Scoped) | Christian Social Platform (Cross-Church) |
 |---|---|
-| Operational person + directory opt-in | `CommunityProfile` (handle, bio, social visibility) |
-| Church membership | Social eligibility derived from membership via API |
-| Ministry participation | Optional group feeds |
+| Operational `Person` + `directory_opt_in` (`DEC-014`) | `CommunityProfile` (`@handle`, public bio, cross-church visibility) |
+| `Membership` + `MinistryParticipation` (`church_id`) | Optional consent-gated verified church/ministry badge via API |
+| Chronological parish & ministry `UnifiedPost` feed | Cross-church feed, creator/ministry channels, follow graph, DMs |
 
-Do not overload Membership rows with social bio fields.
+Do **not** overload `people` or `memberships` with cross-church `@handle`, follower counts, or public social bios.
 
-## 4. Reserved future entities (document only)
+## 4. Entities reserved exclusively for Stage-2 Christian Social Platform
 
-- CommunityProfile  
-- Post / FeedItem  
-- Comment  
-- Reaction  
-- Friendship / Follow  
-- Conversation / Message  
-- Story  
-- ModerationAction  
-- Social-specific notification preferences  
+- `CommunityProfile` (handles, cross-church bio, follower visibility)
+- `Follow` / `Connection` graph (member-to-member, member-to-church/ministry across tenants)
+- `Conversation` / `DirectMessage` / cross-church group chat
+- Cross-church `Story` / live stream rooms / topic discovery
+- Platform-wide cross-church trust & safety moderation queues
 
-## 5. Anti-patterns
+## 5. Non-negotiable privacy firewall (anti-patterns)
 
-- Shared Neon database between CMS and social deployables  
-- Social tables “temporarily” added to MVP migrations  
-- Returning Restricted CMS fields (giving, pastoral, phones) to social clients  
-- Using Server Actions in CMS for social business ops  
-
-## 6. Design checklist (when touching MVP entities)
-
-Ask: *Can the social app reference this by stable ID without reading our tables?*  
-If yes, keep the API/DTO boundary clean. If the change would force social to join CMS tables, stop and redesign.
+- **Never** share the CMS Neon/PostgreSQL database with the Stage-2 social deployable.
+- **Never** expose giving, tithes, offerings, pledges, project commitments, partnerships, attendance history, absence notices, pastoral care notes, governance/discipline records, `HouseholdChild` minors, or unconsented phone/email contacts to social or ecosystem clients.
+- **Never** use Next.js Server Actions for business operations; keep `/api/v1` + Zod DTOs authoritative.
+- **Never** import `next/*`, `react`, or `src/app/**` inside `src/modules/**` — keep modules ready for `packages/*` extraction (`docs/07-backend-extraction.md`).

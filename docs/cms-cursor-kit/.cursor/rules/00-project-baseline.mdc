@@ -1,7 +1,9 @@
 ---
-description: Church Management System (CMS) baseline scope, business context and non-negotiable project rules
-alwaysApply: true
+description: Historical Phase-0 discovery baseline (superseded by root .cursor/rules/00-ekklesia-ecosystem-philosophy.mdc and /AGENTS.md)
+alwaysApply: false
 ---
+
+> **Superseded for active work:** Always follow repository-root `/AGENTS.md`, `/docs/AGENTS.md`, `/docs/13-ecosystem-and-social-platform-vision.md`, and `.cursor/rules/00-ekklesia-ecosystem-philosophy.mdc`.
 
 Follow the root `AGENTS.md`, `PROJECT_CONTEXT.md` and `DECISIONS.md`.
 

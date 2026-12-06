@@ -8,13 +8,16 @@
 
 | Area | Artifact / command | Status |
 |---|---|---|
-| Migration rehearsal | `pnpm db:rehearse` → `REHEARSAL_OK` | Pass (local) |
+| Migration rehearsal | `pnpm db:rehearse` → `REHEARSAL_OK` | Schema at `0059` (60 migrations); **follow-up:** update `EXPECTED_MIGRATIONS` (`20` → `60`) in `scripts/migrate-rehearsal.mjs` |
 | Backup / restore check | included in `db:rehearse` | Pass (local) |
-| Ops readiness | `pnpm pilot:ops-check` → `PILOT_OPS_OK` | Pass (local; HTTP optional) |
-| Person-scoped RLS hardening | migration `0007_rls_stage5_person_scoped` | Applied |
-| UAT script | [UAT_CHECKLIST.md](./UAT_CHECKLIST.md) | Draft for CrossLife reps |
-| Auth decision | ADR-0002 Better Auth (C) | **Accepted** — member PIN (email/phone); admin OTP MFA |
-| Platform operator console | ADR-0003 · path `/platform` · migration `0018` | **Implemented** — overview, security, audit, access, growth, fault, churches (legacy subdomain redirects via `src/proxy.ts`) |
+| Ops readiness | `pnpm pilot:ops-check` → `PILOT_OPS_OK` | **Follow-up:** update `EXPECTED_MIGRATIONS` (`20` → `60`) in `scripts/pilot-ops-check.mjs` |
+| Bilingual i18n parity | `pnpm i18n:check` (`en.json` + `sw.json`) | Pass |
+| OpenAPI & endpoint map | `pnpm openapi:generate` → `docs/api/ENDPOINT_MAP.md` | **Follow-up:** regenerate to sync all 362 `/api/v1` route handlers |
+| Person-scoped & post-Stage-4 RLS | `0007_rls_stage5_person_scoped` + module RLS migrations through `0059` | Applied |
+| UAT script | [UAT_CHECKLIST.md](./UAT_CHECKLIST.md) | Updated through finance, attendance, onboarding & feed slices |
+| Auth & onboarding | ADR-0002 Better Auth + `DEC-032` (`/register`, `/register-church`) | **Implemented** — member PIN (email/phone); admin PIN + OTP MFA; reviewed tenant provisioning |
+| Stage-1 parish social & ecosystem seam | `DEC-035` · [Posting & Feed Plan](./POSTING_AND_FEED_IMPLEMENTATION_PLAN.md) · [`13-ecosystem-and-social-platform-vision.md`](../../docs/13-ecosystem-and-social-platform-vision.md) | **Implemented** through Phase E (`UnifiedPost`, `member-posts`, studio, media variants, fullscreen viewer & comment modal) |
+| Platform operator console | ADR-0003 · path `/platform` · migration `0018`+ | **Implemented** — overview, applications, churches, security, audit, access, growth, monitoring, integrations, support, fault |
 | Training / support | TBD with CrossLife admin | Not started |
 | Defect triage process | Use GitHub/issue tracker during UAT | Not started |
 | Legal / PDPA pre-launch | Lawyer confirm Tanzania PDPA obligations (`04-security` §5) | Owner |

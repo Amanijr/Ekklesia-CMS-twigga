@@ -39,7 +39,9 @@ A configurable Church Management System that helps churches organise their struc
 | Announcements | View relevant church announcements |
 | Notifications | Receive operational updates and registration/approval outcomes |
 
-### 2.3 Future community application — deferred
+### 2.3 Future community application — deferred (updated by DEC-035)
+
+> **Evolution note (`DEC-035`):** Core CMS Stages 1–4 have shipped. Ekklesia now implements **Stage-1 parish-scoped social modules** (`member-home` unified feed, `member-posts` moderated UGC, `pastoral` engagement/sharing, `media` variants, and `_ekklesia` compose/viewer UI) inside `church-cms`, while **Stage-2 cross-church social networking** (handles, follow graph, DMs, cross-church discovery) remains a **separate Christian Social Media Platform** built on Ekklesia's `/api/v1` identity and trust backbone. See [`docs/13-ecosystem-and-social-platform-vision.md`](../../../13-ecosystem-and-social-platform-vision.md) and [`05_SOCIAL_EXTENSION_MAP.md`](../04_domain_and_data/05_SOCIAL_EXTENSION_MAP.md).
 
 The future social application may include a church-wide feed, member-generated posts, comments, reactions, member connections, direct messages, group chats, stories, media sharing and richer community interaction.
 
