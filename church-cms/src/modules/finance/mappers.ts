@@ -83,7 +83,12 @@ export function toFinancialYearResponse(row: Year) {
 }
 export function toOfferingResponse(
   row: Offering,
-  opts?: { includePersonId?: boolean },
+  opts?: {
+    includePersonId?: boolean;
+    recordedByName?: string | null;
+    verifiedByName?: string | null;
+    rejectedByName?: string | null;
+  },
 ) {
   const includePersonId = opts?.includePersonId ?? false;
   return {
@@ -101,10 +106,18 @@ export function toOfferingResponse(
     amountMinor: row.amountMinor,
     currency: row.currency,
     note: row.note,
+    attachmentMediaId: row.attachmentMediaId,
     status: row.status,
     journalId: row.journalId,
+    createdBy: row.createdBy,
+    recordedByName: opts?.recordedByName ?? null,
     verifiedAt: row.verifiedAt?.toISOString() ?? null,
+    verifiedBy: row.verifiedBy,
+    verifiedByName: opts?.verifiedByName ?? null,
+    verificationNote: row.verificationNote,
     rejectedAt: row.rejectedAt?.toISOString() ?? null,
+    rejectedBy: row.rejectedBy,
+    rejectedByName: opts?.rejectedByName ?? null,
     rejectionReason: row.rejectionReason,
   };
 }

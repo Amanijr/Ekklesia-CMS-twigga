@@ -2,6 +2,7 @@ export {
   appointmentRequests,
   meetingMinutes,
   savedReports,
+  workflowNotifications,
 } from './db-schema';
 export {
   APPROVAL_SUBJECT_TYPES,
@@ -17,6 +18,9 @@ export {
 } from './constants';
 export {
   createExpenseBodySchema,
+  updateExpenseBodySchema,
+  submitApprovalBodySchema,
+  cancelApprovalBodySchema,
   payExpenseBodySchema,
   listApprovalsQuerySchema,
   listExpensesQuerySchema,
@@ -31,6 +35,9 @@ export {
   createMeetingMinutesBodySchema,
   createSavedReportBodySchema,
   type CreateExpenseBody,
+  type UpdateExpenseBody,
+  type SubmitApprovalBody,
+  type CancelApprovalBody,
   type PayExpenseBody,
   type ListApprovalsQuery,
   type DecideApprovalBody,
@@ -45,10 +52,13 @@ export {
 } from './schemas';
 export {
   createExpense,
+  updateExpense,
   submitExpense,
   payExpense,
   postExpense,
   listApprovalRequests,
+  getApprovalRequestDetail,
+  withdrawApprovalRequest,
   listExpenses,
   decideApproval,
   listReportCatalogue,
@@ -69,3 +79,16 @@ export {
   listSavedReports,
   runSavedReport,
 } from './service';
+export {
+  approverPermissionsForSubject,
+  canActorDecideSubject,
+  emitWorkflowNotifications,
+  findUsersWithAnyPermission,
+  listWorkflowNotifications,
+  markWorkflowNotificationsRead,
+  markWorkflowNotificationsReadSchema,
+  resolveChurchUserNames,
+  type MarkWorkflowNotificationsReadBody,
+  type WorkflowNotificationTone,
+} from './workflow-notifications';
+

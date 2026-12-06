@@ -384,6 +384,7 @@ export async function insertOffering(
     reference: body.reference,
     personId: body.personId,
     note: body.note,
+    attachmentMediaId: body.attachmentMediaId,
     status: 'recorded',
     createdBy: ctx.actor.userAccountId,
     updatedBy: ctx.actor.userAccountId,
@@ -391,10 +392,71 @@ export async function insertOffering(
   return id;
 }
 
+export async function updateOffering(
+  db: Db,
+  ctx: Ctx,
+  offeringId: string,
+  patch: {
+    serviceDate?: string;
+    amountMinor?: number;
+    currency?: string;
+    fundId?: string | null;
+    incomeAccountId?: string | null;
+    depositAccountId?: string | null;
+    categoryId?: string | null;
+    financialAccountId?: string | null;
+    paymentMethod?: string | null;
+    reference?: string | null;
+    note?: string | null;
+    attachmentMediaId?: string | null;
+    resubmit?: boolean;
+  },
+) {
+  const now = new Date();
+  await db
+    .update(offerings)
+    .set({
+      ...(patch.serviceDate !== undefined ? { serviceDate: patch.serviceDate } : {}),
+      ...(patch.amountMinor !== undefined ? { amountMinor: patch.amountMinor } : {}),
+      ...(patch.currency !== undefined ? { currency: patch.currency } : {}),
+      ...(patch.fundId !== undefined ? { fundId: patch.fundId } : {}),
+      ...(patch.incomeAccountId !== undefined
+        ? { incomeAccountId: patch.incomeAccountId }
+        : {}),
+      ...(patch.depositAccountId !== undefined
+        ? { depositAccountId: patch.depositAccountId }
+        : {}),
+      ...(patch.categoryId !== undefined ? { categoryId: patch.categoryId } : {}),
+      ...(patch.financialAccountId !== undefined
+        ? { financialAccountId: patch.financialAccountId }
+        : {}),
+      ...(patch.paymentMethod !== undefined
+        ? { paymentMethod: patch.paymentMethod }
+        : {}),
+      ...(patch.reference !== undefined ? { reference: patch.reference } : {}),
+      ...(patch.note !== undefined ? { note: patch.note } : {}),
+      ...(patch.attachmentMediaId !== undefined
+        ? { attachmentMediaId: patch.attachmentMediaId }
+        : {}),
+      ...(patch.resubmit
+        ? {
+            status: 'recorded',
+            rejectedAt: null,
+            rejectedBy: null,
+            rejectionReason: null,
+          }
+        : {}),
+      updatedBy: ctx.actor.userAccountId,
+      updatedAt: now,
+    })
+    .where(and(eq(offerings.id, offeringId), eq(offerings.churchId, ctx.churchId)));
+}
+
 export async function markOfferingVerified(
   db: Db,
   ctx: Ctx,
   offeringId: string,
+  note?: string,
 ) {
   const now = new Date();
   await db
@@ -403,6 +465,7 @@ export async function markOfferingVerified(
       status: 'verified',
       verifiedAt: now,
       verifiedBy: ctx.actor.userAccountId,
+      verificationNote: note ?? null,
       rejectedAt: null,
       rejectedBy: null,
       rejectionReason: null,
