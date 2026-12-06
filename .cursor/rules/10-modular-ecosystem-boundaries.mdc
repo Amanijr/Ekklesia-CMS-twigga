@@ -1,0 +1,21 @@
+---
+description: Module portability, UnifiedPost contract reuse, and privacy boundaries when editing church-cms source code
+globs: church-cms/src/**
+alwaysApply: false
+---
+
+# Modular & Ecosystem Boundaries (`church-cms/src/**`)
+
+Read `docs/13-ecosystem-and-social-platform-vision.md` and `docs/01-system-architecture.md` when adding or changing modules, APIs, or social/feed UI.
+
+## Module & API Rules
+
+- **Framework-free domain modules:** Files under `church-cms/src/modules/**` must never import `next/*`, `react`, or `@/app/**`. Expose a module's public API **only** through `src/modules/<name>/index.ts`. Never query another module's tables directly; call its exported service or emit via `domain_event_outbox`.
+- **Thin `/api/v1` handlers only:** Route handlers in `src/app/api/v1/**/route.ts` parse/validate with Zod, build `Ctx` from the server session, call a service, and return DTOs (never raw DB rows, never Next.js Server Actions for business ops).
+- **Strict `church_id` isolation:** Derive `church_id` exclusively from server `Ctx` (+ RLS). Return `404` (never `403`) when an entity belongs to another tenant.
+
+## Social & Portable Surface Rules
+
+- **Reuse the unified post & media pipeline:** Feed/post features must map onto `UnifiedPost` / `MemberFeedItem` (`src/modules/member-home`), reuse `media_assets` variants (`thumb`, `card`, `full`, `blurDataUrl`), and reuse `_ekklesia/compose` (`QuickPostShell`) + `_ekklesia/member-surfaces` (`PostCardView`) + `(member)/_shared/post-card` (`FeedPostViewer`, `PostDetailModal`) rather than inventing parallel post cards or composers.
+- **Do not leak parish PII or cross-church graphs into CMS tables:** Never add cross-church follower graphs/handles onto `people` or `memberships`, and never include giving, attendance, pastoral notes, children, or unconsented phone/email fields in feed, directory, `/p/{id}`, or ecosystem payloads.
+- **i18n parity:** Every new user-facing key must be added to both `church-cms/messages/en.json` and `church-cms/messages/sw.json` (`pnpm i18n:check`).
