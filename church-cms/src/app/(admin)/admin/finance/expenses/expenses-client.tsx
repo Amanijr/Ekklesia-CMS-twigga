@@ -3,10 +3,14 @@
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { apiFetch, useRole } from '@/app/_ekklesia/session';
+import { apiFetch, useRole, useSession } from '@/app/_ekklesia/session';
+import { Icon } from '@/app/_ekklesia/icons';
 import {
+  Badge,
   Button,
   buttonClassName,
+  Dialog,
+  DialogFooter,
   Field,
   Input,
   PageHeader,
@@ -27,7 +31,14 @@ import {
   useToast,
 } from '@/app/_ekklesia/ui';
 import type { Fund, OrganisationalUnit } from '../../../_lib/api-types';
-import { FormDialog, ListState, useRowAction } from '../../../_components/kit';
+import {
+  EvidenceDropzone,
+  EvidencePreview,
+  LifecycleStepper,
+  notifyWorkflowChanged,
+  SubmissionChecklistDialog,
+} from '../../../_components/approval-lifecycle';
+import { FormDialog, ListState } from '../../../_components/kit';
 import { errorMessage, todayLocalIso, toMinorUnits } from '../../../_lib/errors';
 import { formatDate, formatMoney } from '../../../_lib/format';
 import { useApiList } from '../../../_lib/use-api-list';
@@ -36,6 +47,14 @@ import type { Expense } from './expense-types';
 
 const FILTERS = ['all', 'draft', 'pending_approval', 'approved', 'posted', 'rejected'] as const;
 type Filter = (typeof FILTERS)[number];
+
+const PAYMENT_METHODS = [
+  'cash',
+  'bank_transfer',
+  'mobile_money',
+  'cheque',
+  'other',
+] as const;
 
 const TONE = {
   draft: 'neutral',
@@ -48,9 +67,17 @@ const TONE = {
 export function ExpensesClient(): React.ReactElement {
   const t = useTranslations('AdminPages');
   const tf = useTranslations('AdminFinance');
+  const tl = useTranslations('ApprovalLifecycle');
+  const tCommon = useTranslations('Common');
   const { can } = useRole();
+  const { church } = useSession();
+  const { push } = useToast();
+
   const canRequest = can('disbursements:request');
   const canPay = can('disbursements:pay');
+  const receiptThresholdMinor =
+    church?.config?.thresholds?.expenseReceiptRequiredMinMinor ?? null;
+
   const [filter, setFilter] = useState<Filter>('all');
   const expenses = useApiList<Expense>(
     `/api/v1/expenses?limit=100${filter === 'all' ? '' : `&status=${filter}`}`,
@@ -58,18 +85,19 @@ export function ExpensesClient(): React.ReactElement {
   const accounts = useApiList<Account>('/api/v1/accounts');
   const funds = useApiList<Fund>('/api/v1/funds');
   const units = useApiList<OrganisationalUnit>('/api/v1/organisational-units?limit=100');
-  const [creating, setCreating] = useState(false);
-  const [addingSupplier, setAddingSupplier] = useState(false);
-  const { push } = useToast();
-  const tCommon = useTranslations('Common');
-  const { busyKey, run } = useRowAction();
-  const [submitBusyId, setSubmitBusyId] = useState<string | null>(null);
   const suppliers = useApiList<{
     id: string;
     code: string;
     name: string;
     status: string;
   }>('/api/v1/suppliers?limit=100');
+
+  const [creating, setCreating] = useState(false);
+  const [editing, setEditing] = useState<Expense | null>(null);
+  const [submittingExpense, setSubmittingExpense] = useState<Expense | null>(null);
+  const [payingExpense, setPayingExpense] = useState<Expense | null>(null);
+  const [previewExpense, setPreviewExpense] = useState<Expense | null>(null);
+  const [addingSupplier, setAddingSupplier] = useState(false);
 
   const accountById = useMemo(
     () => new Map(accounts.items.map((a) => [a.id, a])),
@@ -93,49 +121,6 @@ export function ExpensesClient(): React.ReactElement {
         return tf('statusRejected');
       default:
         return status;
-    }
-  };
-
-  const act = async (e: Expense, action: 'submit' | 'pay'): Promise<void> => {
-    if (action === 'pay') {
-      const ok = await run(
-        `${e.id}:pay`,
-        () => apiFetch(`/api/v1/expenses/${e.id}/pay`, { method: 'POST', json: {} }),
-        {
-          success: tf('expensePaid'),
-          detail: tf('expensePaidDetail'),
-          failure: tf('couldNotPayExpense'),
-        },
-      );
-      if (ok) void expenses.reload();
-      return;
-    }
-
-    if (busyKey !== null || submitBusyId !== null) return;
-    setSubmitBusyId(e.id);
-    try {
-      const result = await apiFetch<{ autoApproved?: boolean }>(
-        `/api/v1/expenses/${e.id}/submit`,
-        { method: 'POST' },
-      );
-      push({
-        tone: 'success',
-        title: result.autoApproved
-          ? tf('expenseAutoApproved')
-          : tf('submittedForApproval'),
-        message: result.autoApproved
-          ? tf('expenseAutoApprovedDetail')
-          : tf('submittedForApprovalDetail'),
-      });
-      void expenses.reload();
-    } catch (err) {
-      push({
-        tone: 'danger',
-        title: tf('couldNotSubmit'),
-        message: errorMessage(err, tCommon('pleaseTryAgain')),
-      });
-    } finally {
-      setSubmitBusyId(null);
     }
   };
 
@@ -215,76 +200,125 @@ export function ExpensesClient(): React.ReactElement {
                 </TR>
               </THead>
               <TBody>
-                {expenses.items.map((e) => (
-                  <TR key={e.id}>
-                    <TD>
-                      <div className="font-medium text-foreground">{e.purpose}</div>
-                      {e.organisationalUnitId ? (
-                        <div className="text-xs text-muted-foreground">
-                          {unitById.get(e.organisationalUnitId)?.name ?? ''}
+                {expenses.items.map((e) => {
+                  const hasAnyProof = Boolean(
+                    e.attachmentMediaId || e.paymentAttachmentMediaId,
+                  );
+                  const feedback = e.latestApproval;
+                  const showFeedbackNote =
+                    feedback?.note &&
+                    (e.status === 'rejected' ||
+                      (e.status === 'draft' &&
+                        feedback.approvalStatus === 'changes_requested'));
+
+                  return (
+                    <TR key={e.id}>
+                      <TD>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-medium text-foreground">
+                            {e.purpose}
+                          </span>
+                          {hasAnyProof ? (
+                            <button
+                              type="button"
+                              onClick={() => setPreviewExpense(e)}
+                              className="inline-flex items-center gap-1 rounded-full bg-[color:var(--success-soft)] px-2 py-0.5 text-[11px] font-medium text-[color:var(--success-ink)] hover:opacity-85"
+                            >
+                              <Icon name="paperclip" size={11} />
+                              <span>{tl('viewProof')}</span>
+                            </button>
+                          ) : e.status === 'draft' ||
+                            e.status === 'pending_approval' ? (
+                            <Badge tone="gold">{tl('evidenceMissingBadge')}</Badge>
+                          ) : null}
                         </div>
-                      ) : null}
-                      {e.attachmentMediaId ? (
-                        <a
-                          href={`/api/v1/media/${e.attachmentMediaId}/content`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="text-xs text-brand-gold underline-offset-2 hover:underline"
-                        >
-                          {tf('viewAttachment')}
-                        </a>
-                      ) : null}
-                    </TD>
-                    <TD className="text-sm">{formatDate(e.expenseDate)}</TD>
-                    <TD className="text-right tabular-nums">
-                      {formatMoney(e.amountMinor, e.currency)}
-                    </TD>
-                    <TD className="hidden text-xs text-muted-foreground lg:table-cell">
-                      {e.accountId ? accountLabel(accountById.get(e.accountId)) : tf('noExpenseAccount')}
-                      <br />
-                      {e.paymentAccountId
-                        ? tf('fromAccount', {
-                            account: accountLabel(accountById.get(e.paymentAccountId)),
-                          })
-                        : tf('noPaymentAccount')}
-                    </TD>
-                    <TD>
-                      <StatusPill tone={TONE[e.status]}>{statusLabel(e.status)}</StatusPill>
-                    </TD>
-                    <TD className="text-right">
-                      {canRequest && e.status === 'draft' ? (
-                        <Button
-                          size="sm"
-                          loading={submitBusyId === e.id}
-                          disabled={busyKey !== null || submitBusyId !== null}
-                          onClick={() => void act(e, 'submit')}
-                        >
-                          {tf('submit')}
-                        </Button>
-                      ) : canPay && e.status === 'approved' && !e.journalId ? (
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          loading={busyKey === `${e.id}:pay`}
-                          disabled={
-                            busyKey !== null ||
-                            submitBusyId !== null ||
-                            !e.accountId ||
-                            !e.paymentAccountId
-                          }
-                          title={
-                            !e.accountId || !e.paymentAccountId
-                              ? tf('setBothAccountsToPost')
-                              : tf('payExpenseTitle')
-                          }
-                          onClick={() => void act(e, 'pay')}
-                        >
-                          {tf('pay')}
-                        </Button>
-                      ) : null}
-                    </TD>
-                  </TR>
-                ))}
+
+                        {e.organisationalUnitId ? (
+                          <div className="text-xs text-muted-foreground">
+                            {unitById.get(e.organisationalUnitId)?.name ?? ''}
+                          </div>
+                        ) : null}
+
+                        {showFeedbackNote ? (
+                          <div className="mt-1.5 rounded-md border border-amber-300/70 bg-amber-50/80 px-2.5 py-1.5 text-xs text-amber-950">
+                            <span className="font-semibold">
+                              {feedback.approvalStatus === 'changes_requested'
+                                ? tl('statusChangesRequested')
+                                : tl('reviewerFeedbackTitle')}
+                              {feedback.actorName ? ` (${feedback.actorName})` : ''}:{' '}
+                            </span>
+                            <span>{feedback.note}</span>
+                          </div>
+                        ) : null}
+                      </TD>
+                      <TD className="text-sm">{formatDate(e.expenseDate)}</TD>
+                      <TD className="text-right tabular-nums">
+                        {formatMoney(e.amountMinor, e.currency)}
+                      </TD>
+                      <TD className="hidden text-xs text-muted-foreground lg:table-cell">
+                        {e.accountId
+                          ? accountLabel(accountById.get(e.accountId))
+                          : tf('noExpenseAccount')}
+                        <br />
+                        {e.paymentAccountId
+                          ? tf('fromAccount', {
+                              account: accountLabel(
+                                accountById.get(e.paymentAccountId),
+                              ),
+                            })
+                          : tf('noPaymentAccount')}
+                      </TD>
+                      <TD>
+                        <StatusPill tone={TONE[e.status]}>
+                          {e.status === 'draft' &&
+                          feedback?.approvalStatus === 'changes_requested'
+                            ? tl('statusChangesRequested')
+                            : statusLabel(e.status)}
+                        </StatusPill>
+                      </TD>
+                      <TD className="text-right">
+                        <div className="inline-flex flex-wrap justify-end gap-1.5">
+                          {canRequest &&
+                          (e.status === 'draft' || e.status === 'rejected') ? (
+                            <>
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                onClick={() => setEditing(e)}
+                              >
+                                {e.status === 'rejected' ||
+                                feedback?.approvalStatus === 'changes_requested'
+                                  ? tl('reviseResubmit')
+                                  : tl('editExpense')}
+                              </Button>
+                              <Button
+                                size="sm"
+                                onClick={() => setSubmittingExpense(e)}
+                              >
+                                {tf('submit')}
+                              </Button>
+                            </>
+                          ) : null}
+                          {canPay && e.status === 'approved' && !e.journalId ? (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              disabled={!e.accountId || !e.paymentAccountId}
+                              title={
+                                !e.accountId || !e.paymentAccountId
+                                  ? tf('setBothAccountsToPost')
+                                  : tf('payExpenseTitle')
+                              }
+                              onClick={() => setPayingExpense(e)}
+                            >
+                              {tf('pay')}
+                            </Button>
+                          ) : null}
+                        </div>
+                      </TD>
+                    </TR>
+                  );
+                })}
               </TBody>
             </Table>
           </TableWrap>
@@ -340,17 +374,152 @@ export function ExpensesClient(): React.ReactElement {
       </Panel>
 
       {creating ? (
-        <CreateExpenseDialog
+        <ExpenseFormDialog
           accounts={accounts.items}
           funds={funds.items}
           units={units.items}
           suppliers={suppliers.items}
           onClose={() => setCreating(false)}
-          onCreated={() => {
+          onSaved={() => {
             setCreating(false);
             void expenses.reload();
           }}
         />
+      ) : null}
+
+      {editing ? (
+        <ExpenseFormDialog
+          initialExpense={editing}
+          accounts={accounts.items}
+          funds={funds.items}
+          units={units.items}
+          suppliers={suppliers.items}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            push({ tone: 'success', message: tl('expenseUpdated') });
+            setEditing(null);
+            void expenses.reload();
+          }}
+        />
+      ) : null}
+
+      {submittingExpense ? (
+        <SubmissionChecklistDialog
+          open
+          onClose={() => setSubmittingExpense(null)}
+          title={submittingExpense.purpose}
+          subtitle={formatDate(submittingExpense.expenseDate)}
+          amountFormatted={formatMoney(
+            submittingExpense.amountMinor,
+            submittingExpense.currency,
+          )}
+          accountsMapped={Boolean(
+            submittingExpense.accountId && submittingExpense.paymentAccountId,
+          )}
+          initialAttachmentMediaId={submittingExpense.attachmentMediaId}
+          receiptRequired={
+            receiptThresholdMinor !== null &&
+            submittingExpense.amountMinor >= receiptThresholdMinor
+          }
+          onConfirm={async ({ submissionNote, attachmentMediaId }) => {
+            try {
+              const result = await apiFetch<{ autoApproved?: boolean }>(
+                `/api/v1/expenses/${submittingExpense.id}/submit`,
+                {
+                  method: 'POST',
+                  json: {
+                    ...(submissionNote ? { submissionNote } : {}),
+                    ...(attachmentMediaId ? { attachmentMediaId } : {}),
+                  },
+                },
+              );
+              notifyWorkflowChanged();
+              push({
+                tone: 'success',
+                title: result.autoApproved
+                  ? tf('expenseAutoApproved')
+                  : tf('submittedForApproval'),
+                message: result.autoApproved
+                  ? tf('expenseAutoApprovedDetail')
+                  : tf('submittedForApprovalDetail'),
+              });
+              void expenses.reload();
+            } catch (err) {
+              push({
+                tone: 'danger',
+                title: tf('couldNotSubmit'),
+                message: errorMessage(err, tCommon('pleaseTryAgain')),
+              });
+              throw err;
+            }
+          }}
+        />
+      ) : null}
+
+      {payingExpense ? (
+        <PayExpenseDialog
+          expense={payingExpense}
+          onClose={() => setPayingExpense(null)}
+          onPaid={() => {
+            notifyWorkflowChanged();
+            push({
+              tone: 'success',
+              title: tf('expensePaid'),
+              message: tf('expensePaidDetail'),
+            });
+            setPayingExpense(null);
+            void expenses.reload();
+          }}
+        />
+      ) : null}
+
+      {previewExpense ? (
+        <Dialog
+          open
+          onClose={() => setPreviewExpense(null)}
+          title={previewExpense.purpose}
+          size="md"
+          footer={
+            <DialogFooter>
+              <Button variant="secondary" onClick={() => setPreviewExpense(null)}>
+                {tCommon('close')}
+              </Button>
+            </DialogFooter>
+          }
+        >
+          <div className="flex flex-col gap-4">
+            <LifecycleStepper
+              variant="expense"
+              status={previewExpense.status}
+              feedback={
+                previewExpense.latestApproval?.note
+                  ? {
+                      kind:
+                        previewExpense.latestApproval.approvalStatus ===
+                        'changes_requested'
+                          ? 'changes_requested'
+                          : 'rejected',
+                      actorName: previewExpense.latestApproval.actorName,
+                      actedAt: previewExpense.latestApproval.actedAt,
+                      note: previewExpense.latestApproval.note,
+                    }
+                  : null
+              }
+            />
+            {previewExpense.attachmentMediaId ? (
+              <EvidencePreview
+                mediaId={previewExpense.attachmentMediaId}
+                title={tl('receiptProofTitle')}
+              />
+            ) : null}
+            {previewExpense.paymentAttachmentMediaId ? (
+              <EvidencePreview
+                mediaId={previewExpense.paymentAttachmentMediaId}
+                title={tl('paymentProofTitle')}
+              />
+            ) : null}
+          </div>
+        </Dialog>
       ) : null}
 
       {addingSupplier ? (
@@ -363,6 +532,90 @@ export function ExpensesClient(): React.ReactElement {
         />
       ) : null}
     </div>
+  );
+}
+
+function PayExpenseDialog({
+  expense,
+  onClose,
+  onPaid,
+}: {
+  expense: Expense;
+  onClose: () => void;
+  onPaid: () => void;
+}): React.ReactElement {
+  const tf = useTranslations('AdminFinance');
+  const tl = useTranslations('ApprovalLifecycle');
+  const [paymentMethod, setPaymentMethod] = useState('bank_transfer');
+  const [paymentReference, setPaymentReference] = useState('');
+  const [paymentAttachmentMediaId, setPaymentAttachmentMediaId] = useState<
+    string | null
+  >(null);
+
+  return (
+    <FormDialog
+      title={tl('paySettleTitle')}
+      description={tl('paySettleDesc')}
+      submitLabel={tl('confirmPayPost')}
+      onClose={onClose}
+      onSubmit={async () => {
+        await apiFetch(`/api/v1/expenses/${expense.id}/pay`, {
+          method: 'POST',
+          json: {
+            ...(paymentMethod ? { paymentMethod } : {}),
+            ...(paymentReference.trim()
+              ? { paymentReference: paymentReference.trim() }
+              : {}),
+            ...(paymentAttachmentMediaId ? { paymentAttachmentMediaId } : {}),
+          },
+        });
+        onPaid();
+      }}
+    >
+      {() => (
+        <div className="flex flex-col gap-4">
+          <div className="rounded-lg border border-border bg-surface-muted/50 px-3.5 py-2.5 text-sm">
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="font-semibold text-foreground">
+                {expense.purpose}
+              </span>
+              <span className="font-semibold tabular-nums text-foreground">
+                {formatMoney(expense.amountMinor, expense.currency)}
+              </span>
+            </div>
+          </div>
+
+          <Field label={tf('method')}>
+            <Select
+              value={paymentMethod}
+              onChange={(e) => setPaymentMethod(e.target.value)}
+            >
+              {PAYMENT_METHODS.map((m) => (
+                <option key={m} value={m}>
+                  {tf(`payment_${m}` as 'payment_cash')}
+                </option>
+              ))}
+            </Select>
+          </Field>
+
+          <Field label={tf('reference')} hint={tf('referenceHint')}>
+            <Input
+              value={paymentReference}
+              onChange={(e) => setPaymentReference(e.target.value)}
+              maxLength={120}
+              placeholder={tf('referencePlaceholder')}
+            />
+          </Field>
+
+          <EvidenceDropzone
+            label={tl('paymentVoucherLabel')}
+            value={paymentAttachmentMediaId}
+            onChange={setPaymentAttachmentMediaId}
+            compact
+          />
+        </div>
+      )}
+    </FormDialog>
   );
 }
 
@@ -421,36 +674,64 @@ function CreateSupplierDialog({
   );
 }
 
-function CreateExpenseDialog({
+function ExpenseFormDialog({
+  initialExpense,
   accounts,
   funds,
   units,
   suppliers,
   onClose,
-  onCreated,
+  onSaved,
 }: {
+  initialExpense?: Expense;
   accounts: Account[];
   funds: Fund[];
   units: OrganisationalUnit[];
   suppliers: Array<{ id: string; code: string; name: string }>;
   onClose: () => void;
-  onCreated: () => void;
+  onSaved: () => void;
 }): React.ReactElement {
   const tf = useTranslations('AdminFinance');
-  const [amount, setAmount] = useState('');
-  const [expenseDate, setExpenseDate] = useState(todayLocalIso);
-  const [purpose, setPurpose] = useState('');
-  const [unitId, setUnitId] = useState('');
-  const [categoryId, setCategoryId] = useState('');
-  const [financialAccountId, setFinancialAccountId] = useState('');
-  const [accountId, setAccountId] = useState('');
-  const [paymentAccountId, setPaymentAccountId] = useState('');
-  const [fundId, setFundId] = useState('');
-  const [supplierId, setSupplierId] = useState('');
-  const [reimbursementPersonId, setReimbursementPersonId] = useState('');
+  const tl = useTranslations('ApprovalLifecycle');
+  const isEdit = Boolean(initialExpense);
+
+  const [amount, setAmount] = useState(() =>
+    initialExpense ? String(initialExpense.amountMinor / 100) : '',
+  );
+  const [expenseDate, setExpenseDate] = useState(
+    () => initialExpense?.expenseDate ?? todayLocalIso(),
+  );
+  const [purpose, setPurpose] = useState(() => initialExpense?.purpose ?? '');
+  const [unitId, setUnitId] = useState(
+    () => initialExpense?.organisationalUnitId ?? '',
+  );
+  const [categoryId, setCategoryId] = useState(
+    () => initialExpense?.categoryId ?? '',
+  );
+  const [financialAccountId, setFinancialAccountId] = useState(
+    () => initialExpense?.financialAccountId ?? '',
+  );
+  const [accountId, setAccountId] = useState(
+    () => initialExpense?.accountId ?? '',
+  );
+  const [paymentAccountId, setPaymentAccountId] = useState(
+    () => initialExpense?.paymentAccountId ?? '',
+  );
+  const [fundId, setFundId] = useState(() => initialExpense?.fundId ?? '');
+  const [supplierId, setSupplierId] = useState(
+    () => initialExpense?.supplierId ?? '',
+  );
+  const [reimbursementPersonId, setReimbursementPersonId] = useState(
+    () => initialExpense?.reimbursementPersonId ?? '',
+  );
   const [invoiceNumber, setInvoiceNumber] = useState('');
-  const [isRecurring, setIsRecurring] = useState(false);
-  const [attachmentFile, setAttachmentFile] = useState<File | null>(null);
+  const [isRecurring, setIsRecurring] = useState(
+    () => initialExpense?.isRecurring ?? false,
+  );
+  const [attachmentMediaId, setAttachmentMediaId] = useState<string | null>(
+    () => initialExpense?.attachmentMediaId ?? null,
+  );
+
   const categories = useApiList<{
     id: string;
     code: string;
@@ -468,11 +749,13 @@ function CreateExpenseDialog({
   const expenseAccounts = accounts.filter((a) => a.accountType === 'expense');
   const paymentAccounts = accounts.filter((a) => a.accountType === 'asset');
 
+  const feedback = initialExpense?.latestApproval;
+
   return (
     <FormDialog
-      title={tf('newExpenseTitle')}
-      description={tf('newExpenseDesc')}
-      submitLabel={tf('saveDraft')}
+      title={isEdit ? tl('editExpenseTitle') : tf('newExpenseTitle')}
+      description={isEdit ? tl('editExpenseDesc') : tf('newExpenseDesc')}
+      submitLabel={isEdit ? tl('saveChanges') : tf('saveDraft')}
       onClose={onClose}
       validate={() => {
         const e: Record<string, string> = {};
@@ -482,17 +765,29 @@ function CreateExpenseDialog({
         return e;
       }}
       onSubmit={async () => {
-        let attachmentMediaId: string | undefined;
-        if (attachmentFile) {
-          const form = new FormData();
-          form.append('file', attachmentFile);
-          form.append('kind', 'finance_attachment');
-          const uploaded = await apiFetch<{ id: string }>('/api/v1/media/uploads', {
-            method: 'POST',
-            body: form,
+        if (isEdit && initialExpense) {
+          await apiFetch(`/api/v1/expenses/${initialExpense.id}`, {
+            method: 'PATCH',
+            json: {
+              amountMinor: toMinorUnits(amount),
+              expenseDate,
+              purpose: purpose.trim(),
+              organisationalUnitId: unitId || null,
+              categoryId: categoryId || null,
+              financialAccountId: financialAccountId || null,
+              accountId: accountId || null,
+              paymentAccountId: paymentAccountId || null,
+              fundId: fundId || null,
+              supplierId: supplierId || null,
+              reimbursementPersonId: reimbursementPersonId.trim() || null,
+              attachmentMediaId,
+              isRecurring,
+            },
           });
-          attachmentMediaId = uploaded.id;
+          onSaved();
+          return;
         }
+
         const created = await apiFetch<{ id: string }>('/api/v1/expenses', {
           method: 'POST',
           json: {
@@ -526,11 +821,31 @@ function CreateExpenseDialog({
             },
           });
         }
-        onCreated();
+        onSaved();
       }}
     >
       {(errors) => (
         <>
+          {isEdit && initialExpense ? (
+            <LifecycleStepper
+              variant="expense"
+              status={initialExpense.status}
+              feedback={
+                feedback?.note
+                  ? {
+                      kind:
+                        feedback.approvalStatus === 'changes_requested'
+                          ? 'changes_requested'
+                          : 'rejected',
+                      actorName: feedback.actorName,
+                      actedAt: feedback.actedAt,
+                      note: feedback.note,
+                    }
+                  : null
+              }
+            />
+          ) : null}
+
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label={tf('amountTzs')} required error={errors.amountMinor}>
               <Input
@@ -660,7 +975,7 @@ function CreateExpenseDialog({
               ))}
             </Select>
           </Field>
-          {supplierId ? (
+          {!isEdit && supplierId ? (
             <Field label={tf('invoiceNumber')} hint={tf('linkSupplierInvoice')}>
               <Input
                 value={invoiceNumber}
@@ -680,25 +995,14 @@ function CreateExpenseDialog({
               placeholder="Person UUID"
             />
           </Field>
-          <Field label={tf('attachment')} hint={tf('attachmentHint')} error={errors.attachment}>
-            <Input
-              type="file"
-              accept="image/jpeg,image/png,image/webp,image/gif,application/pdf,.pdf"
-              onChange={(e) => setAttachmentFile(e.target.files?.[0] ?? null)}
-            />
-            {attachmentFile ? (
-              <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                <span>{tf('attachmentChosen', { name: attachmentFile.name })}</span>
-                <button
-                  type="button"
-                  className="underline-offset-2 hover:underline"
-                  onClick={() => setAttachmentFile(null)}
-                >
-                  {tf('clearAttachment')}
-                </button>
-              </div>
-            ) : null}
-          </Field>
+
+          <EvidenceDropzone
+            label={tf('attachment')}
+            hint={tf('attachmentHint')}
+            value={attachmentMediaId}
+            onChange={setAttachmentMediaId}
+          />
+
           <label className="flex items-center gap-2 text-sm">
             <input
               type="checkbox"
