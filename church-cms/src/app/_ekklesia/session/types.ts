@@ -39,6 +39,7 @@ export interface SessionChurchConfig {
   };
   thresholds: {
     adulthoodAgeYears: number;
+    expenseReceiptRequiredMinMinor?: number | null;
   };
 }
 
