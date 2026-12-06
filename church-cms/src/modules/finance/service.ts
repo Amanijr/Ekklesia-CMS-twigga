@@ -1473,7 +1473,7 @@ export async function getProject(ctx: Ctx, id: string) {
 
   let contributions = await repo.listProjectContributions(db, id);
   let commitments = await repo.listProjectCommitments(db, id);
-  let interestRequests = isFinance
+  const interestRequests = isFinance
     ? await repo.listProjectInterests(db, id, 'pending')
     : [];
   if (!isFinance) {
@@ -1701,7 +1701,7 @@ export async function closeProject(
     );
   }
 
-  let dispositionFund = body.dispositionToFundId
+  const dispositionFund = body.dispositionToFundId
     ? await repo.getFund(db, ctx, body.dispositionToFundId)
     : await resolveDefaultUnrestrictedFund(db, ctx);
   if (!dispositionFund) {
