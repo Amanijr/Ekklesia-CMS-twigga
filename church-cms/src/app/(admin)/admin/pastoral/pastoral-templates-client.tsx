@@ -82,11 +82,11 @@ export function PastoralTemplatesClient({
     };
   }, [load]);
 
-  const useBuiltin = (id: string) => {
+  const applyBuiltin = (id: string) => {
     router.push(`/admin/pastoral/compose/new?builtin=${encodeURIComponent(id)}`);
   };
 
-  const useChurch = (id: string) => {
+  const applyChurch = (id: string) => {
     router.push(
       `/admin/pastoral/compose/new?churchTemplate=${encodeURIComponent(id)}`,
     );
@@ -165,7 +165,7 @@ export function PastoralTemplatesClient({
               <BuiltinTemplatePreviewPanel
                 template={selectedBuiltin}
                 useLabel={tp('templatesUse')}
-                onUse={() => useBuiltin(selectedBuiltin.id)}
+                onUse={() => applyBuiltin(selectedBuiltin.id)}
               />
             ) : null}
           </div>
@@ -217,7 +217,7 @@ export function PastoralTemplatesClient({
                       type="button"
                       size="sm"
                       variant="gold"
-                      onClick={() => useChurch(row.id)}
+                      onClick={() => applyChurch(row.id)}
                     >
                       {tp('templatesUse')}
                     </Button>
