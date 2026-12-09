@@ -136,15 +136,18 @@ Each line is one commit, in order, each green:
 
 If you discover you have made a big, mixed change before committing: `git reset` (soft/mixed, only on **local unpushed** work) and re-stage in pieces with `git add -p`. If it is already pushed to a shared branch: do not rewrite; make the next commits clean and tell the human.
 
-## 7. Branching and merging (trunk-based shipping)
+## 7. Branching and merging (`master` + `staging` + features)
 
 Binding for every agent and human. Cursor always-on rule: `.cursor/rules/60-git-branching-deployment.mdc`.
 
-### 7.1 Rules
+### 7.1 Long-lived branches
 
-- **`master` is sacred.** Never push directly to `master`. Everything on `master` is live in production.
-- **Branch off `master`.** Every task starts from latest `master`.
-- **Keep branches short-lived.** Aim to merge within **1–3 days**. Break large features into smaller PRs.
+| Branch | Role |
+| --- | --- |
+| `master` | **Production.** Sacred. Never push directly. Everything here is live. |
+| `staging` | **Staging / pre-prod.** Integration and Preview testing before production. |
+
+No other long-lived branches. Delete feature branches after merge.
 
 ### 7.2 Branch naming — `<type>/<short-kebab-case-description>`
 
@@ -157,17 +160,20 @@ Binding for every agent and human. Cursor always-on rule: `.cursor/rules/60-git-
 
 ### 7.3 How to ship
 
-1. Pull latest trunk: `git checkout master && git pull origin master`.
+1. Pull staging: `git checkout staging && git pull origin staging`.
 2. Create the branch: `git checkout -b feat/your-feature-name`.
-3. Push the branch and open a **Pull Request** on GitHub (base = `master`).
+3. Push and open a **Pull Request into `staging`**.
 4. **Live testing:** wait for the automated Vercel/Cloudflare **Preview URL** in PR comments and test there.
 5. Get **1 teammate approval** and ensure all build checks pass.
-6. **Squash and merge** (GitHub deletes the branch afterward).
+6. **Squash and merge** into `staging` (GitHub deletes the feature branch afterward).
+7. **Promote to production:** open a PR `staging` → `master` (or fast-forward when identical) after staging is verified.
 
-**On-branch commits** stay tiny and single-concern (sections 1–6) so review and bisect of the PR diff stay easy. **At merge time**, squash is required so `master` stays a clean trunk; the squash commit subject/body **must** be a valid Conventional Commit so release-please still works (`docs/10-release-versioning.md`).
+**Hotfixes:** branch off `master`, PR into `master`, then back-merge `master` into `staging` so staging does not drift.
+
+**On-branch commits** stay tiny and single-concern (sections 1–6). **At merge time**, squash is required; the squash commit subject/body **must** be a valid Conventional Commit so release-please still works (`docs/10-release-versioning.md`).
 
 - You may tidy your **own unpushed** branch (`git commit --fixup`, `git rebase -i`) to fix granularity, but never mix separate concerns in one commit while working.
-- No force-push to `master` or to a branch others use. Never amend a pushed commit.
+- No force-push to `master`, `staging`, or a branch others use. Never amend a pushed commit.
 
 ## 8. Hooks and automation (no bypass)
 

@@ -1,5 +1,5 @@
 ---
-description: Trunk-based Git branching and deployment workflow for all agents and humans
+description: Branch model — master (prod), staging, and short-lived feature branches
 alwaysApply: true
 ---
 
@@ -7,31 +7,35 @@ alwaysApply: true
 
 Canonical detail: [`docs/06-git-discipline.md`](docs/06-git-discipline.md) §7. Release tags: [`docs/10-release-versioning.md`](docs/10-release-versioning.md).
 
-## Rules
+## Long-lived branches
 
-1. **`master` is sacred.** Never push directly to `master`. Everything on `master` is live in production.
-2. **Branch off `master`.** Every task starts as a fresh branch from latest `master`.
-3. **Keep branches short-lived.** Merge within **1–3 days**. Break large features into smaller PRs.
+| Branch | Role |
+| --- | --- |
+| `master` | **Production.** Sacred. Never push directly. Everything here is live. |
+| `staging` | **Staging / pre-prod.** Integration + Preview testing before production. |
+
+Do not create other long-lived branches. Delete feature branches after merge.
+
+## Feature branches
+
+1. Branch off **`staging`**: `git checkout staging && git pull origin staging`
+2. Create: `git checkout -b feat/your-feature-name` (or `fix/`, `chore/`, `hotfix/`)
+3. Keep short-lived (**1–3 days**); break large work into smaller PRs
+4. Open a PR **into `staging`**
+5. Wait for Preview URL; get **1 approval** + green checks
+6. **Squash and merge** into `staging` (Conventional Commit squash message)
+7. Promote to production: open a PR **`staging` → `master`** (or fast-forward when identical), then merge after checks
 
 ## Branch naming — `<type>/<short-kebab-case-description>`
 
 - `feat/` — new features (e.g. `feat/user-authentication`)
 - `fix/` — bug fixes (e.g. `fix/checkout-total-calculation`)
 - `chore/` — maintenance, deps, config (e.g. `chore/upgrade-nextjs`)
-- `hotfix/` — urgent production fixes (e.g. `hotfix/api-rate-limit-crash`)
-
-## How to ship
-
-1. `git checkout master && git pull origin master`
-2. `git checkout -b feat/your-feature-name`
-3. Push the branch and open a **Pull Request** on GitHub (base = `master`)
-4. Wait for the automated **Vercel/Cloudflare Preview URL** in PR comments; test live
-5. Get **1 teammate approval** and ensure all build checks pass
-6. **Squash and merge** (GitHub deletes the branch afterward). Squash commit subject/body must stay a valid Conventional Commit for release-please
+- `hotfix/` — urgent production fixes (branch off `master`, PR to `master`, then back-merge to `staging`)
 
 ## Agent hard stops
 
-- Do not push to `master`
-- Do not open long-lived feature branches or mega-PRs
-- Do not use merge-commit/rebase-merge for ordinary feature PRs — **squash and merge** is required
-- Keep on-branch commits tiny and single-concern (see `docs/06-git-discipline.md`); the squash collapses them at merge time
+- Never push to `master` or `staging`
+- Never leave merged feature branches around — delete after squash-merge
+- No mega-PRs or long-lived feature branches
+- On-branch commits stay tiny and single-concern; squash collapses them at merge time

@@ -33,7 +33,7 @@ Ekklesia is **both** a Church Management System today **and** the foundational b
 ## 3. Non-Negotiable Engineering & Security Rules
 
 1. **Tiny, single-concern commits:** Conventional Commits (`type(scope): imperative summary`), max 72 chars, no full stop, aim under ~50 lines per commit (`docs/06-git-discipline.md`). Never leave uncommitted work; never use `--no-verify`.
-2. **Trunk-based shipping:** never push to `master`; branch `feat|fix|chore|hotfix/<kebab>` off `master`; short-lived PRs (1–3 days); Preview URL + 1 approval + green checks; **squash and merge** (`docs/06-git-discipline.md` §7, `.cursor/rules/60-git-branching-deployment.mdc`).
+2. **Branch model:** `master` = production, `staging` = pre-prod; branch `feat|fix|chore|hotfix/<kebab>` off `staging` (hotfixes off `master`); short-lived PRs (1–3 days) into `staging`; Preview URL + 1 approval + green checks; **squash and merge**; promote `staging` → `master` (`docs/06-git-discipline.md` §7, `.cursor/rules/60-git-branching-deployment.mdc`).
 3. **Tenant isolation always:** Every church-owned query filters by server-session `church_id` (+ PostgreSQL RLS). Never trust client-supplied `church_id`; return `404` (not `403`) across tenants.
 4. **Thin `/api/v1` route handlers, no Server Actions for business ops:** Route handlers parse input, build `Ctx`, call `modules/<name>/service.ts`, and map DTOs. Every service function takes `Ctx` first.
 5. **No secrets or real PII:** Never log, commit, seed, or screenshot secrets, tokens, OTPs, real phones, giving, or pastoral notes.
