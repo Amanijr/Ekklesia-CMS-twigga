@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.4.0](https://github.com/AMVA-TECH/Ekklesia-CMS/compare/v0.3.0...v0.4.0) (2026-12-06)
+## [0.4.0](https://github.com/AMVA-TECH/Ekklesia-CMS/compare/v0.3.0...v0.4.0) (2026-12-09)
 
 
 ### Features
@@ -20,8 +20,11 @@
 * **admin:** add finance settings UI ([a5ba77f](https://github.com/AMVA-TECH/Ekklesia-CMS/commit/a5ba77f49ea52d0002889c39e88f1cad49c9802f))
 * **admin:** add media upload helpers ([7e34931](https://github.com/AMVA-TECH/Ekklesia-CMS/commit/7e349316f5603fbaf88f5ba5af252b7273063bb3))
 * **admin:** add pastoral admin console ([ed705b4](https://github.com/AMVA-TECH/Ekklesia-CMS/commit/ed705b43489822f505c94362d781adc6d9c348ac))
+* **admin:** add shared approval lifecycle kit and notification bell ([7be49aa](https://github.com/AMVA-TECH/Ekklesia-CMS/commit/7be49aa91ab7cee37f125b212e8138411570d61c))
 * **admin:** add SP02 attendance report ([a28f456](https://github.com/AMVA-TECH/Ekklesia-CMS/commit/a28f45674332991340ffbda56d81f2fbbb4cd272))
 * **admin:** gate non-admin sessions away from admin shell ([1065799](https://github.com/AMVA-TECH/Ekklesia-CMS/commit/10657996255ffa059dad818baa42f32e0c2e306d))
+* **admin:** scope finance-only users to a finance workspace ([3146fb1](https://github.com/AMVA-TECH/Ekklesia-CMS/commit/3146fb1257dfdb3e4b3f72b8b1381bba02eb9a6a))
+* **admin:** show welcome hero on the finance landing ([655fd9c](https://github.com/AMVA-TECH/Ekklesia-CMS/commit/655fd9c5ae1d0241e3a8bed629c06ac28402ce07))
 * **admin:** update admin API types ([4bd8316](https://github.com/AMVA-TECH/Ekklesia-CMS/commit/4bd83167892c39b25448b02c1f7e2ba37b28e750))
 * **admin:** update admin error helpers ([8608d94](https://github.com/AMVA-TECH/Ekklesia-CMS/commit/8608d94f0172efb7672d34c87899f34635b36dc0))
 * **admin:** update admin nav groups ([0722121](https://github.com/AMVA-TECH/Ekklesia-CMS/commit/0722121e0c14b133f25b44fba7022aa974a37508))
@@ -42,6 +45,7 @@
 * **admin:** update projects admin UI ([a998625](https://github.com/AMVA-TECH/Ekklesia-CMS/commit/a9986257b6cfb70b5d084771119973e5e075cae7))
 * **admin:** update reports client ([ea23c5b](https://github.com/AMVA-TECH/Ekklesia-CMS/commit/ea23c5b7ab6639dd68ef8fead0831107a34fc7fc))
 * **admin:** update session mapper ([c20a1a2](https://github.com/AMVA-TECH/Ekklesia-CMS/commit/c20a1a23357817a667ef13b636203dd49af93772))
+* **admin:** upgrade approvals, expenses, and offerings workflows ([6ff3c84](https://github.com/AMVA-TECH/Ekklesia-CMS/commit/6ff3c84f3c9efb61745732b9ad9c90e539c25ad0))
 * **api:** add account detail endpoints ([22ce7e5](https://github.com/AMVA-TECH/Ekklesia-CMS/commit/22ce7e55b3e67331dd9f76032edddc8bdcea106d))
 * **api:** add account reconciliation endpoints ([8e3cecf](https://github.com/AMVA-TECH/Ekklesia-CMS/commit/8e3cecf520cfd598689cb7bda39150d5b2ee2a02))
 * **api:** add account transfer endpoints ([7b0bd5a](https://github.com/AMVA-TECH/Ekklesia-CMS/commit/7b0bd5a60e95318141a3071a542c9acb5523c468))
@@ -75,6 +79,7 @@
 * **api:** update project detail route ([faf59a0](https://github.com/AMVA-TECH/Ekklesia-CMS/commit/faf59a07deefbcaa79ccdd557aec7d407c89e12f))
 * **app:** add pastoral preview pages ([a9d939e](https://github.com/AMVA-TECH/Ekklesia-CMS/commit/a9d939ecd5b3b12891ca43794fe106d788b1b38e))
 * **app:** add public pastoral share pages ([5f3c053](https://github.com/AMVA-TECH/Ekklesia-CMS/commit/5f3c0539d5ba1ef89fc932143e87daa1a4c11853))
+* approval lifecycle, finance workspace, and offerings upgrades ([11a12a7](https://github.com/AMVA-TECH/Ekklesia-CMS/commit/11a12a7ff0f468737fc029557c21ced84828eb04))
 * **auth:** add account status helpers ([c2dac21](https://github.com/AMVA-TECH/Ekklesia-CMS/commit/c2dac2146af74fce9e0d86be45f1bcebea0af75d))
 * **auth:** add activate account UI ([f928416](https://github.com/AMVA-TECH/Ekklesia-CMS/commit/f928416f05bef00b140a97243fbf3486a591aa18))
 * **auth:** add forgot-pin UI ([44b0baf](https://github.com/AMVA-TECH/Ekklesia-CMS/commit/44b0baf9e9757aebc4703246aca630778d37c3c4))
@@ -97,6 +102,7 @@
 * **churches:** update church service ([13d115a](https://github.com/AMVA-TECH/Ekklesia-CMS/commit/13d115abe39cf6ed9449500103f1cc3144b24b66))
 * **churches:** update church settings schema ([e7879f9](https://github.com/AMVA-TECH/Ekklesia-CMS/commit/e7879f9154bd0de8835ed8bf0f199d753e221bb1))
 * **compose:** add pastoral compose shared UI ([4e354b5](https://github.com/AMVA-TECH/Ekklesia-CMS/commit/4e354b5be814ec5f6e00b9710e118c9ad7717286))
+* **db:** add approval evidence columns and workflow notifications ([e168c0e](https://github.com/AMVA-TECH/Ekklesia-CMS/commit/e168c0e373118effd38c1510906c3fb197735636))
 * **db:** add migrations 0022–0029 for RBAC, platform ops, and join tokens ([164b492](https://github.com/AMVA-TECH/Ekklesia-CMS/commit/164b492eb98c588ee70eb04781cd75c09f1fa699))
 * **db:** wire new modules into schema index ([69f6207](https://github.com/AMVA-TECH/Ekklesia-CMS/commit/69f6207e184dfbb913466b522b29f1c60f0cef53))
 * **errors:** extend app error helpers ([33620a5](https://github.com/AMVA-TECH/Ekklesia-CMS/commit/33620a5b6f5b705edacc4ee13a68e47a298bef50))
@@ -136,6 +142,8 @@
 * **giving:** add schemas and policies ([8eedc03](https://github.com/AMVA-TECH/Ekklesia-CMS/commit/8eedc0304203e03349a98c700ed66422e5d91c3f))
 * **giving:** add statement calc types and repository ([d3d75e2](https://github.com/AMVA-TECH/Ekklesia-CMS/commit/d3d75e2c2853719d67851d86f4629ce3a557f2f8))
 * **giving:** export giving module ([3e0c275](https://github.com/AMVA-TECH/Ekklesia-CMS/commit/3e0c275977263ccea1b1149110e5b7103d6959f1))
+* **governance:** add workflow notifications engine and endpoints ([444aac8](https://github.com/AMVA-TECH/Ekklesia-CMS/commit/444aac86f3c77557fc4c27e23d01d3f9beed9f8f))
+* **governance:** enrich approval lifecycle with revisions and withdraw ([6ccc341](https://github.com/AMVA-TECH/Ekklesia-CMS/commit/6ccc341873b6e1644486f2cb02442a92c276c52d))
 * **governance:** export governance module updates ([28a73d8](https://github.com/AMVA-TECH/Ekklesia-CMS/commit/28a73d86a72ad269029f158f61bc3f4ff5dc3eff))
 * **governance:** update governance constants ([a8e6eba](https://github.com/AMVA-TECH/Ekklesia-CMS/commit/a8e6eba53cb85087abd84d942b0bfacb3767412f))
 * **governance:** update governance mappers ([b182d4a](https://github.com/AMVA-TECH/Ekklesia-CMS/commit/b182d4adc7c39f47076aea59e3c8650193e81f28))
@@ -293,11 +301,15 @@
 
 ### Bug Fixes
 
+* **admin:** correct attribute-to-person field nesting ([8b7bde3](https://github.com/AMVA-TECH/Ekklesia-CMS/commit/8b7bde3d0a83f1eea762612591d16ad0170d9413))
 * **auth:** harden locale switch and post-auth redirects ([bda9ed2](https://github.com/AMVA-TECH/Ekklesia-CMS/commit/bda9ed28d4a33f56aa873727579105945460d256))
+* **auth:** record dev OTP before async lookups ([1fb31da](https://github.com/AMVA-TECH/Ekklesia-CMS/commit/1fb31da9fd94b18e18b28e1ded01ea078bb8972e))
+* **governance:** gate leadership reports by audience ([3723d1d](https://github.com/AMVA-TECH/Ekklesia-CMS/commit/3723d1d5d70f41c824f698fa7cd66b651feed46d))
 * **member:** dedupe attendance sessionId and add textBackground to MemberFeedItem ([45f4cbe](https://github.com/AMVA-TECH/Ekklesia-CMS/commit/45f4cbea519f487a082c23e6d27f117ac19b7416))
 * **notify:** tighten Briq and channel webhook handlers ([b010955](https://github.com/AMVA-TECH/Ekklesia-CMS/commit/b01095538ad977cfd9b946fb1a2be805e43e1a52))
 * **pastoral:** narrow textBackgroundId when duplicating content ([0b1a603](https://github.com/AMVA-TECH/Ekklesia-CMS/commit/0b1a603b138caa7c3f071d13af2244a9ee4ea793))
 * **pastoral:** rename use* template handlers to satisfy rules-of-hooks ([83fa1cf](https://github.com/AMVA-TECH/Ekklesia-CMS/commit/83fa1cf6730732979acdc6c57c2eb230b8c0dc5f))
+* **seed:** drop journals:reverse from finance officer fixture ([7bf0dd1](https://github.com/AMVA-TECH/Ekklesia-CMS/commit/7bf0dd1b3b0961aad86f6f9f776c1e9bf59a6ac8))
 
 ## [0.3.0](https://github.com/AMVA-TECH/Ekklesia-CMS/compare/v0.2.0...v0.3.0) (2026-11-18)
 
