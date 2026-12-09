@@ -26,11 +26,12 @@ Runs on every pull request and on `master`:
 8. E2E smoke tests (Playwright) against the preview URL for critical flows
 9. Commitlint over the PR's commits (conventional format)
 
-Branch protection: required checks + at least one human review + no direct pushes to `master` (PRs only; Release PRs from release-please cut versions). Feature PRs **squash and merge** after Preview URL testing (`docs/06-git-discipline.md` §7).
+Branch protection (when available): required checks + at least one human review + no direct pushes to `master` or `staging` (PRs only; Release PRs from release-please cut versions). Feature PRs **squash and merge into `staging`** after Preview URL testing, then promote `staging` → `master` (`docs/06-git-discipline.md` §7).
 
 ## 3. Continuous delivery
 
-- Squash-merge to `master` (production) → Vercel builds and deploys to production automatically (after checks pass).
+- Squash-merge to `staging` → staging/preview deploy for integration testing.
+- Promote `staging` → `master` (production) → Vercel builds and deploys to production automatically (after checks pass).
 - Every PR gets a preview deployment with its own database branch.
 - **Product versions (SemVer):** [release-please](https://github.com/googleapis/release-please) opens a Release PR from Conventional Commits; merging that PR tags `vX.Y.Z`, updates `church-cms/package.json` + `CHANGELOG.md`, and publishes a GitHub Release. Rules: `10-release-versioning.md`. Deploy ≠ version tag.
 - **Rollback:** use Vercel's instant rollback to the previous deployment. Database changes are **rolled forward** (fix-forward), which is why migrations must be backward compatible (section 4).
