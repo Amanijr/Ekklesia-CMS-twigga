@@ -9,6 +9,11 @@ import {
   validationFailed,
 } from '@/platform/errors';
 import {
+  approverPermissionsForSubject,
+  emitWorkflowNotifications,
+  findUsersWithAnyPermission,
+} from '@/modules/governance/workflow-notifications';
+import {
   cancelApprovalRequest,
   findPendingApprovalBySubject,
   insertApprovalRequest,
@@ -631,6 +636,26 @@ export async function submitPastoralContent(ctx: Ctx, id: string) {
     entityId: id,
     metadata: { approvalRequestId: approvalId },
   });
+  void (async () => {
+    const approvers = await findUsersWithAnyPermission(
+      db,
+      ctx.churchId,
+      approverPermissionsForSubject('pastoral_content'),
+      [ctx.actor.userAccountId],
+    );
+    await emitWorkflowNotifications({
+      ctx,
+      recipientUserIds: approvers,
+      kind: 'approval_requested',
+      tone: 'warning',
+      title: `Pastoral post awaiting approval: ${row.title}`,
+      body: row.summary?.slice(0, 180) ?? row.contentType,
+      href: `/admin/approvals?inspect=${approvalId}`,
+      subjectType: 'pastoral_content',
+      subjectId: id,
+      sms: { type: 'review_needed', kindLabel: 'pastoral post' },
+    });
+  })();
   return {
     content: await contentResponse(ctx, id),
     approvalRequestId: approvalId,
@@ -851,11 +876,26 @@ export async function rejectPastoralContent(
   return contentResponse(ctx, id);
 }
 
+/** Called from governance withdrawApprovalRequest when requester cancels pending approval. */
+export async function withdrawSubmittedPastoralContent(
+  ctx: Ctx,
+  contentId: string,
+) {
+  const db = getDb();
+  const row = await repo.getPastoralContent(db, ctx, contentId);
+  if (!row) throw notFound();
+  if (row.status === 'pending_approval') {
+    await repo.setPastoralContentStatus(db, ctx, contentId, 'draft', {
+      publishedAt: null,
+    });
+  }
+}
+
 /** Called from governance decideApproval for subjectType=pastoral_content. */
 export async function applyPastoralContentApprovalDecision(
   ctx: Ctx,
   contentId: string,
-  action: 'approve' | 'reject',
+  action: 'approve' | 'reject' | 'request_changes',
 ) {
   assertCanApprovePastoralContent(ctx);
   const db = getDb();
@@ -890,6 +930,17 @@ export async function applyPastoralContentApprovalDecision(
         void recordPublicationNotice(ctx, published).catch(() => undefined);
       }
     }
+  } else if (action === 'request_changes') {
+    await repo.setPastoralContentStatus(db, ctx, contentId, 'draft', {
+      publishedAt: null,
+      scheduledPublishAt: null,
+    });
+    await writeAudit(db, ctx, {
+      action: 'pastoral.content.changes_requested',
+      entityType: 'pastoral_content',
+      entityId: contentId,
+      metadata: { via: 'approval' },
+    });
   } else {
     await repo.setPastoralContentStatus(db, ctx, contentId, 'rejected', {
       publishedAt: null,

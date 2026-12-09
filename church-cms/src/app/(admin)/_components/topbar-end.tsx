@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { LocaleSwitcher } from '@/app/_ekklesia/i18n/locale-switcher';
+import { AdminNotificationBell } from './approval-lifecycle';
 import {
   apiFetch,
   ApiError,
@@ -71,6 +72,7 @@ export function TopbarEnd(): React.ReactElement {
 
   return (
     <div className="flex items-center gap-2">
+      <AdminNotificationBell />
       <LocaleSwitcher tone="light" persistProfile />
       <Menu
         align="end"

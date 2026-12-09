@@ -195,6 +195,11 @@ export const thresholdsSettingsSchema = z
      * `null` = always dual-control (default).
      */
     budgetAutoApproveMaxMinor: optionalMoneyCap,
+    /**
+     * Expenses at or above this minor amount require an attached receipt/invoice
+     * before submission. `null` = guided warning only (default).
+     */
+    expenseReceiptRequiredMinMinor: optionalMoneyCap,
   })
   .strict();
 
@@ -306,6 +311,7 @@ export type ResolvedChurchSettings = {
     partnershipAggregateMinPartners: number;
     expenseAutoApproveMaxMinor: number | null;
     budgetAutoApproveMaxMinor: number | null;
+    expenseReceiptRequiredMinMinor: number | null;
   };
   memberPosts: {
     enabled: boolean;
@@ -388,6 +394,7 @@ export const DEFAULT_CHURCH_SETTINGS: ResolvedChurchSettings = {
     partnershipAggregateMinPartners: 3,
     expenseAutoApproveMaxMinor: null,
     budgetAutoApproveMaxMinor: null,
+    expenseReceiptRequiredMinMinor: null,
   },
   memberPosts: {
     enabled: false,
@@ -548,6 +555,10 @@ export function resolveChurchSettings(
         doc.thresholds?.budgetAutoApproveMaxMinor === undefined
           ? DEFAULT_CHURCH_SETTINGS.thresholds.budgetAutoApproveMaxMinor
           : doc.thresholds.budgetAutoApproveMaxMinor,
+      expenseReceiptRequiredMinMinor:
+        doc.thresholds?.expenseReceiptRequiredMinMinor === undefined
+          ? DEFAULT_CHURCH_SETTINGS.thresholds.expenseReceiptRequiredMinMinor
+          : doc.thresholds.expenseReceiptRequiredMinMinor,
     },
     memberPosts: {
       enabled:

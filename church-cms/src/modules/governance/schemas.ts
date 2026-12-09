@@ -34,6 +34,42 @@ export const createExpenseBodySchema = z
   .strict();
 export type CreateExpenseBody = z.infer<typeof createExpenseBodySchema>;
 
+export const updateExpenseBodySchema = z
+  .object({
+    amountMinor: z.number().int().positive().optional(),
+    currency: z.enum(['TZS', 'USD']).optional(),
+    expenseDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    purpose: z.string().trim().min(1).max(1000).optional(),
+    organisationalUnitId: z.guid().nullable().optional(),
+    accountId: z.guid().nullable().optional(),
+    paymentAccountId: z.guid().nullable().optional(),
+    fundId: z.guid().nullable().optional(),
+    projectId: z.guid().nullable().optional(),
+    supplierId: z.guid().nullable().optional(),
+    reimbursementPersonId: z.guid().nullable().optional(),
+    attachmentMediaId: z.guid().nullable().optional(),
+    isRecurring: z.boolean().optional(),
+    categoryId: z.guid().nullable().optional(),
+    financialAccountId: z.guid().nullable().optional(),
+  })
+  .strict();
+export type UpdateExpenseBody = z.infer<typeof updateExpenseBodySchema>;
+
+export const submitApprovalBodySchema = z
+  .object({
+    submissionNote: z.string().trim().max(1000).optional(),
+    attachmentMediaId: z.guid().optional(),
+  })
+  .strict();
+export type SubmitApprovalBody = z.infer<typeof submitApprovalBodySchema>;
+
+export const cancelApprovalBodySchema = z
+  .object({
+    note: z.string().trim().max(1000).optional(),
+  })
+  .strict();
+export type CancelApprovalBody = z.infer<typeof cancelApprovalBodySchema>;
+
 export const payExpenseBodySchema = z
   .object({
     paymentMethod: z
@@ -42,6 +78,8 @@ export const payExpenseBodySchema = z
     paymentReference: z.string().trim().max(120).optional(),
     /** Override paying FA at pay time (resolves paymentAccountId). */
     financialAccountId: z.guid().optional(),
+    /** Optional payment receipt / bank transfer voucher media asset. */
+    paymentAttachmentMediaId: z.guid().optional(),
   })
   .strict();
 export type PayExpenseBody = z.infer<typeof payExpenseBodySchema>;
@@ -58,7 +96,11 @@ export type ListExpensesQuery = z.infer<typeof listExpensesQuerySchema>;
 
 export const listApprovalsQuerySchema = z
   .object({
-    status: z.enum(APPROVAL_STATUSES).optional().default('pending'),
+    status: z
+      .enum([...APPROVAL_STATUSES, 'all'] as const)
+      .optional()
+      .default('pending'),
+    mine: z.coerce.boolean().optional(),
     limit: z.coerce.number().int().min(1).max(100).default(50),
   })
   .strict();

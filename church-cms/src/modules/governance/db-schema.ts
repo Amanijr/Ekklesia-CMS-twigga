@@ -1,5 +1,14 @@
-/** Leadership governance — appointment requests, meeting minutes, saved custom reports. */
-import { date, jsonb, pgTable, text, uuid, uniqueIndex } from 'drizzle-orm/pg-core';
+/** Leadership governance — appointment requests, meeting minutes, saved custom reports, workflow notifications. */
+import {
+  date,
+  index,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+  uuid,
+  uniqueIndex,
+} from 'drizzle-orm/pg-core';
 
 import { churches } from '@/modules/churches/db-schema';
 import { people } from '@/modules/people/db-schema';
@@ -80,3 +89,38 @@ export const savedReports = pgTable(
     uniqueIndex('saved_reports_church_name_uidx').on(table.churchId, table.name),
   ],
 );
+
+/**
+ * Per-user workflow notifications across approval & verification lifecycles
+ * (submitted, verified, changes requested, approved, rejected, paid).
+ */
+export const workflowNotifications = pgTable(
+  'workflow_notifications',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    churchId: uuid('church_id')
+      .notNull()
+      .references(() => churches.id),
+    recipientUserId: uuid('recipient_user_id').notNull(),
+    actorUserId: uuid('actor_user_id'),
+    kind: text('kind').notNull(),
+    // info | success | warning | danger
+    tone: text('tone').notNull().default('info'),
+    title: text('title').notNull(),
+    body: text('body').notNull(),
+    href: text('href').notNull(),
+    subjectType: text('subject_type'),
+    subjectId: uuid('subject_id'),
+    readAt: timestamp('read_at', { withTimezone: true }),
+    ...auditColumns,
+  },
+  (table) => [
+    index('workflow_notifications_recipient_unread_idx').on(
+      table.churchId,
+      table.recipientUserId,
+      table.readAt,
+      table.createdAt,
+    ),
+  ],
+);
+

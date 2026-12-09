@@ -134,6 +134,8 @@ export const createOfferingBodySchema = z.object({
   /** Optional giver attribution (tithe). Redacted on list unless people:read_restricted. */
   personId: z.guid().optional(),
   note: z.string().trim().max(500).optional(),
+  /** Supporting count sheet, deposit slip, or MoMo screenshot media asset. */
+  attachmentMediaId: z.guid().optional(),
   /**
    * @deprecated Phase 2 requires recorded → verified → posted.
    * Instant post is rejected by the service.
@@ -141,6 +143,31 @@ export const createOfferingBodySchema = z.object({
   post: z.boolean().optional(),
 }).strict();
 export type CreateOfferingBody = z.infer<typeof createOfferingBodySchema>;
+
+export const updateOfferingBodySchema = z
+  .object({
+    serviceDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    amountMinor: money.optional(),
+    currency: z.enum(CURRENCIES).optional(),
+    fundId: z.guid().nullable().optional(),
+    incomeAccountId: z.guid().nullable().optional(),
+    depositAccountId: z.guid().nullable().optional(),
+    categoryId: z.guid().nullable().optional(),
+    financialAccountId: z.guid().nullable().optional(),
+    paymentMethod: z.enum(OFFERING_PAYMENT_METHODS).nullable().optional(),
+    reference: z.string().trim().max(120).nullable().optional(),
+    note: z.string().trim().max(500).nullable().optional(),
+    attachmentMediaId: z.guid().nullable().optional(),
+  })
+  .strict();
+export type UpdateOfferingBody = z.infer<typeof updateOfferingBodySchema>;
+
+export const verifyOfferingBodySchema = z
+  .object({
+    note: z.string().trim().min(1).max(500).optional(),
+  })
+  .strict();
+export type VerifyOfferingBody = z.infer<typeof verifyOfferingBodySchema>;
 
 export const listOfferingsQuerySchema = z.object({
   serviceDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),

@@ -276,9 +276,11 @@ export const offerings = pgTable('offerings', {
   journalId: uuid('journal_id').references(() => journals.id),
   verifiedAt: timestamp('verified_at', { withTimezone: true }),
   verifiedBy: uuid('verified_by'),
+  verificationNote: text('verification_note'),
   rejectedAt: timestamp('rejected_at', { withTimezone: true }),
   rejectedBy: uuid('rejected_by'),
   rejectionReason: text('rejection_reason'),
+  attachmentMediaId: uuid('attachment_media_id'),
   ...auditColumns,
 });
 
@@ -355,6 +357,7 @@ export const expenses = pgTable('expenses', {
   journalId: uuid('journal_id').references(() => journals.id),
   paymentMethod: text('payment_method'),
   paymentReference: text('payment_reference'),
+  paymentAttachmentMediaId: uuid('payment_attachment_media_id'),
   paidAt: timestamp('paid_at', { withTimezone: true }),
   paidBy: uuid('paid_by'),
   ...auditColumns,
@@ -580,8 +583,11 @@ export const approvalRequests = pgTable('approval_requests', {
   subjectType: text('subject_type').notNull(),
   subjectId: uuid('subject_id').notNull(),
   requestedByUserId: uuid('requested_by_user_id').notNull(),
+  // pending | approved | rejected | changes_requested | cancelled
   status: text('status').notNull().default('pending'),
   currentStep: integer('current_step').notNull().default(1),
+  submissionNote: text('submission_note'),
+  attachmentMediaId: uuid('attachment_media_id'),
   ...auditColumns,
 });
 

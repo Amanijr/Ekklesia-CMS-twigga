@@ -6,6 +6,11 @@ import { conflict, forbidden, notFound, validationFailed } from '@/platform/erro
 import { getNotifyAdapter } from '@/platform/notify';
 import { can } from '@/modules/access-control/can';
 import {
+  approverPermissionsForSubject,
+  emitWorkflowNotifications,
+  findUsersWithAnyPermission,
+} from '@/modules/governance/workflow-notifications';
+import {
   findPendingApprovalBySubject,
   insertApprovalRequest,
   recordApprovalDecision,
@@ -317,6 +322,26 @@ export async function submitAnnouncement(ctx: Ctx, id: string) {
     entityId: id,
     metadata: { approvalRequestId: approvalId },
   });
+  void (async () => {
+    const approvers = await findUsersWithAnyPermission(
+      db,
+      ctx.churchId,
+      approverPermissionsForSubject('announcement'),
+      [ctx.actor.userAccountId],
+    );
+    await emitWorkflowNotifications({
+      ctx,
+      recipientUserIds: approvers,
+      kind: 'approval_requested',
+      tone: 'warning',
+      title: `Announcement awaiting approval: ${row.title}`,
+      body: row.body.slice(0, 180),
+      href: `/admin/approvals?inspect=${approvalId}`,
+      subjectType: 'announcement',
+      subjectId: id,
+      sms: { type: 'review_needed', kindLabel: 'announcement' },
+    });
+  })();
   return {
     announcement: await announcementResponse(ctx, id),
     approvalRequestId: approvalId,
@@ -359,11 +384,26 @@ export async function publishAnnouncement(ctx: Ctx, id: string) {
   return announcementResponse(ctx, id);
 }
 
+/** Called from governance withdrawApprovalRequest when requester cancels pending approval. */
+export async function withdrawSubmittedAnnouncement(
+  ctx: Ctx,
+  announcementId: string,
+) {
+  const db = getDb();
+  const row = await repo.getAnnouncement(db, ctx, announcementId);
+  if (!row) throw notFound();
+  if (row.status === 'pending_approval') {
+    await repo.setAnnouncementStatus(db, ctx, announcementId, 'draft', {
+      publishedAt: null,
+    });
+  }
+}
+
 /** Called from governance decideApproval for subjectType=announcement. */
 export async function applyAnnouncementApprovalDecision(
   ctx: Ctx,
   announcementId: string,
-  action: 'approve' | 'reject',
+  action: 'approve' | 'reject' | 'request_changes',
 ) {
   assertCanPublishAnnouncements(ctx);
   const db = getDb();
@@ -376,6 +416,16 @@ export async function applyAnnouncementApprovalDecision(
     await repo.publishAnnouncement(db, ctx, announcementId);
     await writeAudit(db, ctx, {
       action: 'messaging.announcement.published',
+      entityType: 'announcement',
+      entityId: announcementId,
+      metadata: { via: 'approval' },
+    });
+  } else if (action === 'request_changes') {
+    await repo.setAnnouncementStatus(db, ctx, announcementId, 'draft', {
+      publishedAt: null,
+    });
+    await writeAudit(db, ctx, {
+      action: 'messaging.announcement.changes_requested',
       entityType: 'announcement',
       entityId: announcementId,
       metadata: { via: 'approval' },

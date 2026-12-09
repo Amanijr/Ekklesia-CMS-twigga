@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, isNull, lte, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNull, lte, sql } from 'drizzle-orm';
 import type { Ctx } from '@/platform/auth';
 import type { Db } from '@/platform/db/client';
 import { newId } from '@/platform/db/ids';
@@ -11,6 +11,7 @@ import {
   funds,
   offerings,
   pledges,
+  projects,
 } from '@/modules/finance/db-schema';
 import { attendanceDayAggregates } from '@/modules/events/db-schema';
 import { memberships, membershipApplications } from '@/modules/membership/db-schema';
@@ -23,8 +24,13 @@ import {
 import {
   appointments,
   organisationalUnits,
+  positions,
   delegations,
 } from '@/modules/organisation/db-schema';
+import {
+  pastoralContentMedia,
+  pastoralContents,
+} from '@/modules/pastoral/db-schema';
 import { people } from '@/modules/people/db-schema';
 import { ATTENDANCE_BAND_THRESHOLDS, type AttendanceBand } from './constants';
 import {
@@ -32,6 +38,7 @@ import {
   meetingMinutes,
   savedReports,
 } from './db-schema';
+import type { ApprovalSubjectSummary } from './mappers';
 import type {
   CreateAppointmentRequestBody,
   CreateBudgetBody,
@@ -42,6 +49,7 @@ import type {
   ListApprovalsQuery,
   ListDelegationsQuery,
   ListExpensesQuery,
+  UpdateExpenseBody,
 } from './schemas';
 
 export async function insertExpense(db: Db, ctx: Ctx, body: CreateExpenseBody) {
@@ -71,6 +79,48 @@ export async function insertExpense(db: Db, ctx: Ctx, body: CreateExpenseBody) {
   return id;
 }
 
+export async function updateExpense(
+  db: Db,
+  ctx: Ctx,
+  id: string,
+  patch: UpdateExpenseBody & { status?: string },
+) {
+  const now = new Date();
+  await db
+    .update(expenses)
+    .set({
+      ...(patch.amountMinor !== undefined ? { amountMinor: patch.amountMinor } : {}),
+      ...(patch.currency !== undefined ? { currency: patch.currency } : {}),
+      ...(patch.expenseDate !== undefined ? { expenseDate: patch.expenseDate } : {}),
+      ...(patch.purpose !== undefined ? { purpose: patch.purpose } : {}),
+      ...(patch.organisationalUnitId !== undefined
+        ? { organisationalUnitId: patch.organisationalUnitId }
+        : {}),
+      ...(patch.accountId !== undefined ? { accountId: patch.accountId } : {}),
+      ...(patch.paymentAccountId !== undefined
+        ? { paymentAccountId: patch.paymentAccountId }
+        : {}),
+      ...(patch.categoryId !== undefined ? { categoryId: patch.categoryId } : {}),
+      ...(patch.financialAccountId !== undefined
+        ? { financialAccountId: patch.financialAccountId }
+        : {}),
+      ...(patch.fundId !== undefined ? { fundId: patch.fundId } : {}),
+      ...(patch.projectId !== undefined ? { projectId: patch.projectId } : {}),
+      ...(patch.supplierId !== undefined ? { supplierId: patch.supplierId } : {}),
+      ...(patch.reimbursementPersonId !== undefined
+        ? { reimbursementPersonId: patch.reimbursementPersonId }
+        : {}),
+      ...(patch.attachmentMediaId !== undefined
+        ? { attachmentMediaId: patch.attachmentMediaId }
+        : {}),
+      ...(patch.isRecurring !== undefined ? { isRecurring: patch.isRecurring } : {}),
+      ...(patch.status !== undefined ? { status: patch.status } : {}),
+      updatedBy: ctx.actor.userAccountId,
+      updatedAt: now,
+    })
+    .where(and(eq(expenses.id, id), eq(expenses.churchId, ctx.churchId)));
+}
+
 export async function linkExpenseJournal(
   db: Db,
   ctx: Ctx,
@@ -79,6 +129,7 @@ export async function linkExpenseJournal(
   extras?: {
     paymentMethod?: string;
     paymentReference?: string;
+    paymentAttachmentMediaId?: string;
     financialAccountId?: string;
     paymentAccountId?: string;
   },
@@ -93,6 +144,9 @@ export async function linkExpenseJournal(
       paidBy: ctx.actor.userAccountId,
       paymentMethod: extras?.paymentMethod,
       paymentReference: extras?.paymentReference,
+      ...(extras?.paymentAttachmentMediaId
+        ? { paymentAttachmentMediaId: extras.paymentAttachmentMediaId }
+        : {}),
       ...(extras?.financialAccountId
         ? { financialAccountId: extras.financialAccountId }
         : {}),
@@ -200,6 +254,7 @@ export async function insertApprovalRequest(
   ctx: Ctx,
   subjectType: string,
   subjectId: string,
+  opts?: { submissionNote?: string; attachmentMediaId?: string },
 ) {
   const id = newId();
   await db.insert(approvalRequests).values({
@@ -210,8 +265,17 @@ export async function insertApprovalRequest(
     requestedByUserId: ctx.actor.userAccountId,
     status: 'pending',
     currentStep: 1,
+    submissionNote: opts?.submissionNote ?? null,
+    attachmentMediaId: opts?.attachmentMediaId ?? null,
     createdBy: ctx.actor.userAccountId,
     updatedBy: ctx.actor.userAccountId,
+  });
+  await db.insert(approvalActions).values({
+    id: newId(),
+    approvalRequestId: id,
+    actorUserId: ctx.actor.userAccountId,
+    action: 'submit',
+    note: opts?.submissionNote ?? null,
   });
   return id;
 }
@@ -221,16 +285,22 @@ export async function listApprovalRequests(
   ctx: Ctx,
   query: ListApprovalsQuery,
 ) {
+  const conditions = [
+    eq(approvalRequests.churchId, ctx.churchId),
+    isNull(approvalRequests.deletedAt),
+  ];
+  if (query.status && query.status !== 'all') {
+    conditions.push(eq(approvalRequests.status, query.status));
+  }
+  if (query.mine) {
+    conditions.push(
+      eq(approvalRequests.requestedByUserId, ctx.actor.userAccountId),
+    );
+  }
   return db
     .select()
     .from(approvalRequests)
-    .where(
-      and(
-        eq(approvalRequests.churchId, ctx.churchId),
-        eq(approvalRequests.status, query.status),
-        isNull(approvalRequests.deletedAt),
-      ),
-    )
+    .where(and(...conditions))
     .orderBy(desc(approvalRequests.createdAt))
     .limit(query.limit);
 }
@@ -276,7 +346,15 @@ export async function cancelApprovalRequest(
   db: Db,
   ctx: Ctx,
   approvalId: string,
+  note?: string,
 ) {
+  await db.insert(approvalActions).values({
+    id: newId(),
+    approvalRequestId: approvalId,
+    actorUserId: ctx.actor.userAccountId,
+    action: 'cancel',
+    note: note ?? null,
+  });
   await db
     .update(approvalRequests)
     .set({
@@ -298,7 +376,7 @@ export async function recordApprovalDecision(
   db: Db,
   ctx: Ctx,
   approvalId: string,
-  action: 'approve' | 'reject',
+  action: 'approve' | 'request_changes' | 'reject',
   note: string | undefined,
 ) {
   await db.insert(approvalActions).values({
@@ -308,10 +386,16 @@ export async function recordApprovalDecision(
     action,
     note,
   });
+  const nextStatus =
+    action === 'approve'
+      ? 'approved'
+      : action === 'request_changes'
+        ? 'changes_requested'
+        : 'rejected';
   await db
     .update(approvalRequests)
     .set({
-      status: action === 'approve' ? 'approved' : 'rejected',
+      status: nextStatus,
       updatedBy: ctx.actor.userAccountId,
       updatedAt: new Date(),
     })
@@ -321,6 +405,255 @@ export async function recordApprovalDecision(
         eq(approvalRequests.churchId, ctx.churchId),
       ),
     );
+}
+
+export async function listApprovalActionsForRequests(
+  db: Db,
+  approvalIds: readonly string[],
+) {
+  if (approvalIds.length === 0) return [];
+  return db
+    .select()
+    .from(approvalActions)
+    .where(inArray(approvalActions.approvalRequestId, [...approvalIds]))
+    .orderBy(asc(approvalActions.actedAt));
+}
+
+export async function listApprovalsForSubjects(
+  db: Db,
+  ctx: Ctx,
+  subjectType: string,
+  subjectIds: readonly string[],
+) {
+  if (subjectIds.length === 0) return [];
+  return db
+    .select()
+    .from(approvalRequests)
+    .where(
+      and(
+        eq(approvalRequests.churchId, ctx.churchId),
+        eq(approvalRequests.subjectType, subjectType),
+        inArray(approvalRequests.subjectId, [...subjectIds]),
+        isNull(approvalRequests.deletedAt),
+      ),
+    )
+    .orderBy(desc(approvalRequests.createdAt));
+}
+
+export async function resolveApprovalSubjectSummaries(
+  db: Db,
+  ctx: Ctx,
+  rows: ReadonlyArray<typeof approvalRequests.$inferSelect>,
+): Promise<Map<string, ApprovalSubjectSummary>> {
+  const byType = new Map<string, string[]>();
+  for (const r of rows) {
+    const list = byType.get(r.subjectType) ?? [];
+    list.push(r.subjectId);
+    byType.set(r.subjectType, list);
+  }
+
+  const out = new Map<string, ApprovalSubjectSummary>();
+
+  const expenseIds = byType.get('expense') ?? [];
+  if (expenseIds.length > 0) {
+    const expRows = await db
+      .select()
+      .from(expenses)
+      .where(
+        and(
+          eq(expenses.churchId, ctx.churchId),
+          inArray(expenses.id, expenseIds),
+          isNull(expenses.deletedAt),
+        ),
+      );
+    for (const e of expRows) {
+      out.set(`expense:${e.id}`, {
+        title: e.purpose || 'Expense request',
+        subtitle: e.expenseDate,
+        amountMinor: e.amountMinor,
+        currency: e.currency,
+        status: e.status,
+        attachmentMediaId: e.attachmentMediaId ?? null,
+        missingAttachment: !e.attachmentMediaId,
+        href: '/admin/finance/expenses',
+      });
+    }
+  }
+
+  const budgetIds = byType.get('budget') ?? [];
+  if (budgetIds.length > 0) {
+    const [bRows, bLines] = await Promise.all([
+      db
+        .select()
+        .from(budgets)
+        .where(
+          and(
+            eq(budgets.churchId, ctx.churchId),
+            inArray(budgets.id, budgetIds),
+            isNull(budgets.deletedAt),
+          ),
+        ),
+      db
+        .select()
+        .from(budgetLines)
+        .where(
+          and(
+            inArray(budgetLines.budgetId, budgetIds),
+            isNull(budgetLines.deletedAt),
+          ),
+        ),
+    ]);
+    const totals = new Map<string, number>();
+    for (const l of bLines) {
+      totals.set(l.budgetId, (totals.get(l.budgetId) ?? 0) + l.amountMinor);
+    }
+    for (const b of bRows) {
+      out.set(`budget:${b.id}`, {
+        title: b.name,
+        subtitle: `${b.periodKind} · ${b.periodKey}`,
+        amountMinor: totals.get(b.id) ?? 0,
+        currency: 'TZS',
+        status: b.status,
+        attachmentMediaId: null,
+        missingAttachment: false,
+        href: '/admin/finance/budgets',
+      });
+    }
+  }
+
+  const projectIds = byType.get('project') ?? [];
+  if (projectIds.length > 0) {
+    const pRows = await db
+      .select()
+      .from(projects)
+      .where(
+        and(
+          eq(projects.churchId, ctx.churchId),
+          inArray(projects.id, projectIds),
+          isNull(projects.deletedAt),
+        ),
+      );
+    for (const p of pRows) {
+      out.set(`project:${p.id}`, {
+        title: p.name,
+        subtitle: p.purpose?.slice(0, 140) ?? p.code,
+        amountMinor: p.targetAmountMinor ?? null,
+        currency: p.currency,
+        status: p.status,
+        attachmentMediaId: null,
+        missingAttachment: false,
+        href: `/admin/projects/${p.id}`,
+      });
+    }
+  }
+
+  const annIds = byType.get('announcement') ?? [];
+  if (annIds.length > 0) {
+    const aRows = await db
+      .select()
+      .from(announcements)
+      .where(
+        and(
+          eq(announcements.churchId, ctx.churchId),
+          inArray(announcements.id, annIds),
+          isNull(announcements.deletedAt),
+        ),
+      );
+    for (const a of aRows) {
+      out.set(`announcement:${a.id}`, {
+        title: a.title,
+        subtitle: a.body.slice(0, 160),
+        amountMinor: null,
+        currency: null,
+        status: a.status,
+        attachmentMediaId: null,
+        missingAttachment: false,
+        href: '/admin/messaging/announcements',
+      });
+    }
+  }
+
+  const pastIds = byType.get('pastoral_content') ?? [];
+  if (pastIds.length > 0) {
+    const [pcRows, pcMedia] = await Promise.all([
+      db
+        .select()
+        .from(pastoralContents)
+        .where(
+          and(
+            eq(pastoralContents.churchId, ctx.churchId),
+            inArray(pastoralContents.id, pastIds),
+            isNull(pastoralContents.deletedAt),
+          ),
+        ),
+      db
+        .select()
+        .from(pastoralContentMedia)
+        .where(
+          and(
+            inArray(pastoralContentMedia.contentId, pastIds),
+            isNull(pastoralContentMedia.deletedAt),
+          ),
+        ),
+    ]);
+    const firstMedia = new Map<string, string>();
+    for (const m of pcMedia) {
+      if (m.mediaAssetId && !firstMedia.has(m.contentId)) {
+        firstMedia.set(m.contentId, m.mediaAssetId);
+      }
+    }
+    for (const p of pcRows) {
+      out.set(`pastoral_content:${p.id}`, {
+        title: p.title,
+        subtitle: p.summary?.slice(0, 160) ?? p.contentType,
+        amountMinor: null,
+        currency: null,
+        status: p.status,
+        attachmentMediaId: firstMedia.get(p.id) ?? null,
+        missingAttachment: false,
+        href: '/admin/pastoral',
+      });
+    }
+  }
+
+  const apptIds = byType.get('appointment_request') ?? [];
+  if (apptIds.length > 0) {
+    const arRows = await db
+      .select({
+        id: appointmentRequests.id,
+        status: appointmentRequests.status,
+        reason: appointmentRequests.reason,
+        personName: people.displayName,
+        positionTitle: positions.title,
+      })
+      .from(appointmentRequests)
+      .leftJoin(people, eq(people.id, appointmentRequests.personId))
+      .leftJoin(positions, eq(positions.id, appointmentRequests.positionId))
+      .where(
+        and(
+          eq(appointmentRequests.churchId, ctx.churchId),
+          inArray(appointmentRequests.id, apptIds),
+          isNull(appointmentRequests.deletedAt),
+        ),
+      );
+    for (const ar of arRows) {
+      out.set(`appointment_request:${ar.id}`, {
+        title:
+          ar.personName && ar.positionTitle
+            ? `${ar.personName} → ${ar.positionTitle}`
+            : 'Leadership appointment nomination',
+        subtitle: ar.reason ?? null,
+        amountMinor: null,
+        currency: null,
+        status: ar.status,
+        attachmentMediaId: null,
+        missingAttachment: false,
+        href: '/admin/leadership/requests',
+      });
+    }
+  }
+
+  return out;
 }
 
 export async function countMembershipsByStatus(db: Db, ctx: Ctx) {

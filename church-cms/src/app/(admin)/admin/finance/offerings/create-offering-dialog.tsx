@@ -13,6 +13,11 @@ import {
   Textarea,
 } from '@/app/_ekklesia/ui';
 import type { Fund, Offering, Person } from '../../../_lib/api-types';
+import {
+  EvidenceDropzone,
+  LifecycleStepper,
+  notifyWorkflowChanged,
+} from '../../../_components/approval-lifecycle';
 import { asList } from '../../../_lib/list';
 import { extractValidationErrors } from '../../people/form-errors';
 
@@ -53,24 +58,27 @@ interface FinancialAccountOption {
 
 interface CreateOfferingDialogProps {
   open: boolean;
+  initialOffering?: Offering | null;
   funds: readonly Fund[];
   onClose: () => void;
-  onCreated: (offering: Offering) => void;
+  onCreated: (offering: Offering, wasResubmitted?: boolean) => void;
 }
 
 export function CreateOfferingDialog({
   open,
+  initialOffering = null,
   funds,
   onClose,
   onCreated,
 }: CreateOfferingDialogProps): React.ReactElement {
   const tf = useTranslations('AdminFinance');
+  const tl = useTranslations('ApprovalLifecycle');
   const tc = useTranslations('Common');
   const { can } = useRole();
   const canAttribute = can('people:read');
   const formId = useId();
-  // Empty until the dialog opens: reading the clock during render breaks
-  // Cache Components prerendering of /admin/finance/offerings.
+  const isEdit = Boolean(initialOffering);
+
   const [serviceDate, setServiceDate] = useState('');
   const [amount, setAmount] = useState('');
   const [fundId, setFundId] = useState('');
@@ -85,6 +93,7 @@ export function CreateOfferingDialog({
   const [personId, setPersonId] = useState('');
   const [searchingPeople, setSearchingPeople] = useState(false);
   const [note, setNote] = useState('');
+  const [attachmentMediaId, setAttachmentMediaId] = useState<string | null>(null);
   const [accounts, setAccounts] = useState<AccountOption[]>([]);
   const [categories, setCategories] = useState<CategoryOption[]>([]);
   const [financialAccounts, setFinancialAccounts] = useState<FinancialAccountOption[]>([]);
@@ -116,13 +125,43 @@ export function CreateOfferingDialog({
     })();
   }, [open]);
 
-  // Default the service date to today each time the dialog opens (client
-  // only, adjusted during render).
-  const [wasOpen, setWasOpen] = useState(false);
-  if (open !== wasOpen) {
-    setWasOpen(open);
-    if (open && !serviceDate) {
-      setServiceDate(new Date().toISOString().slice(0, 10));
+  // Hydrate form state when opening for create or edit.
+  const [syncedKey, setSyncedKey] = useState<string | null>(null);
+  const currentKey = open ? (initialOffering?.id ?? '__new__') : null;
+  if (currentKey !== syncedKey) {
+    setSyncedKey(currentKey);
+    if (open) {
+      if (initialOffering) {
+        setServiceDate(initialOffering.serviceDate);
+        setAmount(String(initialOffering.amountMinor / 100));
+        setFundId(initialOffering.fundId ?? '');
+        setCategoryId(initialOffering.categoryId ?? '');
+        setFinancialAccountId(initialOffering.financialAccountId ?? '');
+        setIncomeAccountId(initialOffering.incomeAccountId ?? '');
+        setDepositAccountId(initialOffering.depositAccountId ?? '');
+        setPaymentMethod(initialOffering.paymentMethod ?? '');
+        setReference(initialOffering.reference ?? '');
+        setPersonId(initialOffering.personId ?? '');
+        setPersonQuery('');
+        setNote(initialOffering.note ?? '');
+        setAttachmentMediaId(initialOffering.attachmentMediaId ?? null);
+      } else {
+        setServiceDate(new Date().toISOString().slice(0, 10));
+        setAmount('');
+        setFundId('');
+        setCategoryId('');
+        setFinancialAccountId('');
+        setIncomeAccountId('');
+        setDepositAccountId('');
+        setPaymentMethod('');
+        setReference('');
+        setPersonId('');
+        setPersonQuery('');
+        setNote('');
+        setAttachmentMediaId(null);
+      }
+      setFieldErrors({});
+      setFormError(null);
     }
   }
 
@@ -157,28 +196,8 @@ export function CreateOfferingDialog({
     return () => window.clearTimeout(handle);
   }, [personQuery, open, canAttribute]);
 
-  const reset = (): void => {
-    setServiceDate('');
-    setAmount('');
-    setFundId('');
-    setCategoryId('');
-    setFinancialAccountId('');
-    setIncomeAccountId('');
-    setDepositAccountId('');
-    setPaymentMethod('');
-    setReference('');
-    setPersonQuery('');
-    setPersonResults([]);
-    setPersonId('');
-    setNote('');
-    setFieldErrors({});
-    setFormError(null);
-    setSubmitting(false);
-  };
-
   const handleClose = (): void => {
     if (submitting) return;
-    reset();
     onClose();
   };
 
@@ -193,27 +212,57 @@ export function CreateOfferingDialog({
     setSubmitting(true);
     setFieldErrors({});
     setFormError(null);
-    const payload: Record<string, unknown> = {
-      serviceDate,
-      amountMinor: Math.round(amountNumber * 100),
-    };
-    if (fundId) payload.fundId = fundId;
-    if (categoryId) payload.categoryId = categoryId;
-    if (financialAccountId) payload.financialAccountId = financialAccountId;
-    if (incomeAccountId) payload.incomeAccountId = incomeAccountId;
-    if (depositAccountId) payload.depositAccountId = depositAccountId;
-    if (paymentMethod) payload.paymentMethod = paymentMethod;
-    if (reference.trim()) payload.reference = reference.trim();
-    if (personId) payload.personId = personId;
-    if (note.trim()) payload.note = note.trim();
 
     try {
+      if (isEdit && initialOffering) {
+        const wasRejected = initialOffering.status === 'rejected';
+        const updated = await apiFetch<Offering>(
+          `/api/v1/offerings/${initialOffering.id}`,
+          {
+            method: 'PATCH',
+            json: {
+              serviceDate,
+              amountMinor: Math.round(amountNumber * 100),
+              fundId: fundId || null,
+              categoryId: categoryId || null,
+              financialAccountId: financialAccountId || null,
+              incomeAccountId: incomeAccountId || null,
+              depositAccountId: depositAccountId || null,
+              paymentMethod: paymentMethod || null,
+              reference: reference.trim() || null,
+              note: note.trim() || null,
+              attachmentMediaId,
+            },
+          },
+        );
+        notifyWorkflowChanged();
+        setSubmitting(false);
+        onCreated(updated, wasRejected);
+        return;
+      }
+
+      const payload: Record<string, unknown> = {
+        serviceDate,
+        amountMinor: Math.round(amountNumber * 100),
+      };
+      if (fundId) payload.fundId = fundId;
+      if (categoryId) payload.categoryId = categoryId;
+      if (financialAccountId) payload.financialAccountId = financialAccountId;
+      if (incomeAccountId) payload.incomeAccountId = incomeAccountId;
+      if (depositAccountId) payload.depositAccountId = depositAccountId;
+      if (paymentMethod) payload.paymentMethod = paymentMethod;
+      if (reference.trim()) payload.reference = reference.trim();
+      if (personId) payload.personId = personId;
+      if (note.trim()) payload.note = note.trim();
+      if (attachmentMediaId) payload.attachmentMediaId = attachmentMediaId;
+
       const created = await apiFetch<Offering>('/api/v1/offerings', {
         method: 'POST',
         json: payload,
       });
-      reset();
-      onCreated(created);
+      notifyWorkflowChanged();
+      setSubmitting(false);
+      onCreated(created, false);
     } catch (err) {
       if (err instanceof ApiError) {
         const parsed = extractValidationErrors(err);
@@ -232,8 +281,8 @@ export function CreateOfferingDialog({
     <Dialog
       open={open}
       onClose={handleClose}
-      title={tf('recordOfferingTitle')}
-      description={tf('recordOfferingDescVerify')}
+      title={isEdit ? tl('editOfferingTitle') : tf('recordOfferingTitle')}
+      description={isEdit ? tl('editOfferingDesc') : tf('recordOfferingDescVerify')}
       size="md"
       footer={
         <DialogFooter>
@@ -245,7 +294,13 @@ export function CreateOfferingDialog({
             {tc('cancel')}
           </Button>
           <Button type="submit" form={formId} loading={submitting}>
-            {submitting ? tf('saving') : tf('saveOffering')}
+            {submitting
+              ? tf('saving')
+              : isEdit
+                ? initialOffering?.status === 'rejected'
+                  ? tl('editResubmitOffering')
+                  : tl('saveChanges')
+                : tf('saveOffering')}
           </Button>
         </DialogFooter>
       }
@@ -257,6 +312,23 @@ export function CreateOfferingDialog({
         }}
         className="flex flex-col gap-4"
       >
+        {isEdit && initialOffering ? (
+          <LifecycleStepper
+            variant="offering"
+            status={initialOffering.status}
+            feedback={
+              initialOffering.rejectionReason
+                ? {
+                    kind: 'rejected',
+                    actorName: initialOffering.rejectedByName,
+                    actedAt: initialOffering.rejectedAt,
+                    note: initialOffering.rejectionReason,
+                  }
+                : null
+            }
+          />
+        ) : null}
+
         {formError ? (
           <div
             role="alert"
@@ -365,7 +437,8 @@ export function CreateOfferingDialog({
           />
         </Field>
 
-        {canAttribute ? (
+        {!isEdit && canAttribute ? (
+          <div className="flex flex-col gap-1">
           <Field
             label={tf('attributeToPerson')}
             hint={tf('attributeToPersonHint')}
@@ -383,6 +456,7 @@ export function CreateOfferingDialog({
               }}
               placeholder={tf('searchPerson')}
             />
+          </Field>
             {searchingPeople ? (
               <p className="mt-1 text-xs text-muted-foreground">{tf('searching')}</p>
             ) : null}
@@ -412,7 +486,7 @@ export function CreateOfferingDialog({
                 })}
               </ul>
             ) : null}
-          </Field>
+          </div>
         ) : null}
 
         <Field label={tf('fund')} hint={tc('optional')} error={fieldErrors.fundId}>
@@ -461,6 +535,12 @@ export function CreateOfferingDialog({
             ))}
           </Select>
         </Field>
+
+        <EvidenceDropzone
+          value={attachmentMediaId}
+          onChange={setAttachmentMediaId}
+          compact
+        />
 
         <Field label={tf('note')} error={fieldErrors.note}>
           <Textarea

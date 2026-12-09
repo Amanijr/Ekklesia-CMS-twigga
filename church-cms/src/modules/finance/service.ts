@@ -56,9 +56,16 @@ import type {
   ListFinanceCategoriesQuery, ListFinancialAccountsQuery, ListJournalsQuery, ListMyGiftsQuery,
   ListOfferingsQuery, ListProjectsQuery, ListUnpaidPledgesQuery, OfferingSummaryQuery,
   RejectOfferingBody, SetReconciliationClearsBody, UpdateAccountBody, UpdateApprovalCapsBody,
-  UpdateFinanceCategoryBody, UpdateFinancialAccountBody, UpdateFundBody, UpdateProjectBody,
+  UpdateFinanceCategoryBody, UpdateFinancialAccountBody, UpdateFundBody, UpdateOfferingBody,
+  UpdateProjectBody, VerifyOfferingBody,
 } from './schemas';
 import { countOpenExpensesForProject, insertApprovalRequest } from '@/modules/governance/repository';
+import {
+  approverPermissionsForSubject,
+  emitWorkflowNotifications,
+  findUsersWithAnyPermission,
+  resolveChurchUserNames,
+} from '@/modules/governance/workflow-notifications';
 import * as repo from './repository';
 
 function isUniqueViolation(error: unknown): boolean {
@@ -521,14 +528,32 @@ function canSeeOfferingPersonId(ctx: Ctx): boolean {
   return can(ctx, 'people:read_restricted');
 }
 
-function mapOffering(ctx: Ctx, row: Parameters<typeof toOfferingResponse>[0]) {
-  return toOfferingResponse(row, { includePersonId: canSeeOfferingPersonId(ctx) });
+function mapOffering(
+  ctx: Ctx,
+  row: Parameters<typeof toOfferingResponse>[0],
+  names?: Map<string, string>,
+) {
+  return toOfferingResponse(row, {
+    includePersonId: canSeeOfferingPersonId(ctx),
+    recordedByName: row.createdBy ? (names?.get(row.createdBy) ?? null) : null,
+    verifiedByName: row.verifiedBy ? (names?.get(row.verifiedBy) ?? null) : null,
+    rejectedByName: row.rejectedBy ? (names?.get(row.rejectedBy) ?? null) : null,
+  });
 }
 
 export async function listOfferings(ctx: Ctx, query: ListOfferingsQuery) {
   assertCanReadOfferings(ctx);
+  const db = getDb();
+  const rows = await repo.listOfferings(db, ctx, query);
+  const userIds: string[] = [];
+  for (const r of rows) {
+    if (r.createdBy) userIds.push(r.createdBy);
+    if (r.verifiedBy) userIds.push(r.verifiedBy);
+    if (r.rejectedBy) userIds.push(r.rejectedBy);
+  }
+  const names = await resolveChurchUserNames(db, ctx.churchId, userIds);
   return {
-    data: (await repo.listOfferings(getDb(), ctx, query)).map((row) => mapOffering(ctx, row)),
+    data: rows.map((row) => mapOffering(ctx, row, names)),
   };
 }
 
@@ -625,10 +650,111 @@ export async function createOffering(ctx: Ctx, body: CreateOfferingBody) {
   });
   const row = await repo.getOffering(db, ctx, id);
   if (!row) throw notFound();
+  void (async () => {
+    const verifiers = await findUsersWithAnyPermission(
+      db,
+      ctx.churchId,
+      ['offerings:verify'],
+      [ctx.actor.userAccountId],
+    );
+    await emitWorkflowNotifications({
+      ctx,
+      recipientUserIds: verifiers,
+      kind: 'offering_recorded',
+      tone: 'warning',
+      title: `Offering awaiting verification (${row.serviceDate})`,
+      body: row.reference
+        ? `${row.paymentMethod ?? 'income'} · Ref ${row.reference}`
+        : 'Recorded income is ready for steward verification.',
+      href: '/admin/finance/offerings',
+      subjectType: 'offering',
+      subjectId: id,
+      sms: { type: 'review_needed', kindLabel: 'offering verification' },
+    });
+  })();
   return mapOffering(ctx, row);
 }
 
-export async function verifyOffering(ctx: Ctx, offeringId: string) {
+export async function updateOffering(
+  ctx: Ctx,
+  offeringId: string,
+  body: UpdateOfferingBody,
+) {
+  assertCanWriteOfferings(ctx);
+  const db = getDb();
+  const existing = await repo.getOffering(db, ctx, offeringId);
+  if (!existing) throw notFound();
+  if (existing.status !== 'recorded' && existing.status !== 'rejected') {
+    throw conflict('Only recorded or rejected offerings can be edited.');
+  }
+
+  let incomeAccountId = body.incomeAccountId;
+  let depositAccountId = body.depositAccountId;
+  let fundId = body.fundId;
+
+  if (body.categoryId) {
+    const cat = await repo.getFinanceCategory(db, ctx, body.categoryId);
+    if (!cat || cat.kind !== 'income') throw notFound();
+    if (incomeAccountId === undefined) incomeAccountId = cat.defaultAccountId;
+    if (fundId === undefined && cat.defaultFundId) fundId = cat.defaultFundId;
+  }
+  if (body.financialAccountId) {
+    const fa = await repo.getFinancialAccount(db, ctx, body.financialAccountId);
+    if (!fa) throw notFound();
+    if (depositAccountId === undefined) depositAccountId = fa.ledgerAccountId;
+  }
+
+  const wasRejected = existing.status === 'rejected';
+  await repo.updateOffering(db, ctx, offeringId, {
+    ...body,
+    ...(incomeAccountId !== undefined ? { incomeAccountId } : {}),
+    ...(depositAccountId !== undefined ? { depositAccountId } : {}),
+    ...(fundId !== undefined ? { fundId } : {}),
+    resubmit: wasRejected,
+  });
+
+  await writeAudit(db, ctx, {
+    action: wasRejected
+      ? 'finance.offering.resubmitted'
+      : 'finance.offering.updated',
+    entityType: 'offering',
+    entityId: offeringId,
+  });
+
+  const updated = await repo.getOffering(db, ctx, offeringId);
+  if (!updated) throw notFound();
+
+  if (wasRejected) {
+    void (async () => {
+      const verifiers = await findUsersWithAnyPermission(
+        db,
+        ctx.churchId,
+        ['offerings:verify'],
+        [ctx.actor.userAccountId],
+      );
+      await emitWorkflowNotifications({
+        ctx,
+        recipientUserIds: verifiers,
+        kind: 'offering_recorded',
+        tone: 'warning',
+        title: `Revised offering awaiting verification (${updated.serviceDate})`,
+        body: 'Previously returned offering was updated and resubmitted.',
+        href: '/admin/finance/offerings',
+        subjectType: 'offering',
+        subjectId: offeringId,
+        sms: { type: 'review_needed', kindLabel: 'offering verification' },
+      });
+    })();
+  }
+
+  return mapOffering(ctx, updated);
+}
+
+export async function verifyOffering(
+  ctx: Ctx,
+  offeringId: string,
+  body: VerifyOfferingBody = {},
+) {
   assertCanVerifyOfferings(ctx);
   const db = getDb();
   const offering = await repo.getOffering(db, ctx, offeringId);
@@ -639,11 +765,12 @@ export async function verifyOffering(ctx: Ctx, offeringId: string) {
   if (offering.createdBy && offering.createdBy === ctx.actor.userAccountId) {
     throw forbidden('You cannot verify income you recorded.');
   }
-  await repo.markOfferingVerified(db, ctx, offeringId);
+  await repo.markOfferingVerified(db, ctx, offeringId, body.note);
   await writeAudit(db, ctx, {
     action: 'finance.offering.verified',
     entityType: 'offering',
     entityId: offeringId,
+    metadata: { note: body.note ?? null },
   });
   if (offering.personId) {
     // Best-effort private member notify — never block verify.
@@ -651,6 +778,26 @@ export async function verifyOffering(ctx: Ctx, offeringId: string) {
       ctx,
       personId: offering.personId,
       offeringId,
+    });
+  }
+  if (offering.createdBy) {
+    void emitWorkflowNotifications({
+      ctx,
+      recipientUserIds: [offering.createdBy],
+      kind: 'offering_verified',
+      tone: 'success',
+      title: `Offering verified (${offering.serviceDate})`,
+      body:
+        body.note?.slice(0, 200) ??
+        'Steward verified this income entry. Ready to post to the ledger.',
+      href: '/admin/finance/offerings',
+      subjectType: 'offering',
+      subjectId: offeringId,
+      sms: {
+        type: 'decision',
+        kindLabel: 'offering',
+        statusLabel: 'verified',
+      },
     });
   }
   const row = await repo.getOffering(db, ctx, offeringId);
@@ -680,6 +827,26 @@ export async function rejectOffering(
     entityId: offeringId,
     metadata: { reason: body.reason ?? null },
   });
+  if (offering.createdBy) {
+    void emitWorkflowNotifications({
+      ctx,
+      recipientUserIds: [offering.createdBy],
+      kind: 'offering_rejected',
+      tone: 'danger',
+      title: `Offering returned (${offering.serviceDate})`,
+      body:
+        body.reason?.slice(0, 220) ??
+        'Steward returned this offering entry. Review and resubmit.',
+      href: '/admin/finance/offerings',
+      subjectType: 'offering',
+      subjectId: offeringId,
+      sms: {
+        type: 'decision',
+        kindLabel: 'offering',
+        statusLabel: 'returned',
+      },
+    });
+  }
   const row = await repo.getOffering(db, ctx, offeringId);
   if (!row) throw notFound();
   return mapOffering(ctx, row);
@@ -1663,6 +1830,26 @@ export async function submitProject(ctx: Ctx, projectId: string) {
     entityId: projectId,
     metadata: { approvalId },
   });
+  void (async () => {
+    const approvers = await findUsersWithAnyPermission(
+      db,
+      ctx.churchId,
+      approverPermissionsForSubject('project'),
+      [ctx.actor.userAccountId],
+    );
+    await emitWorkflowNotifications({
+      ctx,
+      recipientUserIds: approvers,
+      kind: 'approval_requested',
+      tone: 'warning',
+      title: `Project awaiting approval: ${project.name}`,
+      body: project.purpose?.slice(0, 180) ?? project.code,
+      href: `/admin/approvals?inspect=${approvalId}`,
+      subjectType: 'project',
+      subjectId: projectId,
+      sms: { type: 'review_needed', kindLabel: 'project' },
+    });
+  })();
   return getProject(ctx, projectId);
 }
 

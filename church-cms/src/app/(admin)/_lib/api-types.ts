@@ -178,6 +178,14 @@ export interface Offering {
   currency: string;
   note: string | null;
   status: 'recorded' | 'verified' | 'posted' | 'rejected' | string;
+  attachmentMediaId?: string | null;
+  verificationNote?: string | null;
+  createdBy?: string | null;
+  recordedByName?: string | null;
+  verifiedBy?: string | null;
+  verifiedByName?: string | null;
+  rejectedBy?: string | null;
+  rejectedByName?: string | null;
   journalId: string | null;
   verifiedAt?: string | null;
   rejectedAt?: string | null;
@@ -300,7 +308,10 @@ export interface AuthMeChurchConfig {
     pastoral: boolean;
   };
   workflows: { announcementDualControl: boolean };
-  thresholds: { adulthoodAgeYears: number };
+  thresholds: {
+    adulthoodAgeYears: number;
+    expenseReceiptRequiredMinMinor?: number | null;
+  };
 }
 
 /** Response shape of `/api/v1/auth/me`. */

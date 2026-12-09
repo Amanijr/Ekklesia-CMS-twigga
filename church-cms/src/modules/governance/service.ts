@@ -24,8 +24,14 @@ import {
   statementOfFinancialPosition,
 } from '@/modules/finance/report-queries';
 import { postApprovedExpense } from '@/modules/finance/service';
-import { applyAnnouncementApprovalDecision } from '@/modules/messaging/service';
-import { applyPastoralContentApprovalDecision } from '@/modules/pastoral/service';
+import {
+  applyAnnouncementApprovalDecision,
+  withdrawSubmittedAnnouncement,
+} from '@/modules/messaging/service';
+import {
+  applyPastoralContentApprovalDecision,
+  withdrawSubmittedPastoralContent,
+} from '@/modules/pastoral/service';
 import { getPersonInChurch } from '@/modules/people/repository';
 import {
   countActiveAppointmentsForPosition,
@@ -42,6 +48,8 @@ import {
   toExpenseResponse,
   toMeetingMinutesResponse,
   toSavedReportResponse,
+  type ApprovalActionItem,
+  type LatestApprovalFeedback,
 } from './mappers';
 import {
   assertCanApproveBudgets,
@@ -55,12 +63,15 @@ import {
   assertCanReadMinutes,
   assertCanRequestAppointment,
   assertCanRequestDisbursement,
+  assertCanRunReport,
+  canRunReport,
   assertCanWriteBudgets,
   assertCanWriteMinutes,
   assertCanReadExpenses,
   grantsNotHeld,
 } from './policies';
 import type {
+  CancelApprovalBody,
   CreateAppointmentRequestBody,
   CreateBudgetBody,
   CreateDelegationBody,
@@ -74,7 +85,16 @@ import type {
   ListDelegationsQuery,
   PayExpenseBody,
   ReportQuery,
+  SubmitApprovalBody,
+  UpdateExpenseBody,
 } from './schemas';
+import {
+  approverPermissionsForSubject,
+  canActorDecideSubject,
+  emitWorkflowNotifications,
+  findUsersWithAnyPermission,
+  resolveChurchUserNames,
+} from './workflow-notifications';
 import * as repo from './repository';
 
 export async function createExpense(ctx: Ctx, body: CreateExpenseBody) {
@@ -134,10 +154,104 @@ export async function createExpense(ctx: Ctx, body: CreateExpenseBody) {
   return toExpenseResponse(row);
 }
 
+export async function updateExpense(
+  ctx: Ctx,
+  expenseId: string,
+  body: UpdateExpenseBody,
+) {
+  assertCanRequestDisbursement(ctx);
+  const db = getDb();
+  const existing = await repo.getExpense(db, ctx, expenseId);
+  if (!existing) throw notFound();
+  if (existing.status !== 'draft' && existing.status !== 'rejected') {
+    throw conflict('Only draft or rejected expenses can be edited.');
+  }
+  if (body.organisationalUnitId) {
+    const unit = await getUnitById(db, ctx, body.organisationalUnitId);
+    if (!unit) throw notFound();
+  }
+
+  let accountId = body.accountId;
+  let paymentAccountId = body.paymentAccountId;
+  let fundId = body.fundId;
+
+  if (body.categoryId) {
+    const cat = await getFinanceCategory(db, ctx, body.categoryId);
+    if (!cat || cat.kind !== 'expense') throw notFound();
+    if (accountId === undefined) accountId = cat.defaultAccountId;
+    if (fundId === undefined && cat.defaultFundId) fundId = cat.defaultFundId;
+  }
+  if (body.financialAccountId) {
+    const fa = await getFinancialAccount(db, ctx, body.financialAccountId);
+    if (!fa) throw notFound();
+    if (paymentAccountId === undefined) paymentAccountId = fa.ledgerAccountId;
+  }
+
+  await repo.updateExpense(db, ctx, expenseId, {
+    ...body,
+    ...(accountId !== undefined ? { accountId } : {}),
+    ...(paymentAccountId !== undefined ? { paymentAccountId } : {}),
+    ...(fundId !== undefined ? { fundId } : {}),
+    status: 'draft',
+  });
+  await writeAudit(db, ctx, {
+    action: 'governance.expense.updated',
+    entityType: 'expense',
+    entityId: expenseId,
+  });
+  const updated = await repo.getExpense(db, ctx, expenseId);
+  if (!updated) throw notFound();
+  return toExpenseResponse(updated);
+}
+
 export async function listExpenses(ctx: Ctx, query: ListExpensesQuery) {
   assertCanReadExpenses(ctx);
-  const rows = await repo.listExpenses(getDb(), ctx, query);
-  return { data: rows.map(toExpenseResponse) };
+  const db = getDb();
+  const rows = await repo.listExpenses(db, ctx, query);
+  const approvals = await repo.listApprovalsForSubjects(
+    db,
+    ctx,
+    'expense',
+    rows.map((r) => r.id),
+  );
+  const latestByExpense = new Map<string, (typeof approvals)[number]>();
+  for (const a of approvals) {
+    if (!latestByExpense.has(a.subjectId)) {
+      latestByExpense.set(a.subjectId, a);
+    }
+  }
+  const actions = await repo.listApprovalActionsForRequests(
+    db,
+    [...latestByExpense.values()].map((a) => a.id),
+  );
+  const userNames = await resolveChurchUserNames(
+    db,
+    ctx.churchId,
+    actions.map((a) => a.actorUserId),
+  );
+  const lastActionByApproval = new Map<string, (typeof actions)[number]>();
+  for (const act of actions) {
+    lastActionByApproval.set(act.approvalRequestId, act);
+  }
+
+  return {
+    data: rows.map((r) => {
+      const app = latestByExpense.get(r.id);
+      let feedback: LatestApprovalFeedback | null = null;
+      if (app) {
+        const lastAct = lastActionByApproval.get(app.id);
+        feedback = {
+          approvalId: app.id,
+          approvalStatus: app.status,
+          action: lastAct?.action ?? null,
+          note: lastAct?.note ?? app.submissionNote ?? null,
+          actedAt: lastAct?.actedAt.toISOString() ?? null,
+          actorName: lastAct ? (userNames.get(lastAct.actorUserId) ?? null) : null,
+        };
+      }
+      return toExpenseResponse(r, feedback);
+    }),
+  };
 }
 
 async function financeApprovalCaps(ctx: Ctx) {
@@ -148,22 +262,56 @@ async function financeApprovalCaps(ctx: Ctx) {
   return {
     expenseAutoApproveMaxMinor: thresholds.expenseAutoApproveMaxMinor,
     budgetAutoApproveMaxMinor: thresholds.budgetAutoApproveMaxMinor,
+    expenseReceiptRequiredMinMinor: thresholds.expenseReceiptRequiredMinMinor,
   };
 }
 
-export async function submitExpense(ctx: Ctx, expenseId: string) {
+export async function submitExpense(
+  ctx: Ctx,
+  expenseId: string,
+  body: SubmitApprovalBody = {},
+) {
   assertCanRequestDisbursement(ctx);
   const db = getDb();
   const expense = await repo.getExpense(db, ctx, expenseId);
   if (!expense) throw notFound();
-  if (expense.status !== 'draft') {
-    throw conflict('Only draft expenses can be submitted for approval.');
+  if (expense.status !== 'draft' && expense.status !== 'rejected') {
+    throw conflict('Only draft or rejected expenses can be submitted for approval.');
   }
-  if (expense.createdBy && expense.createdBy !== ctx.actor.userAccountId) {
-    // allow same church finance officers; still require request perm
+  const existingPending = await repo.findPendingApprovalBySubject(
+    db,
+    ctx,
+    'expense',
+    expenseId,
+  );
+  if (existingPending) {
+    throw conflict('This expense is already awaiting approval.');
+  }
+
+  const effectiveAttachment =
+    body.attachmentMediaId ?? expense.attachmentMediaId ?? undefined;
+  if (body.attachmentMediaId && body.attachmentMediaId !== expense.attachmentMediaId) {
+    await repo.updateExpense(db, ctx, expenseId, {
+      attachmentMediaId: body.attachmentMediaId,
+    });
   }
 
   const caps = await financeApprovalCaps(ctx);
+  if (
+    caps.expenseReceiptRequiredMinMinor != null &&
+    expense.amountMinor >= caps.expenseReceiptRequiredMinMinor &&
+    !effectiveAttachment
+  ) {
+    throw validationFailed([
+      {
+        field: 'attachmentMediaId',
+        code: 'required',
+        message:
+          'A supporting receipt or invoice is required before submitting expenses of this amount.',
+      },
+    ]);
+  }
+
   const autoApprove =
     caps.expenseAutoApproveMaxMinor != null &&
     expense.amountMinor <= caps.expenseAutoApproveMaxMinor;
@@ -173,11 +321,21 @@ export async function submitExpense(ctx: Ctx, expenseId: string) {
     ctx,
     'expense',
     expenseId,
+    {
+      submissionNote: body.submissionNote,
+      attachmentMediaId: effectiveAttachment,
+    },
   );
 
   if (autoApprove) {
     // Dual-control inbox skipped under church threshold; pay step still required.
-    await repo.recordApprovalDecision(db, ctx, approvalId, 'approve', 'Auto-approved under church threshold');
+    await repo.recordApprovalDecision(
+      db,
+      ctx,
+      approvalId,
+      'approve',
+      'Auto-approved under church threshold',
+    );
     await repo.setExpenseStatus(db, ctx, expenseId, 'approved');
     await writeAudit(db, ctx, {
       action: 'governance.expense.auto_approved',
@@ -197,6 +355,28 @@ export async function submitExpense(ctx: Ctx, expenseId: string) {
       entityId: expenseId,
       metadata: { approvalRequestId: approvalId },
     });
+    void (async () => {
+      const approvers = await findUsersWithAnyPermission(
+        db,
+        ctx.churchId,
+        approverPermissionsForSubject('expense'),
+        [ctx.actor.userAccountId],
+      );
+      await emitWorkflowNotifications({
+        ctx,
+        recipientUserIds: approvers,
+        kind: 'approval_requested',
+        tone: 'warning',
+        title: `Disbursement awaiting approval: ${expense.purpose ?? 'Expense'}`,
+        body:
+          body.submissionNote?.slice(0, 180) ??
+          `${expense.currency} ${(expense.amountMinor / 1).toLocaleString()} · ${expense.expenseDate}`,
+        href: `/admin/approvals?inspect=${approvalId}`,
+        subjectType: 'expense',
+        subjectId: expenseId,
+        sms: { type: 'review_needed', kindLabel: 'disbursement' },
+      });
+    })();
   }
 
   const row = await repo.getExpense(db, ctx, expenseId);
@@ -208,10 +388,78 @@ export async function submitExpense(ctx: Ctx, expenseId: string) {
   };
 }
 
+async function enrichApprovalRows(
+  ctx: Ctx,
+  rows: Awaited<ReturnType<typeof repo.listApprovalRequests>>,
+) {
+  const db = getDb();
+  if (rows.length === 0) return [];
+  const [actionRows, summaries] = await Promise.all([
+    repo.listApprovalActionsForRequests(
+      db,
+      rows.map((r) => r.id),
+    ),
+    repo.resolveApprovalSubjectSummaries(db, ctx, rows),
+  ]);
+
+  const userIds = new Set<string>();
+  for (const r of rows) userIds.add(r.requestedByUserId);
+  for (const a of actionRows) userIds.add(a.actorUserId);
+  const nameMap = await resolveChurchUserNames(db, ctx.churchId, [...userIds]);
+
+  const actionsByApproval = new Map<string, ApprovalActionItem[]>();
+  for (const act of actionRows) {
+    const list = actionsByApproval.get(act.approvalRequestId) ?? [];
+    list.push({
+      id: act.id,
+      actorUserId: act.actorUserId,
+      actorName: nameMap.get(act.actorUserId) ?? null,
+      action: act.action,
+      note: act.note,
+      actedAt: act.actedAt.toISOString(),
+    });
+    actionsByApproval.set(act.approvalRequestId, list);
+  }
+
+  return rows.map((row) => {
+    const rawSummary = summaries.get(`${row.subjectType}:${row.subjectId}`) ?? null;
+    const mergedSummary = rawSummary
+      ? {
+          ...rawSummary,
+          attachmentMediaId:
+            rawSummary.attachmentMediaId ?? row.attachmentMediaId ?? null,
+          missingAttachment:
+            rawSummary.missingAttachment && !row.attachmentMediaId,
+        }
+      : null;
+
+    const canDecide =
+      row.status === 'pending' &&
+      row.requestedByUserId !== ctx.actor.userAccountId &&
+      canActorDecideSubject(ctx, row.subjectType);
+
+    return toApprovalResponse(row, {
+      requestedByName: nameMap.get(row.requestedByUserId) ?? null,
+      canCurrentUserDecide: canDecide,
+      actions: actionsByApproval.get(row.id) ?? [],
+      subjectSummary: mergedSummary,
+    });
+  });
+}
+
 export async function listApprovalRequests(ctx: Ctx, query: ListApprovalsQuery) {
   assertCanReadApprovals(ctx);
   const rows = await repo.listApprovalRequests(getDb(), ctx, query);
-  return { data: rows.map(toApprovalResponse) };
+  return { data: await enrichApprovalRows(ctx, rows) };
+}
+
+export async function getApprovalRequestDetail(ctx: Ctx, approvalId: string) {
+  assertCanReadApprovals(ctx);
+  const row = await repo.getApprovalRequest(getDb(), ctx, approvalId);
+  if (!row) throw notFound();
+  const [enriched] = await enrichApprovalRows(ctx, [row]);
+  if (!enriched) throw notFound();
+  return enriched;
 }
 
 export async function decideApproval(
@@ -224,6 +472,16 @@ export async function decideApproval(
   if (!approval) throw notFound();
   if (approval.status !== 'pending') {
     throw conflict('Approval request is already decided.');
+  }
+
+  if (body.action === 'request_changes' && !body.note?.trim()) {
+    throw validationFailed([
+      {
+        field: 'note',
+        code: 'required',
+        message: 'Explain what changes or supporting documents are needed.',
+      },
+    ]);
   }
 
   if (approval.subjectType === 'expense') {
@@ -247,7 +505,7 @@ export async function decideApproval(
     assertCanReadApprovals(ctx);
   }
 
-  // Dual control: requester cannot approve their own request
+  // Dual control: requester cannot approve or decide their own request
   if (approval.requestedByUserId === ctx.actor.userAccountId) {
     throw forbidden('You cannot decide on a request you submitted.');
   }
@@ -258,6 +516,8 @@ export async function decideApproval(
     if (body.action === 'approve') {
       // Approve only — payment / ledger post is a separate pay step (FIN-EXP-01).
       await repo.setExpenseStatus(db, ctx, approval.subjectId, 'approved');
+    } else if (body.action === 'request_changes') {
+      await repo.setExpenseStatus(db, ctx, approval.subjectId, 'draft');
     } else {
       await repo.setExpenseStatus(db, ctx, approval.subjectId, 'rejected');
     }
@@ -266,7 +526,11 @@ export async function decideApproval(
       db,
       ctx,
       approval.subjectId,
-      body.action === 'approve' ? 'approved' : 'rejected',
+      body.action === 'approve'
+        ? 'approved'
+        : body.action === 'request_changes'
+          ? 'draft'
+          : 'rejected',
     );
   } else if (approval.subjectType === 'announcement') {
     await applyAnnouncementApprovalDecision(ctx, approval.subjectId, body.action);
@@ -304,7 +568,100 @@ export async function decideApproval(
 
   const updated = await repo.getApprovalRequest(db, ctx, approvalId);
   if (!updated) throw notFound();
-  return toApprovalResponse(updated);
+  const [enriched] = await enrichApprovalRows(ctx, [updated]);
+
+  void (async () => {
+    const label = enriched?.subjectSummary?.title ?? approval.subjectType;
+    const href = enriched?.subjectSummary?.href ?? `/admin/approvals?inspect=${approvalId}`;
+    const statusLabel =
+      body.action === 'approve'
+        ? 'approved'
+        : body.action === 'request_changes'
+          ? 'changes requested'
+          : 'rejected';
+    await emitWorkflowNotifications({
+      ctx,
+      recipientUserIds: [approval.requestedByUserId],
+      kind: `approval_${body.action === 'approve' ? 'approved' : body.action === 'request_changes' ? 'changes_requested' : 'rejected'}`,
+      tone:
+        body.action === 'approve'
+          ? 'success'
+          : body.action === 'request_changes'
+            ? 'warning'
+            : 'danger',
+      title:
+        body.action === 'approve'
+          ? `Approved: ${label}`
+          : body.action === 'request_changes'
+            ? `Changes requested: ${label}`
+            : `Rejected: ${label}`,
+      body:
+        body.note?.slice(0, 240) ??
+        (body.action === 'approve'
+          ? 'Your submission has been approved and is ready for the next step.'
+          : 'Open the item to review feedback.'),
+      href,
+      subjectType: approval.subjectType,
+      subjectId: approval.subjectId,
+      sms: {
+        type: 'decision',
+        kindLabel: approval.subjectType.replace(/_/g, ' '),
+        statusLabel,
+      },
+    });
+  })();
+
+  return enriched ?? toApprovalResponse(updated);
+}
+
+export async function withdrawApprovalRequest(
+  ctx: Ctx,
+  approvalId: string,
+  body: CancelApprovalBody = {},
+) {
+  const db = getDb();
+  const approval = await repo.getApprovalRequest(db, ctx, approvalId);
+  if (!approval) throw notFound();
+  if (approval.status !== 'pending') {
+    throw conflict('Only pending approval requests can be withdrawn.');
+  }
+  if (
+    approval.requestedByUserId !== ctx.actor.userAccountId &&
+    !can(ctx, 'church:update') &&
+    !can(ctx, 'roles:assign')
+  ) {
+    throw forbidden('Only the requester may withdraw this submission.');
+  }
+
+  await repo.cancelApprovalRequest(db, ctx, approvalId, body.note);
+
+  if (approval.subjectType === 'expense') {
+    await repo.setExpenseStatus(db, ctx, approval.subjectId, 'draft');
+  } else if (approval.subjectType === 'budget') {
+    await repo.setBudgetStatus(db, ctx, approval.subjectId, 'draft');
+  } else if (approval.subjectType === 'project') {
+    await setProjectLifecycleStatus(db, ctx, approval.subjectId, 'draft');
+  } else if (approval.subjectType === 'announcement') {
+    await withdrawSubmittedAnnouncement(ctx, approval.subjectId);
+  } else if (approval.subjectType === 'pastoral_content') {
+    await withdrawSubmittedPastoralContent(ctx, approval.subjectId);
+  }
+
+  await writeAudit(db, ctx, {
+    action: 'governance.approval.withdrawn',
+    entityType: 'approval_request',
+    entityId: approvalId,
+    metadata: {
+      subjectType: approval.subjectType,
+      subjectId: approval.subjectId,
+      note: body.note ?? null,
+    },
+  });
+
+  const updated = await repo.getApprovalRequest(db, ctx, approvalId);
+  if (!updated) throw notFound();
+  const [enriched] = await enrichApprovalRows(ctx, [updated]);
+  return enriched ?? toApprovalResponse(updated);
 }
 
 function reportEnvelope(reportId: keyof typeof REPORT_CATALOGUE, data: unknown) {
@@ -321,10 +678,12 @@ function reportEnvelope(reportId: keyof typeof REPORT_CATALOGUE, data: unknown) 
 export async function listReportCatalogue(ctx: Ctx) {
   assertCanReadLeadershipReports(ctx);
   return {
-    data: Object.entries(REPORT_CATALOGUE).map(([id, meta]) => ({
-      id,
-      ...meta,
-    })),
+    data: Object.entries(REPORT_CATALOGUE)
+      .filter(([id]) => canRunReport(ctx, id))
+      .map(([id, meta]) => ({
+        id,
+        ...meta,
+      })),
   };
 }
 
@@ -334,6 +693,7 @@ export async function getLeadershipReport(
   query: ReportQuery,
 ) {
   assertCanReadLeadershipReports(ctx);
+  assertCanRunReport(ctx, reportId);
   const db = getDb();
 
   if (reportId === 'R-SP-01') {
@@ -764,6 +1124,7 @@ export async function payExpense(
     await repo.linkExpenseJournal(db, ctx, expense.id, posted.journalId, {
       paymentMethod: body.paymentMethod,
       paymentReference: body.paymentReference,
+      paymentAttachmentMediaId: body.paymentAttachmentMediaId,
       financialAccountId,
       paymentAccountId,
     });
@@ -777,6 +1138,21 @@ export async function payExpense(
       paymentMethod: body.paymentMethod ?? null,
     },
   });
+  if (expense.createdBy) {
+    void emitWorkflowNotifications({
+      ctx,
+      recipientUserIds: [expense.createdBy],
+      kind: 'expense_paid',
+      tone: 'success',
+      title: `Disbursement paid & posted: ${expense.purpose ?? 'Expense'}`,
+      body: body.paymentReference
+        ? `Paid via ${body.paymentMethod ?? 'account'} · Ref ${body.paymentReference}`
+        : 'Disbursement has been settled and posted to the ledger.',
+      href: '/admin/finance/expenses',
+      subjectType: 'expense',
+      subjectId: expenseId,
+    });
+  }
   const row = await repo.getExpense(db, ctx, expenseId);
   if (!row) throw notFound();
   return toExpenseResponse(row);
@@ -830,7 +1206,11 @@ export async function listBudgets(ctx: Ctx) {
   };
 }
 
-export async function submitBudget(ctx: Ctx, budgetId: string) {
+export async function submitBudget(
+  ctx: Ctx,
+  budgetId: string,
+  body: SubmitApprovalBody = {},
+) {
   assertCanWriteBudgets(ctx);
   const db = getDb();
   const budget = await repo.getBudget(db, ctx, budgetId);
@@ -848,7 +1228,10 @@ export async function submitBudget(ctx: Ctx, budgetId: string) {
     caps.budgetAutoApproveMaxMinor != null &&
     plannedMinor <= caps.budgetAutoApproveMaxMinor;
 
-  const approvalId = await repo.insertApprovalRequest(db, ctx, 'budget', budgetId);
+  const approvalId = await repo.insertApprovalRequest(db, ctx, 'budget', budgetId, {
+    submissionNote: body.submissionNote,
+    attachmentMediaId: body.attachmentMediaId,
+  });
   if (autoApprove) {
     await repo.recordApprovalDecision(
       db,
@@ -876,6 +1259,28 @@ export async function submitBudget(ctx: Ctx, budgetId: string) {
       entityId: budgetId,
       metadata: { approvalRequestId: approvalId },
     });
+    void (async () => {
+      const approvers = await findUsersWithAnyPermission(
+        db,
+        ctx.churchId,
+        approverPermissionsForSubject('budget'),
+        [ctx.actor.userAccountId],
+      );
+      await emitWorkflowNotifications({
+        ctx,
+        recipientUserIds: approvers,
+        kind: 'approval_requested',
+        tone: 'warning',
+        title: `Budget awaiting approval: ${budget.name}`,
+        body:
+          body.submissionNote?.slice(0, 180) ??
+          `${budget.periodKind} · ${budget.periodKey}`,
+        href: `/admin/approvals?inspect=${approvalId}`,
+        subjectType: 'budget',
+        subjectId: budgetId,
+        sms: { type: 'review_needed', kindLabel: 'budget' },
+      });
+    })();
   }
   return {
     budget: await getBudget(ctx, budgetId),

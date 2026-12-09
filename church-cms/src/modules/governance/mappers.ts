@@ -20,7 +20,19 @@ type AppointmentRequest = typeof appointmentRequests.$inferSelect;
 type Minutes = typeof meetingMinutes.$inferSelect;
 type SavedReport = typeof savedReports.$inferSelect;
 
-export function toExpenseResponse(row: Expense) {
+export interface LatestApprovalFeedback {
+  approvalId: string;
+  approvalStatus: string;
+  action: string | null;
+  note: string | null;
+  actedAt: string | null;
+  actorName: string | null;
+}
+
+export function toExpenseResponse(
+  row: Expense,
+  latestApproval?: LatestApprovalFeedback | null,
+) {
   return {
     id: row.id,
     amountMinor: row.amountMinor,
@@ -37,24 +49,64 @@ export function toExpenseResponse(row: Expense) {
     supplierId: row.supplierId,
     reimbursementPersonId: row.reimbursementPersonId,
     attachmentMediaId: row.attachmentMediaId,
+    paymentAttachmentMediaId: row.paymentAttachmentMediaId,
     isRecurring: row.isRecurring,
     status: row.status,
     journalId: row.journalId,
     paymentMethod: row.paymentMethod,
     paymentReference: row.paymentReference,
     paidAt: row.paidAt?.toISOString() ?? null,
+    paidBy: row.paidBy,
+    createdBy: row.createdBy,
+    createdAt: row.createdAt.toISOString(),
+    latestApproval: latestApproval ?? null,
   };
 }
 
-export function toApprovalResponse(row: Approval) {
+export interface ApprovalActionItem {
+  id: string;
+  actorUserId: string;
+  actorName: string | null;
+  action: string;
+  note: string | null;
+  actedAt: string;
+}
+
+export interface ApprovalSubjectSummary {
+  title: string;
+  subtitle: string | null;
+  amountMinor: number | null;
+  currency: string | null;
+  status: string | null;
+  attachmentMediaId: string | null;
+  missingAttachment: boolean;
+  href: string | null;
+}
+
+export function toApprovalResponse(
+  row: Approval,
+  extras?: {
+    requestedByName?: string | null;
+    canCurrentUserDecide?: boolean;
+    actions?: ApprovalActionItem[];
+    subjectSummary?: ApprovalSubjectSummary | null;
+  },
+) {
   return {
     id: row.id,
     subjectType: row.subjectType,
     subjectId: row.subjectId,
     requestedByUserId: row.requestedByUserId,
+    requestedByName: extras?.requestedByName ?? null,
     status: row.status,
     currentStep: row.currentStep,
+    submissionNote: row.submissionNote,
+    attachmentMediaId: row.attachmentMediaId,
     createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+    canCurrentUserDecide: extras?.canCurrentUserDecide ?? false,
+    actions: extras?.actions ?? [],
+    subjectSummary: extras?.subjectSummary ?? null,
   };
 }
 

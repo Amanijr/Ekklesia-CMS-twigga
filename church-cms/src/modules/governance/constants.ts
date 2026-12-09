@@ -16,10 +16,20 @@ export const BUDGET_STATUSES = [
 ] as const;
 export type BudgetStatus = (typeof BUDGET_STATUSES)[number];
 
-export const APPROVAL_STATUSES = ['pending', 'approved', 'rejected', 'cancelled'] as const;
+export const APPROVAL_STATUSES = [
+  'pending',
+  'changes_requested',
+  'approved',
+  'rejected',
+  'cancelled',
+] as const;
 export type ApprovalStatus = (typeof APPROVAL_STATUSES)[number];
 
-export const APPROVAL_ACTIONS = ['approve', 'reject'] as const;
+export const APPROVAL_ACTIONS = [
+  'approve',
+  'request_changes',
+  'reject',
+] as const;
 export type ApprovalAction = (typeof APPROVAL_ACTIONS)[number];
 
 export const EXPENSE_STATUSES = [

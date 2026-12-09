@@ -248,7 +248,7 @@ WHERE code IN (
   'funds:read','funds:write',
   'accounts:read','accounts:write',
   'periods:write',
-  'journals:read','journals:draft','journals:post','journals:reverse',
+  'journals:read','journals:draft','journals:post',
   'disbursements:request','disbursements:pay',
   'finance_reports:read',
   'offerings:read','offerings:write',
@@ -258,6 +258,12 @@ WHERE code IN (
   'audit:read'
 )
 ON CONFLICT DO NOTHING;
+
+-- SoD: reversal belongs to the chief financial steward, not the finance officer.
+-- (Earlier seeds granted it; re-running the seed removes it from existing DBs.)
+DELETE FROM role_permissions
+WHERE role_id = 'bbbbbbbb-0001-0001-0001-000000000003'
+  AND permission_id IN (SELECT id FROM permissions WHERE code = 'journals:reverse');
 
 INSERT INTO user_accounts (id, email, phone_e164, status)
 VALUES

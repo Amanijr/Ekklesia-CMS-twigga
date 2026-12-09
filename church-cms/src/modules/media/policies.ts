@@ -17,12 +17,21 @@ export function assertCanUploadMedia(ctx: Ctx, kind?: string): void {
     if (kind === 'member_post_image' && can(ctx, 'preferences:self')) {
       return;
     }
-    // Finance officers may attach receipt / invoice images or PDFs.
+    // Staff & stewards may attach supporting receipts, count sheets, slips, or PDFs.
     if (
       kind === 'finance_attachment' &&
       (can(ctx, 'disbursements:request') ||
         can(ctx, 'disbursements:approve') ||
         can(ctx, 'disbursements:pay') ||
+        can(ctx, 'offerings:write') ||
+        can(ctx, 'offerings:verify') ||
+        can(ctx, 'budgets:write') ||
+        can(ctx, 'budgets:approve') ||
+        can(ctx, 'partnerships:payment_record') ||
+        can(ctx, 'partnerships:payment_verify') ||
+        can(ctx, 'announcements:write') ||
+        can(ctx, 'announcements:publish') ||
+        can(ctx, 'appointments:write') ||
         can(ctx, 'projects:write'))
     ) {
       return;
@@ -58,6 +67,17 @@ export function assertCanReadMedia(ctx: Ctx): void {
     !can(ctx, 'disbursements:request') &&
     !can(ctx, 'disbursements:approve') &&
     !can(ctx, 'disbursements:pay') &&
+    !can(ctx, 'offerings:read') &&
+    !can(ctx, 'offerings:write') &&
+    !can(ctx, 'offerings:verify') &&
+    !can(ctx, 'budgets:read') &&
+    !can(ctx, 'budgets:write') &&
+    !can(ctx, 'budgets:approve') &&
+    !can(ctx, 'partnerships:confidential_read') &&
+    !can(ctx, 'partnerships:payment_verify') &&
+    !can(ctx, 'announcements:write') &&
+    !can(ctx, 'announcements:publish') &&
+    !can(ctx, 'appointments:write') &&
     !can(ctx, 'projects:write') &&
     !can(ctx, 'projects:read') &&
     !can(ctx, 'finance_reports:read') &&

@@ -114,6 +114,10 @@ interface ResolvedSettings {
   };
   modules: Record<string, boolean>;
   workflows: { announcementDualControl: boolean };
+  thresholds?: {
+    adulthoodAgeYears?: number;
+    expenseReceiptRequiredMinMinor?: number | null;
+  };
 }
 
 const TIMEZONES = [
@@ -174,6 +178,7 @@ export function ChurchProfileForm(): React.ReactElement {
   const t = useTranslations('AdminPages');
   const tc = useTranslations('Common');
   const ts = useTranslations('AdminSettings');
+  const tl = useTranslations('ApprovalLifecycle');
   const { push } = useToast();
   const formId = useId();
   const logoInputRef = useRef<HTMLInputElement>(null);
@@ -255,6 +260,7 @@ export function ChurchProfileForm(): React.ReactElement {
     governance: true,
   });
   const [dualControl, setDualControl] = useState(true);
+  const [receiptThresholdTzs, setReceiptThresholdTzs] = useState('');
 
   const markDirty = (): void => setDirty(true);
 
@@ -338,6 +344,11 @@ export function ChurchProfileForm(): React.ReactElement {
         setMembershipLabel(r.terminology.membershipLabel);
         setModules(r.modules);
         setDualControl(r.workflows.announcementDualControl);
+        setReceiptThresholdTzs(
+          r.thresholds?.expenseReceiptRequiredMinMinor != null
+            ? String(r.thresholds.expenseReceiptRequiredMinMinor / 100)
+            : '',
+        );
       }
       setDirty(false);
     } catch (err) {
@@ -643,6 +654,14 @@ export function ChurchProfileForm(): React.ReactElement {
             },
             modules,
             workflows: { announcementDualControl: dualControl },
+            thresholds: {
+              expenseReceiptRequiredMinMinor:
+                receiptThresholdTzs.trim() &&
+                Number.isFinite(Number(receiptThresholdTzs)) &&
+                Number(receiptThresholdTzs) >= 0
+                  ? Math.round(Number(receiptThresholdTzs) * 100)
+                  : null,
+            },
           },
         },
       });
@@ -1881,6 +1900,25 @@ export function ChurchProfileForm(): React.ReactElement {
                     {ts('dualControl')}
                   </span>
                 </label>
+                <div className="max-w-sm">
+                  <Field
+                    label={tl('receiptThresholdLabel')}
+                    hint={tl('receiptThresholdHint')}
+                  >
+                    <Input
+                      type="number"
+                      inputMode="decimal"
+                      min="0"
+                      step="1"
+                      value={receiptThresholdTzs}
+                      onChange={(e) => {
+                        setReceiptThresholdTzs(e.target.value);
+                        markDirty();
+                      }}
+                      placeholder="50000"
+                    />
+                  </Field>
+                </div>
               </div>
             </Panel>
           </TabPanel>

@@ -6,7 +6,6 @@ import { useCallback, useState } from 'react';
 import {
   apiFetch,
   ApiError,
-  useSession,
   useLoadEffect,
 } from '@/app/_ekklesia/session';
 import {
@@ -16,7 +15,6 @@ import {
   Panel,
   Skeleton,
   StatusPill,
-  useIsClient,
 } from '@/app/_ekklesia/ui';
 import { Icon } from '@/app/_ekklesia/icons';
 import type {
@@ -32,6 +30,7 @@ import type {
 import { demographicFromDay } from '../../_lib/attendance-demography';
 import { formatCount, formatDate, formatDateTime, formatMoney, titleCase } from '../../_lib/format';
 import { asList } from '../../_lib/list';
+import { WelcomeHero } from '../../_components/welcome-hero';
 
 interface DashboardCounts {
   people: number | null;
@@ -63,7 +62,6 @@ const EMPTY_COUNTS: DashboardCounts = {
 export function DashboardClient(): React.ReactElement {
   const t = useTranslations('AdminPages');
   const td = useTranslations('AdminDashboard');
-  const { user, church, loading: sessionLoading } = useSession();
   const [counts, setCounts] = useState<DashboardCounts>(EMPTY_COUNTS);
   const [upcoming, setUpcoming] = useState<EventRow[]>([]);
   const [approvals, setApprovals] = useState<ApprovalRequest[]>([]);
@@ -163,74 +161,20 @@ export function DashboardClient(): React.ReactElement {
 
   useLoadEffect(refresh);
 
-  // Time-of-day greeting is client-only (server clock/timezone differ), so
-  // render the neutral fallback until hydrated.
-  const isClient = useIsClient();
-  const greeting = isClient
-    ? buildGreeting((key) => t(key))
-    : t('dashboardWelcome');
-
-  const churchLabel = church?.name ?? t('yourChurch');
-  // displayName can fall back to the email address; show a tidy first name.
-  const rawFirst = user?.displayName?.split(/[\s@._]/)[0] ?? '';
-  const firstName = rawFirst ? rawFirst.charAt(0).toUpperCase() + rawFirst.slice(1) : '';
-  const heroSrc =
-    church?.coverUrl ||
-    (church?.coverMediaId
-      ? `/api/v1/media/${church.coverMediaId}/content`
-      : null) ||
-    (church?.config?.branding.coverMediaId
-      ? `/api/v1/media/${church.config.branding.coverMediaId}/content`
-      : null) ||
-    '/brand/imagery/hero-church.jpg';
-
   return (
     <div className="flex flex-col gap-6 lg:gap-8">
       {/* Welcome hero — church cover from Branding, else default scene */}
-      <section
-        aria-labelledby="dashboard-welcome"
-        className="relative overflow-hidden rounded-2xl border border-border bg-surface shadow-card"
-      >
-        <div className="absolute inset-0">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            key={heroSrc}
-            src={heroSrc}
-            alt=""
-            className="h-full w-full object-cover"
-          />
-          <div className="absolute inset-0 bg-gradient-to-r from-surface via-surface/92 to-surface/35" />
-        </div>
-        <div className="relative flex min-h-[11rem] flex-col justify-center gap-2 px-5 py-7 sm:px-8 sm:py-9 lg:max-w-[58%]">
-          <p className="text-xs font-medium tracking-normal text-muted-foreground">
-            {sessionLoading ? '…' : churchLabel}
-          </p>
-          <h1
-            id="dashboard-welcome"
-            className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl"
+      <WelcomeHero
+        actions={
+          <Link
+            href="/admin/events"
+            className={buttonClassName({ variant: 'primary', size: 'sm' })}
           >
-            {greeting}
-            {firstName ? (
-              <>
-                {greeting.includes(',') ? '' : ','}{' '}
-                <span className="text-[color:var(--brand-gold-ink)]">{firstName}</span>
-              </>
-            ) : null}
-          </h1>
-          <p className="max-w-xl text-sm text-muted-foreground sm:text-base">
-            {t('dashboardWhatsHappening', { church: churchLabel })}
-          </p>
-          <div className="mt-2">
-            <Link
-              href="/admin/events"
-              className={buttonClassName({ variant: 'primary', size: 'sm' })}
-            >
-              <Icon name="plus" size={14} />
-              {t('newService')}
-            </Link>
-          </div>
-        </div>
-      </section>
+            <Icon name="plus" size={14} />
+            {t('newService')}
+          </Link>
+        }
+      />
 
       {error ? (
         <div
@@ -680,16 +624,6 @@ function statusToneForEvent(status: string): 'neutral' | 'info' | 'warning' | 's
     default:
       return 'neutral';
   }
-}
-
-function buildGreeting(
-  translate: (key: 'goodMorning' | 'goodAfternoon' | 'goodEvening') => string,
-): string {
-  const hour = new Date().getHours();
-  if (hour < 5) return translate('goodEvening');
-  if (hour < 12) return translate('goodMorning');
-  if (hour < 17) return translate('goodAfternoon');
-  return translate('goodEvening');
 }
 
 function MetricSkeleton(): React.ReactElement {
