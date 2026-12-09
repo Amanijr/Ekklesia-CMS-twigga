@@ -136,14 +136,38 @@ Each line is one commit, in order, each green:
 
 If you discover you have made a big, mixed change before committing: `git reset` (soft/mixed, only on **local unpushed** work) and re-stage in pieces with `git add -p`. If it is already pushed to a shared branch: do not rewrite; make the next commits clean and tell the human.
 
-## 7. Branching and merging
+## 7. Branching and merging (trunk-based shipping)
 
-- **Trunk-based development.** `main` is always deployable and protected (no direct pushes, required checks, required review).
-- Short-lived branches named `type/short-description` (`feat/create-person`, `fix/search-accents`), living **no more than ~2 days**.
-- Open a PR early; keep each PR small (a handful of commits). Many small PRs beat one big PR.
-- **Merge strategy: rebase-merge (preferred) or merge commit. Never squash-merge** — squashing would destroy the granular history this document exists to create.
-- You may tidy your **own unpushed** branch (`git commit --fixup`, `git rebase -i`) to fix granularity, but never squash separate concerns together.
-- No force-push to `main` or to a branch others use. Never amend a pushed commit.
+Binding for every agent and human. Cursor always-on rule: `.cursor/rules/60-git-branching-deployment.mdc`.
+
+### 7.1 Rules
+
+- **`master` is sacred.** Never push directly to `master`. Everything on `master` is live in production.
+- **Branch off `master`.** Every task starts from latest `master`.
+- **Keep branches short-lived.** Aim to merge within **1–3 days**. Break large features into smaller PRs.
+
+### 7.2 Branch naming — `<type>/<short-kebab-case-description>`
+
+| Prefix | Use | Example |
+| --- | --- | --- |
+| `feat/` | New features | `feat/user-authentication` |
+| `fix/` | Bug fixes | `fix/checkout-total-calculation` |
+| `chore/` | Maintenance, deps, config | `chore/upgrade-nextjs` |
+| `hotfix/` | Urgent production fixes | `hotfix/api-rate-limit-crash` |
+
+### 7.3 How to ship
+
+1. Pull latest trunk: `git checkout master && git pull origin master`.
+2. Create the branch: `git checkout -b feat/your-feature-name`.
+3. Push the branch and open a **Pull Request** on GitHub (base = `master`).
+4. **Live testing:** wait for the automated Vercel/Cloudflare **Preview URL** in PR comments and test there.
+5. Get **1 teammate approval** and ensure all build checks pass.
+6. **Squash and merge** (GitHub deletes the branch afterward).
+
+**On-branch commits** stay tiny and single-concern (sections 1–6) so review and bisect of the PR diff stay easy. **At merge time**, squash is required so `master` stays a clean trunk; the squash commit subject/body **must** be a valid Conventional Commit so release-please still works (`docs/10-release-versioning.md`).
+
+- You may tidy your **own unpushed** branch (`git commit --fixup`, `git rebase -i`) to fix granularity, but never mix separate concerns in one commit while working.
+- No force-push to `master` or to a branch others use. Never amend a pushed commit.
 
 ## 8. Hooks and automation (no bypass)
 
@@ -152,7 +176,7 @@ If you discover you have made a big, mixed change before committing: `git reset`
 | `pre-commit` (Husky + lint-staged) | formats and lints staged files; runs gitleaks |
 | `commit-msg` (commitlint) | rejects messages that break the format |
 | `pre-push` | typecheck + tests |
-| CI | full checks on every PR and on `main`; secret scan; OpenAPI drift check |
+| CI | full checks on every PR and on `master`; secret scan; OpenAPI drift check |
 
 **`--no-verify` is forbidden.** If a hook fails, fix the cause.
 

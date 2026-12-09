@@ -33,10 +33,11 @@ Ekklesia is **both** a Church Management System today **and** the foundational b
 ## 3. Non-Negotiable Engineering & Security Rules
 
 1. **Tiny, single-concern commits:** Conventional Commits (`type(scope): imperative summary`), max 72 chars, no full stop, aim under ~50 lines per commit (`docs/06-git-discipline.md`). Never leave uncommitted work; never use `--no-verify`.
-2. **Tenant isolation always:** Every church-owned query filters by server-session `church_id` (+ PostgreSQL RLS). Never trust client-supplied `church_id`; return `404` (not `403`) across tenants.
-3. **Thin `/api/v1` route handlers, no Server Actions for business ops:** Route handlers parse input, build `Ctx`, call `modules/<name>/service.ts`, and map DTOs. Every service function takes `Ctx` first.
-4. **No secrets or real PII:** Never log, commit, seed, or screenshot secrets, tokens, OTPs, real phones, giving, or pastoral notes.
-5. **When unsure, stop and ask** — especially on tenancy, security, destructive migrations, or cross-app data exposure.
+2. **Trunk-based shipping:** never push to `master`; branch `feat|fix|chore|hotfix/<kebab>` off `master`; short-lived PRs (1–3 days); Preview URL + 1 approval + green checks; **squash and merge** (`docs/06-git-discipline.md` §7, `.cursor/rules/60-git-branching-deployment.mdc`).
+3. **Tenant isolation always:** Every church-owned query filters by server-session `church_id` (+ PostgreSQL RLS). Never trust client-supplied `church_id`; return `404` (not `403`) across tenants.
+4. **Thin `/api/v1` route handlers, no Server Actions for business ops:** Route handlers parse input, build `Ctx`, call `modules/<name>/service.ts`, and map DTOs. Every service function takes `Ctx` first.
+5. **No secrets or real PII:** Never log, commit, seed, or screenshot secrets, tokens, OTPs, real phones, giving, or pastoral notes.
+6. **When unsure, stop and ask** — especially on tenancy, security, destructive migrations, or cross-app data exposure.
 
 ---
 
@@ -53,7 +54,7 @@ Ekklesia is **both** a Church Management System today **and** the foundational b
 
 | Area | Read first |
 | --- | --- |
-| Full engineering rules & commit loop | [`docs/AGENTS.md`](docs/AGENTS.md), [`docs/05-code-quality.md`](docs/05-code-quality.md), [`docs/06-git-discipline.md`](docs/06-git-discipline.md) |
+| Full engineering rules, commit loop & trunk shipping | [`docs/AGENTS.md`](docs/AGENTS.md), [`docs/05-code-quality.md`](docs/05-code-quality.md), [`docs/06-git-discipline.md`](docs/06-git-discipline.md) §7, [`.cursor/rules/60-git-branching-deployment.mdc`](.cursor/rules/60-git-branching-deployment.mdc) |
 | Ecosystem vision, social modules & privacy firewall | [`docs/13-ecosystem-and-social-platform-vision.md`](docs/13-ecosystem-and-social-platform-vision.md), [`docs/CMS_Business_Analysis/04_domain_and_data/05_SOCIAL_EXTENSION_MAP.md`](docs/CMS_Business_Analysis/04_domain_and_data/05_SOCIAL_EXTENSION_MAP.md) |
 | Layers, modules & future package/backend extraction | [`docs/01-system-architecture.md`](docs/01-system-architecture.md), [`docs/07-backend-extraction.md`](docs/07-backend-extraction.md) |
 | REST API conventions & auth/RBAC/RLS security | [`docs/03-api-architecture.md`](docs/03-api-architecture.md), [`docs/04-security.md`](docs/04-security.md) |

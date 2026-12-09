@@ -42,7 +42,7 @@ While pre–CrossLife acceptance, stay on **`0.y.z`**.
 
 ## 4. How releases are cut
 
-1. Merge work to **`master`** with Conventional Commits (`06`).
+1. Squash-merge work to **`master`** with a Conventional Commit squash message (`06` §7).
 2. On push to `master`, `.github/workflows/release-please.yml` runs.
 3. Release Please opens or updates a **Release PR** (`autorelease: pending`) that bumps version + changelog.
 4. Human reviews the Release PR against the checklist in `08` §5, then merges it.
@@ -54,8 +54,8 @@ While pre–CrossLife acceptance, stay on **`0.y.z`**.
 
 - Tags are annotated, prefixed with `v` (`v0.1.0`). Never move or delete a published tag; ship `v0.1.1` instead.
 - `church-cms/package.json#version` must match the tag without the `v`.
-- Feature / fix PRs: **rebase-merge or merge-commit**, never squash-merge (`AGENTS.md` / `06`) so granular history survives.
-- **Release PRs only:** squash-merge is allowed so the release commit stays a single Conventional Commit that release-please can tag cleanly. (release-please also accepts merge commits; prefer squash for Release PRs.)
+- Feature / fix / chore / hotfix PRs: **squash and merge** into `master` (`AGENTS.md` / `06` §7). The squash commit must be a valid Conventional Commit.
+- **Release PRs:** squash-merge (preferred) so the release commit stays a single Conventional Commit that release-please can tag cleanly.
 - Vercel deploy ≠ a SemVer release. Every merge to `master` may deploy; only merging the Release PR creates a version tag.
 
 ## 6. Bootstrap (first time)
@@ -64,7 +64,7 @@ Repo state at adoption:
 
 - Package path: `church-cms` (Node / `release-type: node`)
 - Manifest last-released version: `0.1.0` (matches `package.json`)
-- Default branch: `master`
+- Default / trunk branch: `master`
 - Config: `release-please-config.json` + `.release-please-manifest.json` at repo root
 
 Optional one-time baseline (human):
