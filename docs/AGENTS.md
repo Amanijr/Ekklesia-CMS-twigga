@@ -83,7 +83,7 @@ Refs: #123
 - Aim for **under ~50 changed lines**. Over ~150 needs a reason in the body (generated files, lockfiles and migration snapshots go in their own commit).
 - The first line is a **complete imperative sentence** that stands alone. The body says **what** and **why** (and any known shortcomings). Vague messages like "fix bug", "update", "phase 1", "wip" are forbidden.
 - **Never** use `git commit --no-verify`, `git add .` without reviewing, force-push to shared branches, or mix different concerns in one on-branch commit.
-- **Trunk-based shipping:** branch off `master`, keep PRs short-lived (1–3 days), require Preview URL + 1 approval + green checks, then **squash and merge** with a Conventional Commit message (`docs/06-git-discipline.md` §7, `.cursor/rules/60-git-branching-deployment.mdc`). Never push directly to `master`.
+- **Branch model:** `master` = production, `staging` = pre-prod. Branch off `staging` (`feat|fix|chore|hotfix/<kebab>`; hotfixes off `master`), keep PRs short-lived (1–3 days) into `staging`, require Preview URL + 1 approval + green checks, **squash and merge**, then promote `staging` → `master` (`docs/06-git-discipline.md` §7, `.cursor/rules/60-git-branching-deployment.mdc`). Never push directly to `master` or `staging`.
 
 ## 6. Architecture rules (summary)
 

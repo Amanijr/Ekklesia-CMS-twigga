@@ -42,7 +42,7 @@ While pre–CrossLife acceptance, stay on **`0.y.z`**.
 
 ## 4. How releases are cut
 
-1. Squash-merge work to **`master`** with a Conventional Commit squash message (`06` §7).
+1. Squash-merge feature work to **`staging`**, then promote **`staging` → `master`** with Conventional Commit messages (`06` §7).
 2. On push to `master`, `.github/workflows/release-please.yml` runs.
 3. Release Please opens or updates a **Release PR** (`autorelease: pending`) that bumps version + changelog.
 4. Human reviews the Release PR against the checklist in `08` §5, then merges it.
@@ -54,7 +54,7 @@ While pre–CrossLife acceptance, stay on **`0.y.z`**.
 
 - Tags are annotated, prefixed with `v` (`v0.1.0`). Never move or delete a published tag; ship `v0.1.1` instead.
 - `church-cms/package.json#version` must match the tag without the `v`.
-- Feature / fix / chore / hotfix PRs: **squash and merge** into `master` (`AGENTS.md` / `06` §7). The squash commit must be a valid Conventional Commit.
+- Feature / fix / chore PRs: **squash and merge** into `staging`, then promote to `master` (`AGENTS.md` / `06` §7). Hotfixes may PR into `master` then back-merge to `staging`. Squash commits must be valid Conventional Commits.
 - **Release PRs:** squash-merge (preferred) so the release commit stays a single Conventional Commit that release-please can tag cleanly.
 - Vercel deploy ≠ a SemVer release. Every merge to `master` may deploy; only merging the Release PR creates a version tag.
 
