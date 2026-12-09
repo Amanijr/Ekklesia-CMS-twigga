@@ -438,6 +438,7 @@ export function CreateOfferingDialog({
         </Field>
 
         {!isEdit && canAttribute ? (
+          <div className="flex flex-col gap-1">
           <Field
             label={tf('attributeToPerson')}
             hint={tf('attributeToPersonHint')}
@@ -455,6 +456,7 @@ export function CreateOfferingDialog({
               }}
               placeholder={tf('searchPerson')}
             />
+          </Field>
             {searchingPeople ? (
               <p className="mt-1 text-xs text-muted-foreground">{tf('searching')}</p>
             ) : null}
@@ -484,7 +486,7 @@ export function CreateOfferingDialog({
                 })}
               </ul>
             ) : null}
-          </Field>
+          </div>
         ) : null}
 
         <Field label={tf('fund')} hint={tc('optional')} error={fieldErrors.fundId}>
