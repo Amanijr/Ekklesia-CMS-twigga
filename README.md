@@ -60,14 +60,17 @@ Rather than launching an unanchored social network, Ekklesia builds Christian co
 
 ## How it’s built
 
-Ekklesia is a **modular monolith** designed for clean package and backend extraction (`docs/07-backend-extraction.md`):
+Ekklesia is a **modular monolith** designed for clean package and backend extraction (`docs/07-backend-extraction.md`). The current runtime stack is recorded in [`docs/02-technology-stack.md`](docs/02-technology-stack.md) and [ADR-0005](docs/09-adr-0005-twigga-platform.md).
 
-- **Next.js 16 (App Router) + React 19 + TypeScript**  
-- **PostgreSQL / Neon** with **Drizzle ORM** (`0000`–`0059`, 60 SQL migrations + Row-Level Security)  
-- **Versioned REST API** under `/api/v1/...` (OpenAPI + Swagger UI at `/api/docs`)  
-- **Framework-free domain modules** in `church-cms/src/modules/*` (`next/*`, `react`, and `src/app/**` imports forbidden)  
-- **Better Auth** (member email/phone + PIN; admin PIN + OTP MFA)  
-- **Bilingual i18n** via `next-intl` (`en` + `sw`)  
+- **Next.js 16.4.5 (App Router) + React 19.3 + TypeScript**
+- **Node.js 22+** and **pnpm**
+- **BongoCloud Twigga** for Auth, Document DB, and Object Storage (`twigga` client)
+- **Twigga CMS sessions** (member email/phone + PIN; admin PIN + OTP MFA; scrypt PIN hashes)
+- **Versioned REST API** under `/api/v1/...` (OpenAPI + Swagger UI at `/api/docs`)
+- **Framework-free domain modules** in `church-cms/src/modules/*` (`next/*`, `react`, and `src/app/**` imports forbidden)
+- **Sendly** for live SMS and MFA Verify, **Resend** for transactional email, with Briq and SMSGate still available as adapters
+- **Bilingual i18n** via `next-intl` (`en` + `sw`)
+- **Tailwind CSS 4**, Zod, `sharp`, `pdf-lib`, and `qrcode`
 
 ```
 Browser / phone                 (Stage 2) Christian Social Platform & companion apps
@@ -82,7 +85,8 @@ Browser / phone                 (Stage 2) Christian Social Platform & companion 
  modules/*/service   ── framework-free rules + policies + domain_event_outbox
       │
       ▼
- PostgreSQL (RLS)    ── strict church_id tenant isolation
+ Twigga Document DB  ── churches/{churchId}/… tenant isolation
+ Twigga Object Storage ── media and upload blobs
 ```
 
 ---
@@ -97,7 +101,7 @@ Browser / phone                 (Stage 2) Christian Social Platform & companion 
 ├── church-cms/               ← runnable Next.js modular monolith
 │   ├── src/app/              ← (admin), (member), (auth), platform, _ekklesia UI + /api/v1 routes
 │   ├── src/modules/          ← framework-free domain & Stage-1 social modules
-│   ├── drizzle/              ← SQL migrations (0000–0059)
+│   ├── src/platform/twigga/  ← Twigga Auth, Document DB, and storage clients
 │   └── docs/                 ← app-level API map, posting/feed plan, finance, stage gates, UAT
 └── docs/                     ← engineering constitution, architecture, security, ADRs, ecosystem vision, BA pack
 ```
@@ -110,12 +114,10 @@ Browser / phone                 (Stage 2) Christian Social Platform & companion 
 cd church-cms
 pnpm install
 cp .env.example .env.local
-# Configure DATABASE_URL, DATABASE_URL_UNPOOLED, BETTER_AUTH_SECRET (>=32 chars)
-pnpm db:migrate:local
-pnpm db:bootstrap:platform   # permissions catalogue + platform operator (platform@example.test)
-# Optional synthetic CrossLife pilot fixtures for local smokes:
-pnpm db:seed:dev
-pnpm db:seed:auth
+# Set TWIGGA_APP_SECRET and TWIGGA_SERVICE_EMAIL + TWIGGA_SERVICE_PASSWORD
+# (or TWIGGA_ACCESS_TOKEN). Keep secrets server-only.
+pnpm twigga:bootstrap   # permissions catalogue + platform operator
+pnpm twigga:seed        # optional verification fixtures
 pnpm dev
 ```
 
@@ -128,7 +130,7 @@ Full setup, reset commands, and smoke scripts: [`church-cms/README.md`](church-c
 
 ## Status
 
-- **CMS & Stage-1 Parish Social:** Core Stages **1–4**, leadership governance (**4b**), full Finance Department + Member Giving, Church & Member Onboarding (`DEC-032`), Configurable Church Engine (`DEC-033`), and Posting & Feed **Phases A–E** (`UnifiedPost`, media variants, composer, previews, planner, templates, share sheet, member posts, fullscreen viewer & comment modal) are implemented through migration `0059`.
+- **CMS & Stage-1 Parish Social:** Core Stages **1–4**, leadership governance (**4b**), full Finance Department + Member Giving, Church & Member Onboarding (`DEC-032`), Configurable Church Engine (`DEC-033`), and Posting & Feed **Phases A–E** (`UnifiedPost`, media variants, composer, previews, planner, templates, share sheet, member posts, fullscreen viewer & comment modal) run on the Twigga Document DB stack.
 - **Stage 5 (CrossLife pilot readiness):** In progress — UAT sign-off, ops rehearsal alignment, and PDPA review ([`church-cms/docs/PILOT_READINESS.md`](church-cms/docs/PILOT_READINESS.md), [`church-cms/docs/STAGE_GATES.md`](church-cms/docs/STAGE_GATES.md)).
 - **Deferred / separate scope:** Multi-campus branch workflows, live mobile-money gateway webhooks, native mobile wrappers, and the **Stage-2 Cross-Church Christian Social Media Platform** (separate deployable built on Ekklesia APIs).
 
@@ -151,7 +153,7 @@ Full setup, reset commands, and smoke scripts: [`church-cms/README.md`](church-c
 | Ecosystem vision & social architecture | [`docs/13-ecosystem-and-social-platform-vision.md`](docs/13-ecosystem-and-social-platform-vision.md) |
 | System architecture & extraction plan | [`docs/01-system-architecture.md`](docs/01-system-architecture.md) · [`docs/07-backend-extraction.md`](docs/07-backend-extraction.md) |
 | Technology stack & API conventions | [`docs/02-technology-stack.md`](docs/02-technology-stack.md) · [`docs/03-api-architecture.md`](docs/03-api-architecture.md) |
-| Security, tenancy & authentication | [`docs/04-security.md`](docs/04-security.md) · [`docs/09-adr-0002-authentication.md`](docs/09-adr-0002-authentication.md) |
+| Security, tenancy & authentication | [`docs/04-security.md`](docs/04-security.md) · [`docs/09-adr-0005-twigga-platform.md`](docs/09-adr-0005-twigga-platform.md) |
 | Church onboarding & configuration | [`docs/11-church-onboarding.md`](docs/11-church-onboarding.md) · [`docs/12-church-configuration.md`](docs/12-church-configuration.md) |
 | Releases / SemVer / tags | [`docs/10-release-versioning.md`](docs/10-release-versioning.md) |
 | Ekklesia brand & UI system | [`docs/ekklesia/`](docs/ekklesia/) |

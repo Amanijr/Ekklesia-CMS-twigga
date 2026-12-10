@@ -10,9 +10,9 @@ Outbound and inbound third-party seams for the church CMS. **Secrets stay in env
 | **Resend** | Transactional email | **Wired** — `RESEND_API_KEY` |
 | **SMSGate** | Real SMS while testing (Android SIM / cloud API) | **Wired** — same API as RentFlow |
 | **Briq (Karibu)** | SMS + WhatsApp leadership blasts | Production candidate — adapter + webhook live |
-| Auth IdP | Login / session | ADR-0002 Better Auth (Twigga bridge: ADR-0005, `AUTH_PROVIDER`) |
-| Object storage | Media / import files | **Wired** — `STORAGE_PROVIDER=local\|twigga` (Twigga bucket `3N9nREvgbNZnFKS3VNjZHUpNt9d`) |
-| Document DB | Tenant docs / upload sessions / member posts | **Strangler** — `DB_PROVIDER=postgres\|twigga` (nested `churches/{churchId}/…`) |
+| Auth | Login / session | **Wired** — Twigga CMS session bridge (ADR-0005, `AUTH_PROVIDER=twigga`). Cookie `ekklesia.twigga_session`. `/api/v1/auth/*` |
+| Object storage | Media / import files | **Wired** — `STORAGE_PROVIDER=twigga` by default (bucket `3N9nREvgbNZnFKS3VNjZHUpNt9d`). `local` keeps disk media |
+| Document DB | Tenant documents | **Wired** — `DB_PROVIDER=twigga` by default. Nested `churches/{churchId}/…` |
 | Twigga (BongoCloud) | Auth / Document DB / Storage / Hosting | ADR-0005 — `platform/twigga` + env `TWIGGA_*` |
 | Mobile money | Offering/pledge settlement | Seam only (`/api/v1/webhooks/mobile-money/*` later) |
 | Sentry | Errors | Env name reserved |

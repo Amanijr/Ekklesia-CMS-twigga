@@ -1,6 +1,6 @@
 # Full Financial Department — delivery notes
 
-Phased extend of the Stage-4 ledger (not a rebuild). Money stays integer minor units + currency; RLS via `app.church_id`.
+Phased extend of the Stage-4 ledger (not a rebuild). Money stays integer minor units + currency; tenant scope is the session `churchId` on Document DB paths.
 
 | Phase | Focus | Key artifacts |
 |---|---|---|
@@ -27,9 +27,7 @@ Phased extend of the Stage-4 ledger (not a rebuild). Money stays integer minor u
 ## Ops
 
 ```bash
-pnpm db:migrate          # through 0040 (giving member foundation)
-pnpm db:smoke:rematrix   # APPLY_REMATRIX=1 when seeding new perms
-pnpm db:smoke:finance-department
-pnpm db:smoke:giving-member
+pnpm twigga:bootstrap
+pnpm twigga:seed
 pnpm test                # includes SoD + offering privacy + giving privacy + recon math
 ```

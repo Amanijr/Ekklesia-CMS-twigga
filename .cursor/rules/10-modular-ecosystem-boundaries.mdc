@@ -12,7 +12,7 @@ Read `docs/13-ecosystem-and-social-platform-vision.md` and `docs/01-system-archi
 
 - **Framework-free domain modules:** Files under `church-cms/src/modules/**` must never import `next/*`, `react`, or `@/app/**`. Expose a module's public API **only** through `src/modules/<name>/index.ts`. Never query another module's tables directly; call its exported service or emit via `domain_event_outbox`.
 - **Thin `/api/v1` handlers only:** Route handlers in `src/app/api/v1/**/route.ts` parse/validate with Zod, build `Ctx` from the server session, call a service, and return DTOs (never raw DB rows, never Next.js Server Actions for business ops).
-- **Strict `church_id` isolation:** Derive `church_id` exclusively from server `Ctx` (+ RLS). Return `404` (never `403`) when an entity belongs to another tenant.
+- **Strict `church_id` isolation:** Derive `church_id` exclusively from server `Ctx` and keep church documents under `churches/{churchId}/…`. Return `404` (never `403`) when an entity belongs to another tenant.
 
 ## Social & Portable Surface Rules
 

@@ -93,8 +93,8 @@ BREAKING CHANGE: description (only when a public contract breaks)
 
 Each line is one commit, in order, each green:
 
-1. `feat(people): add person Drizzle table definition and migration`
-2. `test(people): add RLS cross-church test for people table`
+1. `feat(people): add person document shape and mapper`
+2. `test(people): add cross-church test for people documents`
 3. `feat(people): add create-person request schema with validation tests`
 4. `feat(people): add person row-to-DTO mapper with tests`
 5. `feat(people): add tenant-scoped person insert with integration test`

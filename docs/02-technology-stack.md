@@ -1,38 +1,38 @@
 # 02 — Technology Stack
 
-**Status:** Accepted for pilot, with open decisions marked **OPEN**. **Read with:** `01-system-architecture.md`, `09-adr-0001-initial-architecture.md`.
+**Status:** Current runtime stack. **Read with:** `01-system-architecture.md`, `09-adr-0005-twigga-platform.md`.
 
-Rule: **pin exact versions** (lockfile committed). Upgrading a dependency is its own commit (`build(deps): upgrade <pkg> to <version>`), never mixed with feature work. "Latest stable at setup time" is the starting point; record chosen versions in `package.json`.
+Rule: **pin exact versions** (lockfile committed). Upgrading a dependency is its own commit (`build(deps): upgrade <pkg> to <version>`), never mixed with feature work. Record chosen versions in `church-cms/package.json`.
+
+ADR-0001 records the earlier Neon + Vercel pilot direction. ADR-0005 is the current platform decision: BongoCloud Twigga for Auth, Document DB, and Object Storage.
 
 ## 1. Stack at a glance
 
 | Layer | Choice | Status | Notes |
 | --- | --- | --- | --- |
-| Language | TypeScript (strict) | Decided | Same language front and back. |
-| Runtime | Node.js LTS (pinned in `.nvmrc` + `engines`) | Decided | Use the Node.js runtime for API routes, not Edge, unless a route is proven to need Edge. |
-| Framework | Next.js (App Router) | Decided | Newer versions call "middleware" **Proxy** (`proxy.ts`). Never a security boundary. |
-| UI | React, Tailwind CSS, shadcn/ui | Decided | Mobile-first, accessible components. |
-| Forms/validation | Zod (shared schemas), React Hook Form | Decided | One schema defines validation, types and OpenAPI. |
-| API style | REST + JSON, versioned `/api/v1` | Decided | See `03`. |
-| API docs | OpenAPI 3.1 generated from Zod schemas | Decided | Tooling choice (e.g. a Zod-to-OpenAPI library) in a small ADR. |
-| Database | Neon PostgreSQL | Decided | Standard Postgres, branching, pooling. |
-| ORM / migrations | Drizzle ORM + drizzle-kit | Decided | SQL-close, light, easy to port. |
-| DB driver | Neon serverless driver | Decided | See section 3 for HTTP vs WebSocket. |
-| Authentication | Established library or managed provider | **OPEN** (ADR-0002) | Criteria in section 4. |
-| Authorisation | Own policy layer in `access-control` | Decided | Central `can()` functions. |
-| File storage | S3-compatible object storage | **OPEN** (ADR) | Pre-signed uploads; never store files in Postgres or on Vercel disk. |
-| Email / SMS / WhatsApp | Provider behind a `notifications` interface | **OPEN** (ADR) | Pick a provider with good Tanzania delivery; keep it swappable. |
-| Background jobs | Vercel Cron for schedules; queue service for async work | **OPEN** (ADR) | Not inside request handlers. |
-| Logging | `pino` (JSON) | Decided | No personal data. |
-| Error tracking | Sentry or equivalent | **OPEN** | Scrub personal data before sending. |
-| Unit/integration tests | Vitest | Decided | |
-| End-to-end tests | Playwright | Decided | Mobile viewport projects included. |
-| Lint / format | ESLint (typescript-eslint, react-hooks, boundaries) + Prettier | Decided | |
-| Git hooks | Husky + lint-staged + commitlint | Decided | See `06`. |
-| Secret scanning | gitleaks (hook + CI) | Decided | |
-| Dependencies | pnpm; Renovate or Dependabot | Decided | |
-| CI/CD | GitHub Actions + Vercel Git integration | Decided | See `08`. |
-| Hosting | Vercel | Decided | Pilot. |
+| Language | TypeScript (strict) | Current | Same language front and back. |
+| Runtime | Node.js `>=22` (`package.json#engines`) | Current | API routes run in the Node.js runtime. The Next.js app needs a Node process; Twigga Hosting is for static output. |
+| Framework | Next.js 16.4.5 (App Router) | Current | Proxy/middleware is never a security boundary. |
+| UI | React 19.3, Tailwind CSS 4 | Current | Mobile-first. |
+| Validation | Zod 4 | Current | Request and response contracts. |
+| API style | REST + JSON, versioned `/api/v1` | Current | See `03`. |
+| API docs | OpenAPI generated from route handlers | Current | Swagger UI at `/api/docs`. |
+| Database | Twigga Document DB | Current | Nested `churches/{churchId}/…` documents. `DB_PROVIDER` defaults to `twigga`. |
+| Data access | Twigga document client + module repositories | Current | Repositories filter by server-session `churchId`. |
+| Authentication | Twigga CMS session bridge | Current | Member email/phone + PIN; admin PIN + OTP MFA. PIN hashes use scrypt. Cookie: `ekklesia.twigga_session`. |
+| Authorisation | Own policy layer in `access-control` | Current | Central permission checks in services. |
+| File storage | Twigga Object Storage | Current | `STORAGE_PROVIDER` defaults to `twigga`. Local disk remains available with `STORAGE_PROVIDER=local`. |
+| Email | Resend, with Sendly Email as fallback | Current | `RESEND_API_KEY`, `RESEND_FROM`. |
+| SMS / MFA Verify | Sendly | Current | `NOTIFY_PROVIDER=sendly`. |
+| SMS / WhatsApp adapters | Briq, SMSGate, stub, generic HTTP | Current | Briq remains the Tanzania production candidate for church blasts. |
+| Media processing | `sharp` | Current | WebP variants and image normalisation. |
+| Documents / QR | `pdf-lib`, `qrcode` | Current | Statements and check-in codes. |
+| i18n | `next-intl` | Current | English and Swahili. |
+| Unit tests | Node test runner | Current | `pnpm test`. |
+| Lint | ESLint 9 + `eslint-config-next` | Current | |
+| Dependencies | pnpm 10 | Current | |
+| CI | GitHub Actions | Current | typecheck, i18n, lint, test, build. |
+| Platform project | Twigga `ekklessia-cms` | Current | Auth, Document DB, storage, and hosting resources on BongoCloud. |
 
 ## 2. Dependency admission rules
 
@@ -46,75 +46,92 @@ Before adding ANY dependency, the commit body must answer:
 
 Prefer the platform and the standard library. Prefer one well-known library over three small ones. Remove unused dependencies promptly (own commit).
 
-## 3. Vercel + Neon specifics
+## 3. Twigga specifics
 
-**Connections**
-- Use the **pooled** Neon connection string for the running application. Use the **direct** (unpooled) string for migrations only.
-- The Neon serverless driver offers an HTTP mode (good for single, one-shot queries) and a WebSocket/pool mode (needed for **interactive transactions**). Our tenant-scoped work runs **inside transactions** (RLS context is set per transaction), so `platform/db` must provide a `withTenantTransaction(ctx, fn)` helper using a transaction-capable mode. Confirm current driver behaviour in the Neon and Drizzle docs when implementing.
-- Never create a new connection pool per request. Create the client once per function instance in `platform/db`.
+**Providers**
 
-**Regions**
-- Set the Vercel Functions region to match the Neon region. Measure latency from Dar es Salaam to the candidate regions before deciding; record the result in an ADR.
+- `DB_PROVIDER=twigga` (default). `postgres` remains a named flag, but the runtime repositories persist to Document DB.
+- `AUTH_PROVIDER=twigga` (default). `/api/auth/*` stays closed; sign-in uses `/api/v1/auth/*`.
+- `STORAGE_PROVIDER=twigga` (default).
 
-**Environments and branches**
-- Local → Neon `dev` branch. Preview deployments → one Neon branch per preview (the Neon–Vercel integration can automate this). Production → Neon `main`.
-- Production data is never copied to local machines or previews without anonymisation.
+**Server credentials**
 
-**Limits to design around**
-- Functions have execution-time limits → no long jobs in handlers. Use queues/cron + small steps.
-- No WebSocket servers on Vercel Functions → no real-time features in the pilot.
-- No writable persistent disk → files go to object storage.
-- **Plan/terms:** Vercel's free Hobby plan is intended for personal, non-commercial use. A church pilot that serves real members should run on a paid plan. Check current Vercel terms and pricing before launch.
+Server calls use `TWIGGA_APP_SECRET` plus either `TWIGGA_ACCESS_TOKEN` or `TWIGGA_SERVICE_EMAIL` and `TWIGGA_SERVICE_PASSWORD`. Never expose these to the browser.
 
-## 4. Authentication decision criteria (for ADR-0002)
+**Tenancy**
 
-Whichever option is chosen must support:
+Church-owned documents live under `churches/{churchId}/…`. Every repository filters by `Ctx.churchId`. A document from another church returns `404`.
 
-- Secure server-side sessions with `HttpOnly`, `Secure`, `SameSite` cookies.
-- MFA for privileged roles.
-- Login by **email and/or phone number** (phone OTP is common in Tanzania; weigh SMS cost, delivery reliability and SIM-swap risk).
-- Multiple churches per user with explicit active-church selection.
-- A path to **single sign-on across the CMS and the future social app**.
-- Issuing short-lived, scoped tokens to external API clients later.
-- Data export (no lock-in) and passwords hashed with a modern algorithm (argon2id/bcrypt) if passwords are used.
-- Active maintenance and a good security track record.
+**Endpoints**
 
-Options to compare: Auth.js-family libraries, Better Auth, a managed provider (e.g. Clerk, WorkOS, Auth0), or a self-hosted identity service. **Do not implement authentication until ADR-0002 is accepted.**
+- Auth: `https://account.bongocloud.co.tz`
+- Document DB: `https://database.bongocloud.co.tz`
+- Storage: `https://storage.bongocloud.co.tz`
+
+**Hosting**
+
+Twigga Hosting can serve static assets. The CMS API stays a Node process that calls Twigga Auth, Document DB, and Object Storage.
+
+## 4. Authentication
+
+Current login contract (ADR-0005, product rules from ADR-0002):
+
+- Members: email or phone + PIN.
+- Admins and platform operators: PIN, then OTP MFA.
+- Active church is stored on the server session.
+- PIN values are hashed with scrypt before they are stored on credential documents.
+- Twigga auth signups stay disabled so only CMS-provisioned users enroll.
 
 ## 5. Environment variables (names only)
 
 ```
-DATABASE_URL            # pooled, app runtime
-DATABASE_URL_UNPOOLED   # direct, migrations only
-APP_ENV                 # local | preview | production
-APP_BASE_URL
-SESSION_SECRET          # or provider-specific equivalents
-STORAGE_*               # bucket, region, keys
-NOTIFY_*                # provider keys
-SENTRY_DSN
+APP_URL
+ALLOW_DEV_AUTH                 # "0" in deployed environments
+
+DB_PROVIDER                    # twigga (default) | postgres
+AUTH_PROVIDER                  # twigga (default) | better-auth
+STORAGE_PROVIDER               # twigga (default) | local
+
+TWIGGA_PROJECT_ID
+TWIGGA_APP_ID
+TWIGGA_AUTH_ID
+TWIGGA_DATABASE_ID
+TWIGGA_BUCKET_ID
+TWIGGA_SITE_ID
+TWIGGA_APP_SECRET
+TWIGGA_ACCESS_TOKEN            # or service email + password
+TWIGGA_SERVICE_EMAIL
+TWIGGA_SERVICE_PASSWORD
+TWIGGA_AUTH_ENDPOINT
+TWIGGA_DATABASE_ENDPOINT
+TWIGGA_STORAGE_ENDPOINT
+
+NOTIFY_PROVIDER                # stub | smsgate | sendly | briq | http
+SENDLY_API_KEY
+SENDLY_WEBHOOK_SECRET
+RESEND_API_KEY
+RESEND_FROM
+RESEND_WEBHOOK_SECRET
+BRIQ_API_KEY
+SMSGATE_USERNAME
+SMSGATE_PASSWORD
 ```
 
-Rules: validated at startup by `platform/config`; documented in `.env.example` with **fake values only**; stored in Vercel environment settings, per environment; never exposed to the browser unless prefixed `NEXT_PUBLIC_` and genuinely public.
+Rules: validated at startup by `platform/config`; documented in `church-cms/.env.example` with **fake values only**; stored per environment; never exposed to the browser unless prefixed `NEXT_PUBLIC_` and genuinely public.
 
-## 6. Tooling baseline (first commits of the project)
+## 6. Local commands
 
-Each line below is its own commit, in this order:
+Run inside `church-cms/`:
 
-1. `chore: initialise repository with gitignore and licence notes`
-2. `build: add pnpm, .nvmrc and engines`
-3. `build: scaffold Next.js app with TypeScript strict mode`
-4. `build: add Prettier and ESLint configuration`
-5. `build: add module-boundary lint rules`
-6. `build: add Vitest and first smoke test`
-7. `build: add Husky, lint-staged and commitlint`
-8. `build: add gitleaks pre-commit and CI step`
-9. `ci: add GitHub Actions check workflow`
-10. `build: add Drizzle, drizzle-kit and platform/db`
-11. `build: add Zod config validation in platform/config`
-12. `feat(api): add GET /api/v1/health endpoint`
+1. `pnpm install`
+2. `cp .env.example .env.local`
+3. `pnpm twigga:bootstrap`
+4. `pnpm twigga:seed` (optional fixtures)
+5. `pnpm dev`
+6. `pnpm check`
 
 ## 7. Upgrade policy
 
 - Security patches: as soon as possible, own commit.
 - Minor/patch updates: weekly batch by the bot, **one dependency per commit**.
-- Major updates (Next.js, React, Drizzle, Node): planned task, read the migration guide, commit in small steps, deploy first to a preview.
+- Major updates (Next.js, React, Node, Twigga client): planned task, read the migration guide, commit in small steps, deploy first to a preview.

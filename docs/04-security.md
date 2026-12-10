@@ -14,21 +14,20 @@
 
 | # | Layer | Rule |
 | --- | --- | --- |
-| 1 | **Session** | The active church is stored **server-side** in the session after verifying the user belongs to it. Changing church is an explicit, audited action. |
+| 1 | **Session** | The active church is stored **server-side** in the Twigga CMS session after verifying the user belongs to it. Changing church is an explicit, audited action. |
 | 2 | **`Ctx`** | Every service call receives `Ctx { actor, churchId, requestId }`. No `Ctx`, no call. |
-| 3 | **Repository scoping** | Repositories build queries through a helper that always adds `church_id = ctx.churchId`. Writing a raw query on a tenant table without it fails review. |
-| 4 | **Postgres Row-Level Security** | Tenant tables have RLS **enabled and forced**. Inside each transaction: `select set_config('app.church_id', $1, true)` (transaction-local, safe with pooled connections). Policies use `church_id = current_setting('app.church_id')::uuid`. The app connects as a **non-owner role without `BYPASSRLS`**; migrations use a separate owner role. |
-| 5 | **Tests** | A cross-tenant test exists for **every endpoint** and every repository function on tenant tables. A new tenant table is not "done" without it. |
+| 3 | **Repository scoping** | Repositories read and write through helpers that always use `ctx.churchId`. A tenant document access without that scope fails review. |
+| 4 | **Church document path** | Church-owned documents live under `churches/{churchId}/…` and carry `churchId`. A document whose church does not match the session church is treated as missing. |
+| 5 | **Tests** | A cross-tenant test exists for **every endpoint** and every repository function on tenant collections. A new tenant collection is not "done" without it. |
 
 Other-tenant records answer **404**, never 403, to avoid revealing they exist.
-Do not use session-level `SET` with pooled connections (it can leak into other requests). Always `set_config(..., true)` inside the transaction.
 
 ## 3. Authentication
 
-- Use an established library or managed provider (decision: ADR-0002). **Never roll your own crypto, session store, or token format.**
-- Browser sessions: cookie with `__Host-` prefix where possible, `HttpOnly`, `Secure`, `SameSite=Lax` (or `Strict` for admin areas), `Path=/`. Rotate the session id on login and privilege change. Idle timeout and absolute timeout; shorter for admins.
+- Use the Twigga CMS session bridge (decision: ADR-0005). Product login rules remain member email/phone + PIN, and admin PIN + OTP MFA. **Never roll your own crypto, session store, or token format.**
+- Browser sessions: cookie `ekklesia.twigga_session`, `HttpOnly`, `Secure` in production, `SameSite=Lax`, `Path=/`. The stored session id is a hash of the cookie token. Rotate the session on login and privilege change. Sessions expire after a fixed lifetime; shorter lifetimes stay required for admins.
 - **MFA required** for roles that can see restricted data, manage roles, or export lists.
-- Passwords (if used): argon2id (or bcrypt with a strong cost), minimum length, breached-password check, no composition theatre.
+- PINs: 4–8 digits, stored as scrypt hashes on credential documents. Never store or log the PIN itself.
 - Phone/OTP login (likely in Tanzania): short-lived, single-use, rate-limited, bound to the device/session; consider SIM-swap risk for privileged roles (require a second factor).
 - Login, reset and OTP responses must not reveal whether an account exists.
 - Rate-limit and lock out gently on repeated failures; alert on bursts.
@@ -79,7 +78,7 @@ Notes:
 ## 7. Input, output and web security
 
 - **Validate on the server** with strict Zod schemas. Frontend validation is only for user experience.
-- **SQL:** Drizzle parameterised queries only. No string-built SQL. Any raw `sql` template must use bound parameters and be reviewed.
+- **Document access:** repositories use the Twigga document client with server-built paths. Never interpolate a client-supplied church id or path into a document location.
 - **XSS:** rely on React escaping; never use `dangerouslySetInnerHTML` with user content; if rich text is ever needed, sanitise on the server with a vetted library.
 - **CSRF:** cookie-authenticated, state-changing requests require Origin/Referer verification and a CSRF token.
 - **CORS:** explicit allow-list of known origins; never `*` with credentials.
@@ -89,14 +88,14 @@ Notes:
 
 ## 8. File uploads
 
-- Upload directly to object storage with **short-lived pre-signed URLs**; the API only issues the URL after authorisation.
+- Store media in Twigga Object Storage after the API has authorised the upload. Local disk remains available only when `STORAGE_PROVIDER=local`.
 - Enforce allowed types (by content, not only extension), maximum size, and random object keys (never user-provided file names in the path).
-- Store the church id in the key prefix; downloads also go through authorised, short-lived signed URLs.
+- Store the church id in the key prefix; downloads go through authorised API routes.
 - Strip image metadata (location data); consider malware scanning before documents become available to others.
 
 ## 9. Secrets
 
-- Only in environment variables (Vercel env settings per environment), never in code, tests, docs, screenshots or commits.
+- Only in environment variables for each environment, never in code, tests, docs, screenshots or commits. Twigga app secrets and service credentials stay server-only.
 - Different secrets for local, preview and production.
 - `.env.example` has fake values only.
 - gitleaks runs on pre-commit and in CI. If a secret is ever committed: **treat it as compromised, rotate it immediately**, then remove it from history.
@@ -115,9 +114,9 @@ Never log: passwords, OTPs, tokens, session ids, full phone numbers/emails, nati
 
 ## 12. Backups and recovery
 
-- Use Neon's point-in-time restore; confirm the retention window your plan provides and set it deliberately.
-- Take a periodic logical export to separate storage as a second safety net.
-- **Practise a restore** (to a Neon branch) at least quarterly and write down the result.
+- Use Twigga Document DB backup and restore for the project, and confirm the retention window the plan provides.
+- Take a periodic export of church documents to separate storage as a second safety net.
+- **Practise a restore** at least quarterly and write down the result.
 - Define targets with the church (how much data loss and downtime is tolerable) and record them.
 
 ## 13. Supply chain
@@ -141,4 +140,4 @@ Lockfile committed; reproducible installs in CI; bot-driven updates; `pnpm audit
 - [ ] Rate limits considered for new endpoints
 - [ ] Audit record added where required
 - [ ] No new dependency without justification
-- [ ] Migrations keep RLS enabled on new tenant tables
+- [ ] New tenant collections stay under `churches/{churchId}/…` and filter by session `churchId`

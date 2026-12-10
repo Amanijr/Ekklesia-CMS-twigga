@@ -1,6 +1,6 @@
 # ADR-0001 — Initial Architecture: Modular Next.js Monolith on Vercel + Neon, API-First, Extractable
 
-- **Status:** Accepted (pilot)
+- **Status:** Superseded for hosting and database by ADR-0005. Modular monolith, API-first, and extractable modules remain.
 - **Date:** 2026-11-07
 - **Decision makers:** Project owner
 - **Supersedes:** none

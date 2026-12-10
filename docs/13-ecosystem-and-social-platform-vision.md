@@ -10,7 +10,7 @@
 
 **Ekklesia** is two things by design, in deliberate sequence:
 
-1. **Today — A production-grade, phone-first Church Management System (`church-cms`):** The operational home for local parish life (people, households, membership, governance, ministries, events, Sunday attendance, double-entry finance and stewardship, pastoral care, bilingual communications, and congregation feed), piloted first with **CrossLife Mission Network** in Tanzania and built for multi-church tenancy (`church_id` + PostgreSQL RLS).
+1. **Today — A production-grade, phone-first Church Management System (`church-cms`):** The operational home for local parish life (people, households, membership, governance, ministries, events, Sunday attendance, double-entry finance and stewardship, pastoral care, bilingual communications, and congregation feed), piloted first with **CrossLife Mission Network** in Tanzania and built for multi-church tenancy (`church_id` on Twigga Document DB paths `churches/{churchId}/…`).
 2. **Core long-term vision — The baseline ecosystem for Christian digital platforms:** Ekklesia is engineered to serve as the **verified identity, church-affiliation graph, moderation trust layer, and reusable modular engine** for companion Christian platforms — **foremost a standalone Christian social media platform**, alongside future mobile, devotional/media, Christian events, and stewardship products.
 
 ### Why a Church CMS comes first
@@ -77,11 +77,11 @@ flowchart TB
     ParishComposer["QuickPostShell (Pastoral + Member)"]
     ParishModules["member-home + member-posts + pastoral + media"]
     ParishUI["PostCardView + FeedPostViewer + PostDetailModal"]
-    CmsDb["CMS PostgreSQL (Strict church_id RLS)"]
+    CmsDb["CMS Twigga Document DB (churches/{churchId})"]
   end
 
   subgraph backbone [Ekklesia_Ecosystem_Backbone]
-    Auth["Better Auth Identity (users + MFA/PIN)"]
+    Auth["Twigga CMS Identity (users + MFA/PIN)"]
     Claims["Consent-Gated Church & Ministry Verification Claims"]
     Api["Versioned /api/v1 + OpenAPI + Future OIDC Scopes"]
     Outbox["domain_event_outbox"]
@@ -126,7 +126,7 @@ flowchart TB
 ## 5. Ecosystem Seams: Shipped Today vs. Next Horizon
 
 ### Already in place (preserve stability)
-- **Global account vs. tenant person split:** `users` (Better Auth) is distinct from church-scoped `people` and `memberships`, enabling one believer or pastor to hold a single Ekklesia login across church life and ecosystem apps.
+- **Global account vs. tenant person split:** `user accounts` (Twigga CMS identity) are distinct from church-scoped `people` and `memberships`, enabling one believer or pastor to hold a single Ekklesia login across church life and ecosystem apps.
 - **Consent & communication preferences:** `directory_opt_in` and channel preferences establish deny-by-default visibility.
 - **Stable UUIDs & `/api/v1` contracts:** Churches, units/ministries, events, projects, pastoral contents, and media assets have stable UUIDs and OpenAPI-documented endpoints (`pnpm openapi:generate`).
 - **Transactional outbox (`domain_event_outbox`):** Ready to publish verified lifecycle events (e.g. church verified, post marked ecosystem-shareable, membership/leadership claim revoked) without coupling databases.
