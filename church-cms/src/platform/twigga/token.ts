@@ -50,6 +50,49 @@ export function resetTwiggaTokenCache(): void {
   cache = null;
 }
 
+function tokenCache(body: {
+  accessToken?: string;
+  refreshToken?: string;
+  expiresIn?: number;
+}): TokenCache {
+  if (!body.accessToken) {
+    throw new Error('Twigga sign-in response missing accessToken');
+  }
+  return {
+    accessToken: body.accessToken,
+    refreshToken: body.refreshToken,
+    expiresAtMs: Date.now() + (body.expiresIn ?? 3600) * 1000,
+  };
+}
+
+async function exchangeAuthCode(code: string): Promise<TokenCache> {
+  const cfg = getTwiggaConfig();
+  if (!cfg.appSecret) {
+    throw new Error(
+      'Twigga sign-in requires TWIGGA_APP_SECRET to exchange the authorization code',
+    );
+  }
+  const res = await fetch(`${cfg.endpoints.auth}/auth/exchange`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      code,
+      appId: cfg.appId,
+      appSecret: cfg.appSecret,
+    }),
+  });
+  if (!res.ok) {
+    throw new Error(`Twigga code exchange failed: HTTP ${res.status}`);
+  }
+  return tokenCache(
+    (await res.json()) as {
+      accessToken?: string;
+      refreshToken?: string;
+      expiresIn?: number;
+    },
+  );
+}
+
 async function signIn(email: string, password: string): Promise<TokenCache> {
   const cfg = getTwiggaConfig();
   const res = await fetch(`${cfg.endpoints.auth}/auth/signin`, {
@@ -69,15 +112,17 @@ async function signIn(email: string, password: string): Promise<TokenCache> {
     accessToken?: string;
     refreshToken?: string;
     expiresIn?: number;
+    authCode?: string;
+    AuthCode?: string;
   };
-  if (!body.accessToken) {
+  if (body.accessToken) {
+    return tokenCache(body);
+  }
+  const code = body.authCode ?? body.AuthCode;
+  if (!code) {
     throw new Error('Twigga sign-in response missing accessToken');
   }
-  return {
-    accessToken: body.accessToken,
-    refreshToken: body.refreshToken,
-    expiresAtMs: Date.now() + (body.expiresIn ?? 3600) * 1000,
-  };
+  return exchangeAuthCode(code);
 }
 
 async function refreshAccessToken(refreshToken: string): Promise<TokenCache> {
