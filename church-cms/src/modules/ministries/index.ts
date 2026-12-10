@@ -1,9 +1,4 @@
 export {
-  participationRequests,
-  participations,
-  participationHistory,
-} from './db-schema';
-export {
   PARTICIPATION_STATUSES,
   REQUEST_STATUSES,
   PARTICIPATION_STATUS_TRANSITIONS,
