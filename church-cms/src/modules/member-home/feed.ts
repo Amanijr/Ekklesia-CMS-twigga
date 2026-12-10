@@ -3,19 +3,20 @@ import type { Ctx } from '@/platform/auth';
 import { getDb } from '@/platform/db/client';
 import { notFound } from '@/platform/errors';
 import {
+  listAudiencesForContents,
+  listMediaForContents,
+  listMinistryTagsForContents,
   listPublishedPastoralForMember,
+  listTranslationsForContents,
   promoteDueScheduledPastoral,
 } from '@/modules/pastoral/repository';
 import {
   churchVenues,
   memberSpiritualBookmarks,
-  pastoralContentAudiences,
   pastoralContentComments,
-  pastoralContentMedia,
-  pastoralContentMinistryTags,
   pastoralContentReactions,
-  pastoralContentTranslations,
 } from '@/modules/pastoral/db-schema';
+import { getEnv } from '@/platform/config/env';
 import { events } from '@/modules/events/db-schema';
 import { organisationalUnits } from '@/modules/organisation/db-schema';
 import {
@@ -176,6 +177,17 @@ async function loadPastoralEnrichment(
     ),
   ];
 
+  const useTwigga = getEnv().DB_PROVIDER === 'twigga';
+  const emptyEngagement = Promise.resolve(
+    [] as Array<{ contentId: string; total: number }>,
+  );
+  const emptyMine = Promise.resolve(
+    [] as Array<{ contentId: string; reactionCode: string }>,
+  );
+  const emptyBookmarks = Promise.resolve(
+    [] as Array<{ contentId: string }>,
+  );
+
   const [
     mediaRows,
     audienceRows,
@@ -191,103 +203,77 @@ async function loadPastoralEnrichment(
     churchRow,
     settingsRow,
   ] = await Promise.all([
-      db
-        .select()
-        .from(pastoralContentMedia)
-        .where(
-          and(
-            eq(pastoralContentMedia.churchId, ctx.churchId),
-            inArray(pastoralContentMedia.contentId, contentIds),
-            isNull(pastoralContentMedia.deletedAt),
-          ),
-        ),
-      db
-        .select()
-        .from(pastoralContentAudiences)
-        .where(
-          and(
-            eq(pastoralContentAudiences.churchId, ctx.churchId),
-            inArray(pastoralContentAudiences.contentId, contentIds),
-            isNull(pastoralContentAudiences.deletedAt),
-          ),
-        ),
-      db
-        .select({
-          contentId: pastoralContentReactions.contentId,
-          total: count(),
-        })
-        .from(pastoralContentReactions)
-        .where(
-          and(
-            eq(pastoralContentReactions.churchId, ctx.churchId),
-            inArray(pastoralContentReactions.contentId, contentIds),
-            isNull(pastoralContentReactions.deletedAt),
-          ),
-        )
-        .groupBy(pastoralContentReactions.contentId),
-      db
-        .select({
-          contentId: pastoralContentComments.contentId,
-          total: count(),
-        })
-        .from(pastoralContentComments)
-        .where(
-          and(
-            eq(pastoralContentComments.churchId, ctx.churchId),
-            inArray(pastoralContentComments.contentId, contentIds),
-            eq(pastoralContentComments.status, 'visible'),
-            isNull(pastoralContentComments.deletedAt),
-          ),
-        )
-        .groupBy(pastoralContentComments.contentId),
-      db
-        .select({
-          contentId: pastoralContentReactions.contentId,
-          reactionCode: pastoralContentReactions.reactionCode,
-        })
-        .from(pastoralContentReactions)
-        .where(
-          and(
-            eq(pastoralContentReactions.churchId, ctx.churchId),
-            inArray(pastoralContentReactions.contentId, contentIds),
-            eq(pastoralContentReactions.personId, personId),
-            isNull(pastoralContentReactions.deletedAt),
-          ),
-        ),
-      db
-        .select({ contentId: memberSpiritualBookmarks.contentId })
-        .from(memberSpiritualBookmarks)
-        .where(
-          and(
-            eq(memberSpiritualBookmarks.churchId, ctx.churchId),
-            eq(memberSpiritualBookmarks.personId, personId),
-            inArray(memberSpiritualBookmarks.contentId, contentIds),
-            isNull(memberSpiritualBookmarks.deletedAt),
-          ),
-        ),
-      db
-        .select()
-        .from(pastoralContentTranslations)
-        .where(
-          and(
-            eq(pastoralContentTranslations.churchId, ctx.churchId),
-            inArray(pastoralContentTranslations.contentId, contentIds),
-            isNull(pastoralContentTranslations.deletedAt),
-          ),
-        ),
-      db
-        .select({
-          contentId: pastoralContentMinistryTags.contentId,
-          unitId: pastoralContentMinistryTags.organisationalUnitId,
-        })
-        .from(pastoralContentMinistryTags)
-        .where(
-          and(
-            eq(pastoralContentMinistryTags.churchId, ctx.churchId),
-            inArray(pastoralContentMinistryTags.contentId, contentIds),
-            isNull(pastoralContentMinistryTags.deletedAt),
-          ),
-        ),
+      listMediaForContents(db, ctx, contentIds),
+      listAudiencesForContents(db, ctx, contentIds),
+      useTwigga
+        ? emptyEngagement
+        : db
+            .select({
+              contentId: pastoralContentReactions.contentId,
+              total: count(),
+            })
+            .from(pastoralContentReactions)
+            .where(
+              and(
+                eq(pastoralContentReactions.churchId, ctx.churchId),
+                inArray(pastoralContentReactions.contentId, contentIds),
+                isNull(pastoralContentReactions.deletedAt),
+              ),
+            )
+            .groupBy(pastoralContentReactions.contentId),
+      useTwigga
+        ? emptyEngagement
+        : db
+            .select({
+              contentId: pastoralContentComments.contentId,
+              total: count(),
+            })
+            .from(pastoralContentComments)
+            .where(
+              and(
+                eq(pastoralContentComments.churchId, ctx.churchId),
+                inArray(pastoralContentComments.contentId, contentIds),
+                eq(pastoralContentComments.status, 'visible'),
+                isNull(pastoralContentComments.deletedAt),
+              ),
+            )
+            .groupBy(pastoralContentComments.contentId),
+      useTwigga
+        ? emptyMine
+        : db
+            .select({
+              contentId: pastoralContentReactions.contentId,
+              reactionCode: pastoralContentReactions.reactionCode,
+            })
+            .from(pastoralContentReactions)
+            .where(
+              and(
+                eq(pastoralContentReactions.churchId, ctx.churchId),
+                inArray(pastoralContentReactions.contentId, contentIds),
+                eq(pastoralContentReactions.personId, personId),
+                isNull(pastoralContentReactions.deletedAt),
+              ),
+            ),
+      useTwigga
+        ? emptyBookmarks
+        : db
+            .select({ contentId: memberSpiritualBookmarks.contentId })
+            .from(memberSpiritualBookmarks)
+            .where(
+              and(
+                eq(memberSpiritualBookmarks.churchId, ctx.churchId),
+                eq(memberSpiritualBookmarks.personId, personId),
+                inArray(memberSpiritualBookmarks.contentId, contentIds),
+                isNull(memberSpiritualBookmarks.deletedAt),
+              ),
+            ),
+      listTranslationsForContents(db, ctx, contentIds),
+      listMinistryTagsForContents(db, ctx, contentIds).then((rows) =>
+        rows.map((r) => ({
+          contentId: r.contentId,
+          unitId: r.organisationalUnitId,
+        })),
+      ),
       unitIds.length
         ? db
             .select({
