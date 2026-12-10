@@ -1,8 +1,23 @@
-import type { participationRequests, participations } from './db-schema';
 import type { ParticipationRequestResponse, ParticipationResponse } from './schemas';
 
-type ParticipationRow = typeof participations.$inferSelect;
-type RequestRow = typeof participationRequests.$inferSelect;
+type ParticipationRow = {
+  id: string;
+  organisationalUnitId: string;
+  personId: string;
+  roleInUnit: string | null;
+  effectiveFrom: string;
+  effectiveTo: string | null;
+  status: string;
+};
+
+type RequestRow = {
+  id: string;
+  organisationalUnitId: string;
+  personId: string;
+  status: string;
+  decidedAt: Date | null;
+  createdAt: Date;
+};
 
 export function toParticipationResponse(row: ParticipationRow): ParticipationResponse {
   return {

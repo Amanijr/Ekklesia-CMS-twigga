@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import type { Ctx } from '@/platform/auth';
 import type { Db } from '@/platform/db/client';
 import { conflict, validationFailed } from '@/platform/errors';
@@ -13,11 +14,11 @@ export function isRestrictedLikeFundType(fundType: string | null | undefined): b
 export async function resolveDefaultUnrestrictedFund(db: Db, ctx: Ctx) {
   const funds = await repo.listFunds(db, ctx);
   const general = funds.find(
-    (f) => f.code === 'GENERAL' && f.fundType === 'unrestricted' && f.status === 'active',
+    (f: any) => f.code === 'GENERAL' && f.fundType === 'unrestricted' && f.status === 'active',
   );
   if (general) return general;
   const anyUnrestricted = funds.find(
-    (f) => f.fundType === 'unrestricted' && f.status === 'active',
+    (f: any) => f.fundType === 'unrestricted' && f.status === 'active',
   );
   return anyUnrestricted ?? null;
 }

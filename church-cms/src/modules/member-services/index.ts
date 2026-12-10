@@ -9,7 +9,6 @@ export {
   isEnquiry,
   isLetter,
 } from './constants';
-export { memberServiceRequests } from './db-schema';
 export {
   createServiceRequestBodySchema,
   listServiceRequestsQuerySchema,

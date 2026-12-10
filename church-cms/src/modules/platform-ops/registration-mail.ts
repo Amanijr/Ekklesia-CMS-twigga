@@ -8,44 +8,18 @@ async function sendPlainEmail(input: {
   subject: string;
   text: string;
 }): Promise<{ ok: boolean; error?: string }> {
-  const host = process.env.AUTH_SMTP_HOST?.trim();
-  const user = process.env.AUTH_SMTP_USER?.trim();
-  const pass = process.env.AUTH_SMTP_PASS?.trim();
-  const from =
-    process.env.AUTH_EMAIL_FROM?.trim() || user || 'noreply@localhost';
-
-  if (!host || !user || !pass) {
+  const { sendTransactionalEmail } = await import('@/platform/notify/mail');
+  const result = await sendTransactionalEmail(input);
+  if (result.ok) return { ok: true };
+  if (
+    result.error === 'smtp_not_configured' ||
+    result.error === 'sendly_not_configured'
+  ) {
     console.info(
-      `[registration-mail] smtp not configured; skip send to ${input.to.slice(0, 3)}… subject=${input.subject}`,
+      `[registration-mail] email not configured; skip send to ${input.to.slice(0, 3)}… subject=${input.subject}`,
     );
-    return { ok: false, error: 'smtp_not_configured' };
   }
-
-  try {
-    const nodemailer = await import('nodemailer');
-    const port = Number(process.env.AUTH_SMTP_PORT || '587');
-    const secure =
-      process.env.AUTH_SMTP_SECURE === '1' ||
-      process.env.AUTH_SMTP_SECURE === 'true' ||
-      port === 465;
-    const transporter = nodemailer.createTransport({
-      host,
-      port,
-      secure,
-      auth: { user, pass },
-    });
-    await transporter.sendMail({
-      from,
-      to: input.to,
-      subject: input.subject,
-      text: input.text,
-    });
-    return { ok: true };
-  } catch (error) {
-    const message =
-      error instanceof Error ? error.message : 'smtp_send_failed';
-    return { ok: false, error: message.slice(0, 200) };
-  }
+  return { ok: false, error: result.error };
 }
 
 export async function sendRegistrationVerifyEmail(input: {

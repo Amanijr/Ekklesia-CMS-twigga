@@ -1,19 +1,6 @@
-import { and, eq, inArray, isNull, lte, or } from 'drizzle-orm';
-
 import type { Db } from '@/platform/db/client';
-import {
-  permissions,
-  rolePermissions,
-  roles,
-  userRoleAssignments,
-} from '@/modules/access-control/db-schema';
+import * as accessTwigga from '@/modules/access-control/repository-twigga';
 import type { AuthScope } from '@/modules/access-control/can';
-import { organisationUsers } from '@/modules/people/db-schema';
-import { householdMembers } from '@/modules/households/db-schema';
-import {
-  delegations,
-  organisationalUnits,
-} from '@/modules/organisation/db-schema';
 import {
   addScopeToMap,
   applyAssignmentGrants,
@@ -34,40 +21,11 @@ export async function findActiveOrganisationUser(
   churchId: string,
   userAccountId: string,
 ) {
-  const [row] = await db
-    .select({
-      id: organisationUsers.id,
-      personId: organisationUsers.personId,
-      status: organisationUsers.status,
-    })
-    .from(organisationUsers)
-    .where(
-      and(
-        eq(organisationUsers.churchId, churchId),
-        eq(organisationUsers.userAccountId, userAccountId),
-        eq(organisationUsers.status, 'active'),
-        isNull(organisationUsers.deletedAt),
-      ),
-    )
-    .limit(1);
-  return row ?? null;
-}
-
-async function listActorHouseholdIds(
-  db: Db,
-  personId: string | null | undefined,
-): Promise<string[]> {
-  if (!personId) return [];
-  const rows = await db
-    .select({ householdId: householdMembers.householdId })
-    .from(householdMembers)
-    .where(
-      and(
-        eq(householdMembers.personId, personId),
-        isNull(householdMembers.deletedAt),
-      ),
+  
+    return accessTwigga.findActiveOrganisationUserTwigga(
+      churchId,
+      userAccountId,
     );
-  return rows.map((r) => r.householdId);
 }
 
 /**
@@ -84,49 +42,24 @@ export async function listEffectiveGrants(
   const scopesByPermission = new Map<string, AuthScope[]>();
   const permissionSet = new Set<string>();
 
-  const assignmentRows = await db
-    .select({
-      roleId: userRoleAssignments.roleId,
-      scopeType: userRoleAssignments.scopeType,
-      organisationalUnitId: userRoleAssignments.organisationalUnitId,
-      effectiveFrom: userRoleAssignments.effectiveFrom,
-      effectiveTo: userRoleAssignments.effectiveTo,
-    })
-    .from(userRoleAssignments)
-    .innerJoin(roles, eq(roles.id, userRoleAssignments.roleId))
-    .where(
-      and(
-        eq(userRoleAssignments.churchId, churchId),
-        eq(userRoleAssignments.userAccountId, userAccountId),
-        isNull(userRoleAssignments.deletedAt),
-        isNull(roles.deletedAt),
-      ),
+  void db;
+  const assignmentRows =
+    await accessTwigga.listEffectiveAssignmentRowsTwigga(
+      churchId,
+      userAccountId,
     );
-
-  const activeAssignments = assignmentRows.filter((r) =>
+  const datedAssignments = assignmentRows.filter((r) =>
     isAssignmentEffective(r.effectiveFrom, r.effectiveTo, now),
   );
-
-  const roleIds = [...new Set(activeAssignments.map((r) => r.roleId))];
-  const permsByRole = new Map<string, string[]>();
-
-  if (roleIds.length > 0) {
-    const permRows = await db
-      .select({
-        roleId: rolePermissions.roleId,
-        code: permissions.code,
-      })
-      .from(rolePermissions)
-      .innerJoin(permissions, eq(permissions.id, rolePermissions.permissionId))
-      .where(inArray(rolePermissions.roleId, roleIds));
-
-    for (const row of permRows) {
-      const list = permsByRole.get(row.roleId) ?? [];
-      list.push(row.code);
-      permsByRole.set(row.roleId, list);
+  const activeAssignments = [];
+  for (const row of datedAssignments) {
+    if (await accessTwigga.roleIsActiveTwigga(churchId, row.roleId)) {
+      activeAssignments.push(row);
     }
   }
-
+  const roleIds = [...new Set(activeAssignments.map((r) => r.roleId))];
+  const permsByRole =
+    await accessTwigga.listPermissionCodesForRolesTwigga(roleIds);
   const unitIds = [
     ...new Set(
       activeAssignments
@@ -135,26 +68,10 @@ export async function listEffectiveGrants(
         .filter((id): id is string => Boolean(id)),
     ),
   ];
-  const activeUnitIds = new Set<string>();
-  if (unitIds.length > 0) {
-    const unitRows = await db
-      .select({
-        id: organisationalUnits.id,
-        status: organisationalUnits.status,
-      })
-      .from(organisationalUnits)
-      .where(
-        and(
-          eq(organisationalUnits.churchId, churchId),
-          inArray(organisationalUnits.id, unitIds),
-          isNull(organisationalUnits.deletedAt),
-        ),
-      );
-    for (const row of unitRows) {
-      if (row.status === 'active') activeUnitIds.add(row.id);
-    }
-  }
-
+  const activeUnitIds = await accessTwigga.listActiveUnitIdsTwigga(
+    churchId,
+    unitIds,
+  );
   for (const assignment of activeAssignments) {
     applyAssignmentGrants({
       codes: permsByRole.get(assignment.roleId) ?? [],
@@ -165,29 +82,10 @@ export async function listEffectiveGrants(
       scopesByPermission,
     });
   }
-
-  // Temporary organisation delegations (grants JSON array of permission codes).
-  const delegationRows = await db
-    .select({
-      grants: delegations.grants,
-      effectiveFrom: delegations.effectiveFrom,
-      effectiveTo: delegations.effectiveTo,
-      status: delegations.status,
-    })
-    .from(delegations)
-    .where(
-      and(
-        eq(delegations.churchId, churchId),
-        eq(delegations.delegateUserId, userAccountId),
-        isNull(delegations.deletedAt),
-        or(
-          eq(delegations.status, 'active'),
-          eq(delegations.status, 'scheduled'),
-        ),
-        lte(delegations.effectiveFrom, now),
-      ),
-    );
-
+  const delegationRows = await accessTwigga.listDelegationGrantRowsTwigga(
+    churchId,
+    userAccountId,
+  );
   for (const row of delegationRows) {
     if (
       !isDelegationGrantActive(
@@ -199,7 +97,6 @@ export async function listEffectiveGrants(
     ) {
       continue;
     }
-    // Treat scheduled-but-started and active the same once effectiveFrom passed.
     const grants = Array.isArray(row.grants) ? row.grants : [];
     for (const raw of grants) {
       if (typeof raw !== 'string' || raw.length === 0) continue;
@@ -207,9 +104,10 @@ export async function listEffectiveGrants(
       addScopeToMap(scopesByPermission, raw, { type: 'church' });
     }
   }
-
-  const actorHouseholdIds = await listActorHouseholdIds(db, personId);
-
+  const actorHouseholdIds = await accessTwigga.listActorHouseholdIdsTwigga(
+    churchId,
+    personId,
+  );
   return {
     permissions: [...permissionSet],
     scopesByPermission,

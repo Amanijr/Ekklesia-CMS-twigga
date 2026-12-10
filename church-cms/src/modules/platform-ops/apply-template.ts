@@ -1,26 +1,13 @@
-import { and, eq, isNull, sql } from 'drizzle-orm';
-
 import type { Ctx, PlatformCtx } from '@/platform/auth';
 import { getDb, type Db } from '@/platform/db/client';
-import { newId } from '@/platform/db/ids';
 import { writePlatformAudit } from '@/platform/audit';
 import { conflict, notFound, validationFailed } from '@/platform/errors';
-import { churches, churchSettings } from '@/modules/churches/db-schema';
 import {
   deepMergeSettings,
   normalizeLogoKeys,
   resolveChurchSettings,
   validateChurchSettingsDocument,
 } from '@/modules/churches/settings-schema';
-import {
-  organisationalUnits,
-  positions,
-  programmes,
-} from '@/modules/organisation/db-schema';
-import {
-  allocateChurchCode,
-  codeNamespaceForUnitKind,
-} from '@/modules/organisation/code-sequences';
 import { assertPlatformChurchesWrite } from './policies';
 import * as repo from './repository';
 import {
@@ -76,19 +63,21 @@ export async function applyChurchTemplate(
   const church = await repo.getChurchById(db, churchId);
   if (!church) throw notFound();
 
-  const [settingsRow] = await db
-    .select()
-    .from(churchSettings)
-    .where(
-      and(
-        eq(churchSettings.churchId, churchId),
-        isNull(churchSettings.deletedAt),
-      ),
-    )
-    .limit(1);
+  let existingSettings: Record<string, unknown> = {};
+  let settingsRowId: string | null = null;
+  const { getChurchSettings } = await import('@/modules/churches/repository');
+    const settingsRow = await getChurchSettings(db, {
+      actor: platformCtx.actor,
+      churchId,
+      requestId: platformCtx.requestId,
+      locale: platformCtx.locale,
+      permissions: new Set(['church:update']),
+      isPlatformOperator: true,
+    });
+    existingSettings =
+      (settingsRow?.settings as Record<string, unknown> | undefined) ?? {};
+    settingsRowId = settingsRow?.id ?? null;
 
-  const existingSettings =
-    (settingsRow?.settings as Record<string, unknown> | undefined) ?? {};
   const applied = templatesApplied(existingSettings);
   if (applied[body.templateId] && !body.force) {
     throw conflict(
@@ -96,9 +85,9 @@ export async function applyChurchTemplate(
     );
   }
 
-  const summary = await applyCrosslifePilot(db, platformCtx, churchId, {
+  void settingsRowId;
+  const summary = await applyCrosslifePilotTwigga(db, platformCtx, churchId, {
     existingSettings,
-    settingsRowId: settingsRow?.id ?? null,
   });
 
   await writePlatformAudit(db, platformCtx, {
@@ -116,27 +105,31 @@ export async function applyChurchTemplate(
   };
 }
 
-async function applyCrosslifePilot(
+async function applyCrosslifePilotTwigga(
   db: Db,
   platformCtx: PlatformCtx,
   churchId: string,
-  opts: {
-    existingSettings: Record<string, unknown>;
-    settingsRowId: string | null;
-  },
+  opts: { existingSettings: Record<string, unknown> },
 ) {
-  const actorId = platformCtx.actor.userAccountId;
+  const ctx = templateTenantCtx(platformCtx, churchId);
+  const { updateChurch, upsertChurchSettings } = await import(
+    '@/modules/churches/repository'
+  );
+  const {
+    listUnits,
+    insertUnit,
+    listProgrammesForUnit,
+    insertProgramme,
+    listPositions,
+    insertPosition,
+    updatePosition,
+  } = await import('@/modules/organisation/repository');
 
-  await db
-    .update(churches)
-    .set({
-      name: CROSSLIFE_PILOT_PROFILE.name,
-      shortName: CROSSLIFE_PILOT_PROFILE.shortName,
-      displayName: CROSSLIFE_PILOT_PROFILE.displayName,
-      updatedBy: actorId,
-      updatedAt: sql`now()`,
-    })
-    .where(and(eq(churches.id, churchId), isNull(churches.deletedAt)));
+  await updateChurch(db, ctx, {
+    name: CROSSLIFE_PILOT_PROFILE.name,
+    shortName: CROSSLIFE_PILOT_PROFILE.shortName,
+    displayName: CROSSLIFE_PILOT_PROFILE.displayName,
+  });
 
   const settingsPatch = {
     branding: { ...CROSSLIFE_PILOT_PROFILE.branding },
@@ -156,74 +149,77 @@ async function applyCrosslifePilot(
   merged = normalizeLogoKeys(merged);
   const errors = validateChurchSettingsDocument(merged);
   if (errors.length > 0) throw validationFailed(errors);
+  await upsertChurchSettings(db, ctx, merged);
 
-  if (opts.settingsRowId) {
-    await db
-      .update(churchSettings)
-      .set({
-        settings: merged,
-        updatedBy: actorId,
-        updatedAt: sql`now()`,
-      })
-      .where(eq(churchSettings.id, opts.settingsRowId));
-  } else {
-    await db.insert(churchSettings).values({
-      id: newId(),
-      churchId,
-      settings: merged,
-      createdBy: actorId,
-      updatedBy: actorId,
-    });
-  }
-
-  const ctxLike = { churchId, actorUserId: actorId };
+  const units = await listUnits(db, ctx, { limit: 200 });
+  const findUnit = (kind: string, name: string) =>
+    units.find((u) => u.kind === kind && u.name === name)?.id ?? null;
 
   let departmentsCreated = 0;
   for (const dept of CROSSLIFE_PILOT_DEPARTMENTS) {
-    const before = await findUnitId(db, churchId, 'department', dept.name);
-    await ensureUnit(db, ctxLike, {
-      kind: 'department',
-      name: dept.name,
-      description: dept.description,
-      metadata: { proposed: true, source: CROSSLIFE_PILOT_TEMPLATE_ID },
-    });
-    if (!before) departmentsCreated += 1;
+    const before = findUnit('department', dept.name);
+    if (!before) {
+      const id = await insertUnit(db, ctx, {
+        kind: 'department',
+        name: dept.name,
+        description: dept.description,
+        metadata: { proposed: true, source: CROSSLIFE_PILOT_TEMPLATE_ID },
+      });
+      units.push({
+        id,
+        kind: 'department',
+        name: dept.name,
+      } as (typeof units)[number]);
+      departmentsCreated += 1;
+    }
   }
 
   let programmesCreated = 0;
   for (const ministry of CROSSLIFE_PILOT_MINISTRIES) {
-    const ministryId = await ensureUnit(db, ctxLike, {
-      kind: 'ministry',
-      name: ministry.name,
-      description: ministry.description,
-      metadata: { source: CROSSLIFE_PILOT_TEMPLATE_ID },
-    });
+    let ministryId = findUnit('ministry', ministry.name);
+    if (!ministryId) {
+      ministryId = await insertUnit(db, ctx, {
+        kind: 'ministry',
+        name: ministry.name,
+        description: ministry.description,
+        metadata: { source: CROSSLIFE_PILOT_TEMPLATE_ID },
+      });
+      units.push({
+        id: ministryId,
+        kind: 'ministry',
+        name: ministry.name,
+      } as (typeof units)[number]);
+    }
     if (ministry.programmes) {
+      const existing = await listProgrammesForUnit(db, ctx, ministryId);
       for (const programmeName of ministry.programmes) {
-        const created = await ensureProgramme(
-          db,
-          ctxLike,
-          ministryId,
-          programmeName,
-        );
-        if (created) programmesCreated += 1;
+        if (existing.some((p) => p.name === programmeName)) continue;
+        await insertProgramme(db, ctx, {
+          ministryUnitId: ministryId,
+          name: programmeName,
+        });
+        programmesCreated += 1;
       }
     }
   }
 
-  const departmentsPresent = CROSSLIFE_PILOT_DEPARTMENTS.length;
-  const ministriesPresent = CROSSLIFE_PILOT_MINISTRIES.length;
+  const positions = await listPositions(db, ctx, { limit: 200 });
+  const findPosition = (title: string) =>
+    positions.find((p) => p.title === title)?.id ?? null;
 
   let rootPositionId: string | null = null;
   let positionsCreated = 0;
   for (const position of CROSSLIFE_PILOT_POSITIONS) {
-    const existingId = await findPositionId(db, churchId, position.title);
-    let positionId = existingId;
+    let positionId = findPosition(position.title);
     if (!positionId) {
-      positionId = await insertPosition(db, ctxLike, {
+      positionId = await insertPosition(db, ctx, {
         title: position.title,
         description: position.description,
       });
+      positions.push({
+        id: positionId,
+        title: position.title,
+      } as (typeof positions)[number]);
       positionsCreated += 1;
     }
     if (!position.reportsToRoot) {
@@ -234,24 +230,19 @@ async function applyCrosslifePilot(
   if (rootPositionId) {
     for (const position of CROSSLIFE_PILOT_POSITIONS) {
       if (!position.reportsToRoot) continue;
-      const positionId = await findPositionId(db, churchId, position.title);
+      const positionId = findPosition(position.title);
       if (!positionId) continue;
-      await db
-        .update(positions)
-        .set({
-          reportsToPositionId: rootPositionId,
-          description: position.description,
-          updatedBy: actorId,
-          updatedAt: sql`now()`,
-        })
-        .where(eq(positions.id, positionId));
+      await updatePosition(db, ctx, positionId, {
+        reportsToPositionId: rootPositionId,
+        description: position.description,
+      });
     }
   }
 
   return {
     departmentsCreated,
-    departmentsPresent,
-    ministriesPresent,
+    departmentsPresent: CROSSLIFE_PILOT_DEPARTMENTS.length,
+    ministriesPresent: CROSSLIFE_PILOT_MINISTRIES.length,
     programmesCreated,
     positionsCreated,
     resolvedPreview: {
@@ -259,136 +250,6 @@ async function applyCrosslifePilot(
       productName: resolveChurchSettings(merged).branding.productName,
     },
   };
-}
-
-type ActorCtx = { churchId: string; actorUserId: string };
-
-async function findUnitId(
-  db: Db,
-  churchId: string,
-  kind: string,
-  name: string,
-): Promise<string | null> {
-  const [row] = await db
-    .select({ id: organisationalUnits.id })
-    .from(organisationalUnits)
-    .where(
-      and(
-        eq(organisationalUnits.churchId, churchId),
-        eq(organisationalUnits.kind, kind),
-        eq(organisationalUnits.name, name),
-        isNull(organisationalUnits.deletedAt),
-      ),
-    )
-    .limit(1);
-  return row?.id ?? null;
-}
-
-/** Returns unit id (existing or newly created). */
-async function ensureUnit(
-  db: Db,
-  ctx: ActorCtx,
-  input: {
-    kind: string;
-    name: string;
-    description: string;
-    metadata: Record<string, unknown>;
-  },
-): Promise<string> {
-  const existing = await findUnitId(db, ctx.churchId, input.kind, input.name);
-  if (existing) return existing;
-
-  const id = newId();
-  const code = await allocateChurchCode(
-    db,
-    ctx.churchId,
-    codeNamespaceForUnitKind(input.kind),
-  );
-  await db.insert(organisationalUnits).values({
-    id,
-    churchId: ctx.churchId,
-    code,
-    kind: input.kind,
-    name: input.name,
-    description: input.description,
-    status: 'active',
-    metadata: input.metadata,
-    createdBy: ctx.actorUserId,
-    updatedBy: ctx.actorUserId,
-  });
-  return id;
-}
-
-async function ensureProgramme(
-  db: Db,
-  ctx: ActorCtx,
-  ministryUnitId: string,
-  name: string,
-): Promise<boolean> {
-  const [existing] = await db
-    .select({ id: programmes.id })
-    .from(programmes)
-    .where(
-      and(
-        eq(programmes.churchId, ctx.churchId),
-        eq(programmes.ministryUnitId, ministryUnitId),
-        eq(programmes.name, name),
-        isNull(programmes.deletedAt),
-      ),
-    )
-    .limit(1);
-  if (existing) return false;
-
-  await db.insert(programmes).values({
-    id: newId(),
-    churchId: ctx.churchId,
-    ministryUnitId,
-    name,
-    status: 'active',
-    createdBy: ctx.actorUserId,
-    updatedBy: ctx.actorUserId,
-  });
-  return true;
-}
-
-async function findPositionId(
-  db: Db,
-  churchId: string,
-  title: string,
-): Promise<string | null> {
-  const [row] = await db
-    .select({ id: positions.id })
-    .from(positions)
-    .where(
-      and(
-        eq(positions.churchId, churchId),
-        eq(positions.title, title),
-        isNull(positions.deletedAt),
-      ),
-    )
-    .limit(1);
-  return row?.id ?? null;
-}
-
-async function insertPosition(
-  db: Db,
-  ctx: ActorCtx,
-  input: { title: string; description: string },
-): Promise<string> {
-  const id = newId();
-  const code = await allocateChurchCode(db, ctx.churchId, 'pos');
-  await db.insert(positions).values({
-    id,
-    churchId: ctx.churchId,
-    code,
-    title: input.title,
-    description: input.description,
-    status: 'active',
-    occupancyPolicy: 'single',
-    createdBy: ctx.actorUserId,
-    updatedBy: ctx.actorUserId,
-  });
-  return id;
 }
 
 /** Exported for tests — build a tenant ctx shape (unused by applicator DB path). */

@@ -18,8 +18,8 @@ async function loadHouseholdResponse(ctx: Ctx, householdId: string) {
   const db = getDb();
   const household = await repo.getHouseholdById(db, ctx, householdId);
   if (!household) throw notFound();
-  const members = await repo.listMembers(db, householdId);
-  const children = await repo.listChildren(db, householdId);
+  const members = await repo.listMembers(db, householdId, ctx);
+  const children = await repo.listChildren(db, householdId, ctx);
   return toHouseholdResponse(household, members, children);
 }
 
@@ -35,8 +35,8 @@ export async function listHouseholds(ctx: Ctx, query: ListHouseholdsQuery) {
   const page = hasMore ? rows.slice(0, query.limit) : rows;
   const data = await Promise.all(
     page.map(async (row) => {
-      const members = await repo.listMembers(db, row.id);
-      const children = await repo.listChildren(db, row.id);
+      const members = await repo.listMembers(db, row.id, ctx);
+      const children = await repo.listChildren(db, row.id, ctx);
       return toHouseholdResponse(row, members, children);
     }),
   );

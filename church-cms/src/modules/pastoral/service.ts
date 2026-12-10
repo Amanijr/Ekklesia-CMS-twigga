@@ -31,9 +31,6 @@ import {
   type PastoralMediaRole,
 } from './constants';
 import { toPastoralContentResponse } from './mappers';
-import { and, eq, inArray, isNull } from 'drizzle-orm';
-import { events } from '@/modules/events/db-schema';
-import { organisationalUnits } from '@/modules/organisation/db-schema';
 import {
   assertCanApprovePastoralContent,
   assertCanPublishPastoralContent,
@@ -183,49 +180,30 @@ async function validateComposerLinks(
     await getActiveVenueOrThrow(ctx, body.venueId);
   }
   if (body.eventId) {
-    const db = getDb();
-    const [event] = await db
-      .select({ id: events.id })
-      .from(events)
-      .where(
-        and(
-          eq(events.id, body.eventId),
-          eq(events.churchId, ctx.churchId),
-          isNull(events.deletedAt),
-        ),
-      )
-      .limit(1);
-    if (!event) {
-      throw validationFailed([
-        {
-          field: 'eventId',
-          code: 'invalid',
-          message: 'Event not found in this church',
-        },
-      ]);
-    }
+    const { getEnv } = await import('@/platform/config/env');
+    const { eventExistsTwigga } = await import('./studio-twigga');
+      if (!(await eventExistsTwigga(ctx, body.eventId))) {
+        throw validationFailed([
+          {
+            field: 'eventId',
+            code: 'invalid',
+            message: 'Event not found in this church',
+          },
+        ]);
+      }
   }
   if (body.ministryTagIds && body.ministryTagIds.length > 0) {
-    const db = getDb();
-    const found = await db
-      .select({ id: organisationalUnits.id })
-      .from(organisationalUnits)
-      .where(
-        and(
-          eq(organisationalUnits.churchId, ctx.churchId),
-          inArray(organisationalUnits.id, body.ministryTagIds),
-          isNull(organisationalUnits.deletedAt),
-        ),
-      );
-    if (found.length !== body.ministryTagIds.length) {
-      throw validationFailed([
-        {
-          field: 'ministryTagIds',
-          code: 'invalid',
-          message: 'One or more ministry tags are invalid for this church',
-        },
-      ]);
-    }
+    const { getEnv } = await import('@/platform/config/env');
+    const { unitsExistTwigga } = await import('./studio-twigga');
+      if (!(await unitsExistTwigga(ctx, body.ministryTagIds))) {
+        throw validationFailed([
+          {
+            field: 'ministryTagIds',
+            code: 'invalid',
+            message: 'One or more ministry tags are invalid for this church',
+          },
+        ]);
+      }
   }
 }
 

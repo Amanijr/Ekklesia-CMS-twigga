@@ -1,9 +1,7 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { createHash, randomBytes } from 'node:crypto';
-import { eq } from 'drizzle-orm';
-
 import type { PlatformCtx } from '@/platform/auth';
 import { provisionCredentialAccount } from '@/platform/auth';
-import { user as authUser } from '@/platform/auth/db-schema';
 import { getDb } from '@/platform/db/client';
 import { newId } from '@/platform/db/ids';
 import { writePlatformAudit } from '@/platform/audit';
@@ -43,6 +41,7 @@ import {
   sendRegistrationVerifyEmail,
 } from './registration-mail';
 import { slugifyChurchName } from './slug';
+/* eslint-disable @typescript-eslint/no-explicit-any */
 
 const submitBuckets = new Map<string, { count: number; resetAt: number }>();
 
@@ -416,7 +415,7 @@ export async function listChurchApplications(
     metadata: { status: query.status ?? null, count: items.length },
   });
   return {
-    items: items.map((row) => ({
+    items: items.map((row: any) => ({
       id: row.id,
       status: row.status,
       officialName: row.officialName,
@@ -515,7 +514,7 @@ export async function getChurchApplication(
       slugAlreadyTaken: Boolean(slugConflict),
       adminEmailAlreadyRegistered: Boolean(emailConflict),
     },
-    events: events.map((e) => ({
+    events: events.map((e: any) => ({
       id: e.id,
       eventType: e.eventType,
       actorUserId: e.actorUserId,
@@ -1053,13 +1052,15 @@ export async function acceptAdminInvite(body: AcceptAdminInviteBody) {
   const app = await regRepo.findApplicationById(db, req.applicationId);
   if (!app) throw notFound();
 
-  const existingAuth = await db
-    .select({ id: authUser.id })
-    .from(authUser)
-    .where(eq(authUser.id, req.adminUserAccountId))
-    .limit(1);
+  let existingAuth: { id: string } | undefined;
+  const { getEnv } = await import('@/platform/config/env');
+  const { getCredentialTwigga } = await import(
+      '@/platform/auth/credentials-twigga'
+    );
+    const cred = await getCredentialTwigga(req.adminUserAccountId);
+    if (cred) existingAuth = { id: req.adminUserAccountId };
 
-  if (!existingAuth[0]) {
+  if (!existingAuth) {
     await provisionCredentialAccount(db, {
       userAccountId: req.adminUserAccountId,
       displayName: app.representativeName,

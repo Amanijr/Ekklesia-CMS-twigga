@@ -48,7 +48,7 @@ async function announcementResponse(ctx: Ctx, id: string) {
   const db = getDb();
   const row = await repo.getAnnouncement(db, ctx, id);
   if (!row) throw notFound();
-  const audiences = await repo.listAudiencesForAnnouncement(db, id);
+  const audiences = await repo.listAudiencesForAnnouncement(db, id, ctx);
   return toAnnouncementResponse(row, audiences);
 }
 
@@ -170,6 +170,7 @@ export async function listAnnouncements(ctx: Ctx) {
   const audiences = await repo.listAudiencesForAnnouncements(
     db,
     rows.map((r) => r.id),
+    ctx,
   );
   const byAnnouncement = new Map<string, typeof audiences>();
   for (const a of audiences) {
@@ -230,7 +231,7 @@ export async function getAnnouncement(ctx: Ctx, id: string) {
     await repo.upsertAnnouncementRead(db, ctx, id, personId);
   } else {
     // Session without person link: only all_members published items.
-    const audiences = await repo.listAudiencesForAnnouncement(db, id);
+    const audiences = await repo.listAudiencesForAnnouncement(db, id, ctx);
     const openToAll = audiences.some((a) => a.audienceType === 'all_members');
     if (!openToAll) throw forbidden();
   }
@@ -308,7 +309,7 @@ export async function submitAnnouncement(ctx: Ctx, id: string) {
   if (row.status !== 'draft' && row.status !== 'rejected') {
     throw conflict('Only draft or rejected announcements can be submitted for approval.');
   }
-  const audiences = await repo.listAudiencesForAnnouncement(db, id);
+  const audiences = await repo.listAudiencesForAnnouncement(db, id, ctx);
   if (!isChurchWideAudience(audiences)) {
     throw conflict(
       'Unit-scoped announcements can be published directly; submit is for church-wide targeting.',
@@ -370,7 +371,7 @@ export async function publishAnnouncement(ctx: Ctx, id: string) {
       'Announcement is awaiting approval — decide via /approval-requests.',
     );
   }
-  const audiences = await repo.listAudiencesForAnnouncement(db, id);
+  const audiences = await repo.listAudiencesForAnnouncement(db, id, ctx);
   const churchWide = isChurchWideAudience(audiences);
   await repo.publishAnnouncement(db, ctx, id);
   await writeAudit(db, ctx, {
@@ -705,37 +706,61 @@ export async function dispatchMessageJob(ctx: Ctx, jobId: string) {
       ? await repo.mapPeoplePreferredLocales(
           db,
           rows.map((r) => r.personId).filter((id): id is string => Boolean(id)),
+          ctx,
         )
       : new Map<string, string>();
 
-  for (const delivery of rows) {
-    const body =
-      bodiesByLocale.size > 0
-        ? resolveOutboundBody({
-            preferredLocale: delivery.personId
-              ? localesByPerson.get(delivery.personId)
-              : undefined,
-            churchLocale: ctx.locale,
-            jobBody: job.body,
-            bodiesByLocale,
-          })
-        : job.body;
-    const result = await adapter.send({
-      channel: job.channel,
+  const jobBody = job.body;
+  const outbound = rows.map((delivery) => ({
+    delivery,
+    message: {
+      channel: job.channel as 'sms' | 'whatsapp',
       to: delivery.toAddress,
-      body,
+      body:
+        bodiesByLocale.size > 0
+          ? resolveOutboundBody({
+              preferredLocale: delivery.personId
+                ? localesByPerson.get(delivery.personId)
+                : undefined,
+              churchLocale: ctx.locale,
+              jobBody,
+              bodiesByLocale,
+            })
+          : jobBody,
       idempotencyKey: delivery.id,
-    });
-    if (result.ok) {
-      await repo.markDeliverySent(db, delivery.id, result.providerRef);
-      sent += 1;
-    } else {
-      await repo.markDeliveryFailed(db, delivery.id, result.error);
-      failed += 1;
+    },
+  }));
+
+  if (adapter.sendBatch && job.channel === 'sms' && outbound.length > 0) {
+    const results = await adapter.sendBatch(outbound.map((row) => row.message));
+    const byKey = new Map(results.map((item) => [item.idempotencyKey, item.result]));
+    for (const row of outbound) {
+      const result = byKey.get(row.delivery.id) ?? {
+        ok: false as const,
+        error: 'missing_batch_item',
+      };
+      if (result.ok) {
+        await repo.markDeliverySent(db, row.delivery.id, result.providerRef);
+        sent += 1;
+      } else {
+        await repo.markDeliveryFailed(db, row.delivery.id, result.error);
+        failed += 1;
+      }
+    }
+  } else {
+    for (const row of outbound) {
+      const result = await adapter.send(row.message);
+      if (result.ok) {
+        await repo.markDeliverySent(db, row.delivery.id, result.providerRef);
+        sent += 1;
+      } else {
+        await repo.markDeliveryFailed(db, row.delivery.id, result.error);
+        failed += 1;
+      }
     }
   }
 
-  const statuses = await repo.countDeliveryStatuses(db, jobId);
+  const statuses = await repo.countDeliveryStatuses(db, jobId, ctx);
   const stillPending = statuses.pending ?? 0;
   const finalStatus =
     stillPending > 0 ? 'queued' : failed > 0 && sent === 0 ? 'failed' : 'completed';
@@ -757,7 +782,7 @@ export async function dispatchMessageJob(ctx: Ctx, jobId: string) {
   const updated = await repo.getMessageJob(db, ctx, jobId);
   if (!updated) throw notFound();
   return toMessageJobResponse(updated, {
-    recipientCount: await repo.countDeliveriesForJob(db, jobId),
+    recipientCount: await repo.countDeliveriesForJob(db, jobId, ctx),
     skippedNoContact: 0,
     skippedOptOut: 0,
   });
@@ -778,6 +803,53 @@ export async function applyProviderDeliveryUpdate(input: {
   );
   if (!row) throw notFound();
   return { id: row.id, jobId: row.jobId, status: input.status };
+}
+
+/**
+ * Sendly delivery webhook. Missing delivery rows (OTP, invites) are acknowledged.
+ * @see https://docs.usesendly.cc/sms/delivery
+ */
+export async function applySendlyWebhookEvent(input: {
+  type: string;
+  messageId?: string;
+  error?: string;
+}) {
+  if (!input.messageId) {
+    return { accepted: true, matched: false };
+  }
+  const providerRef = `sendly:msg:${input.messageId}`;
+  const db = getDb();
+
+  if (input.type === 'message.sent') {
+    const row = await repo.markDeliveryStatusByProviderRef(
+      db,
+      providerRef,
+      'sent',
+    );
+    return { accepted: true, matched: Boolean(row), status: 'sent' as const };
+  }
+  if (input.type === 'message.delivered') {
+    const row = await repo.markDeliveryStatusByProviderRef(
+      db,
+      providerRef,
+      'delivered',
+    );
+    return {
+      accepted: true,
+      matched: Boolean(row),
+      status: 'delivered' as const,
+    };
+  }
+  if (input.type === 'message.failed') {
+    const row = await repo.markDeliveryStatusByProviderRef(
+      db,
+      providerRef,
+      'failed',
+      input.error ?? input.type,
+    );
+    return { accepted: true, matched: Boolean(row), status: 'failed' as const };
+  }
+  return { accepted: true, matched: false };
 }
 
 /**
@@ -845,7 +917,7 @@ export async function getMessageJob(ctx: Ctx, id: string) {
   const db = getDb();
   const row = await repo.getMessageJob(db, ctx, id);
   if (!row) throw notFound();
-  const recipientCount = await repo.countDeliveriesForJob(db, id);
+  const recipientCount = await repo.countDeliveriesForJob(db, id, ctx);
   return toMessageJobResponse(row, {
     recipientCount,
     skippedNoContact: 0,
@@ -860,7 +932,7 @@ export async function listMessageJobs(ctx: Ctx) {
     data: await Promise.all(
       rows.map(async (row) =>
         toMessageJobResponse(row, {
-          recipientCount: await repo.countDeliveriesForJob(getDb(), row.id),
+          recipientCount: await repo.countDeliveriesForJob(getDb(), row.id, ctx),
           skippedNoContact: 0,
           skippedOptOut: 0,
         }),

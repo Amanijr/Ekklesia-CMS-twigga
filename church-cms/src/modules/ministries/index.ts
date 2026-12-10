@@ -1,9 +1,4 @@
 export {
-  participationRequests,
-  participations,
-  participationHistory,
-} from './db-schema';
-export {
   PARTICIPATION_STATUSES,
   REQUEST_STATUSES,
   PARTICIPATION_STATUS_TRANSITIONS,
@@ -37,3 +32,4 @@ export {
   createParticipationRequest,
   decideParticipationRequest,
 } from './service';
+export { listActiveUnitIdsForPerson } from './repository';

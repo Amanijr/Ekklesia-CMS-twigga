@@ -1,7 +1,20 @@
-import type { importJobs, importRowResults } from '@/modules/platform/db-schema';
+type Job = {
+  id: string;
+  jobType: string;
+  status: string;
+  mediaAssetId: string | null;
+  startedAt: Date | null;
+  finishedAt: Date | null;
+  sourceSnapshot: unknown;
+};
 
-type Job = typeof importJobs.$inferSelect;
-type Row = typeof importRowResults.$inferSelect;
+type Row = {
+  id: string;
+  rowNumber: number;
+  status: string;
+  payload: unknown;
+  errorCode: string | null;
+};
 
 export function toImportJobResponse(row: Job, extras?: { summary?: Record<string, number> }) {
   return {

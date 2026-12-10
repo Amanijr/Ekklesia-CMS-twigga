@@ -165,24 +165,6 @@ export {
   patchPlatformConfigBodySchema,
   listTenantConfigQuerySchema,
 } from './config-schemas';
-export {
-  platformOperators,
-  platformAuditEvents,
-  securityFindings,
-  platformMetricSnapshots,
-  churchRegistrationApplications,
-  churchRegistrationEvents,
-  tenantProvisioningRequests,
-  platformServiceAccounts,
-  platformIntegrations,
-  platformWebhookEvents,
-  platformWebhookAttempts,
-  platformSupportCases,
-  platformSupportSessions,
-  platformAccessReviews,
-  platformBreakGlassGrants,
-  platformConfig,
-} from './db-schema';
 export { runSecurityDetectors } from './detectors';
 export {
   applyChurchTemplate,

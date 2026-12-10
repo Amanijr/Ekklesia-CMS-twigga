@@ -1,13 +1,35 @@
-import type {
-  memberFinancialQueries,
-  memberGivingStatements,
-  memberPrivateOfferingNotes,
-} from './db-schema';
 import type { StatementSnapshot } from './statement-types';
 
-type NoteRow = typeof memberPrivateOfferingNotes.$inferSelect;
-type QueryRow = typeof memberFinancialQueries.$inferSelect;
-type StatementRow = typeof memberGivingStatements.$inferSelect;
+type NoteRow = {
+  id: string;
+  serviceDate: string;
+  serviceLabel: string | null;
+  amountMinor: number;
+  currency: string;
+  note: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+};
+type QueryRow = {
+  id: string;
+  personId: string;
+  category: string;
+  subjectType: string | null;
+  subjectId: string | null;
+  message: string;
+  status: string;
+  resolutionNote: string | null;
+  resolvedAt: Date | null;
+  createdAt: Date;
+};
+type StatementRow = {
+  id: string;
+  periodFrom: string;
+  periodTo: string;
+  lineCount: number;
+  snapshot: unknown;
+  generatedAt: Date;
+};
 
 /** Member-facing DTO — never includes finance/ledger fields. */
 export function toPrivateOfferingNoteResponse(row: NoteRow) {

@@ -7,8 +7,6 @@ import {
   listActiveAssignmentsForUnit,
   listAssignmentsRelatedToAppointment,
 } from '@/modules/access-control/repository';
-import { organisationUsers } from '@/modules/people/db-schema';
-import { and, eq, isNull } from 'drizzle-orm';
 import { wouldCreateCycle } from './hierarchy';
 import {
   toAppointmentResponse,
@@ -373,19 +371,13 @@ export async function endAppointment(
 
   // Never auto-revoke roles — surface related assignments for explicit review.
   let userAccountId: string | null = null;
-  const [orgUser] = await db
-    .select({ userAccountId: organisationUsers.userAccountId })
-    .from(organisationUsers)
-    .where(
-      and(
-        eq(organisationUsers.churchId, ctx.churchId),
-        eq(organisationUsers.personId, existing.personId),
-        eq(organisationUsers.status, 'active'),
-        isNull(organisationUsers.deletedAt),
-      ),
-    )
-    .limit(1);
-  userAccountId = orgUser?.userAccountId ?? null;
+  const { findActiveUserIdForPersonTwigga } = await import(
+      '@/modules/member-services/lookups-twigga'
+    );
+    userAccountId = await findActiveUserIdForPersonTwigga(
+      ctx,
+      existing.personId,
+    );
 
   const relatedAssignments = await listAssignmentsRelatedToAppointment(
     db,
@@ -428,7 +420,7 @@ export async function listAppointmentHistory(
   const db = getDb();
   const existing = await repo.getAppointmentById(db, ctx, appointmentId);
   if (!existing) throw notFound();
-  const rows = await repo.listAppointmentHistory(db, appointmentId);
+  const rows = await repo.listAppointmentHistory(db, appointmentId, ctx);
   return {
     data: rows.map((r) => ({
       id: r.id,

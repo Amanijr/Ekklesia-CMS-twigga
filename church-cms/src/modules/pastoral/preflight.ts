@@ -1,9 +1,6 @@
 import type { Ctx } from '@/platform/auth';
 import { getDb } from '@/platform/db/client';
 import { notFound } from '@/platform/errors';
-import { mediaAssets } from '@/modules/platform/db-schema';
-import { and, eq, inArray, isNull } from 'drizzle-orm';
-import { pastoralContentTranslations } from './db-schema';
 import { assertCanWritePastoralContent } from './policies';
 import * as repo from './repository';
 
@@ -83,20 +80,11 @@ export async function runPastoralPreflight(
     .map((m) => m.mediaAssetId!)
     .filter(Boolean);
   if (imageAssetIds.length > 0) {
-    const assets = await db
-      .select({
-        id: mediaAssets.id,
-        widthPx: mediaAssets.widthPx,
-      })
-      .from(mediaAssets)
-      .where(
-        and(
-          eq(mediaAssets.churchId, ctx.churchId),
-          inArray(mediaAssets.id, imageAssetIds),
-          isNull(mediaAssets.deletedAt),
-        ),
+    const { mediaWidthsTwigga } = await import('./studio-twigga');
+      const widths = await mediaWidthsTwigga(ctx, imageAssetIds);
+      const byId = new Map(
+        [...widths.entries()].map(([id, widthPx]) => [id, { id, widthPx }]),
       );
-    const byId = new Map(assets.map((a) => [a.id, a]));
     for (const link of media) {
       if (!link.mediaAssetId) continue;
       const asset = byId.get(link.mediaAssetId);
@@ -145,20 +133,11 @@ export async function runPastoralPreflight(
     }
   }
 
-  const [sw] = await db
-    .select({ id: pastoralContentTranslations.id })
-    .from(pastoralContentTranslations)
-    .where(
-      and(
-        eq(pastoralContentTranslations.churchId, ctx.churchId),
-        eq(pastoralContentTranslations.contentId, contentId),
-        eq(pastoralContentTranslations.language, 'sw'),
-        isNull(pastoralContentTranslations.deletedAt),
-      ),
-    )
-    .limit(1);
+  let hasSw = false;
+  const { hasSwahiliTranslationTwigga } = await import('./studio-twigga');
+    hasSw = await hasSwahiliTranslationTwigga(ctx, contentId);
   // Soft signal: if primary is en and no sw translation, warn (church may enable sw).
-  if (row.primaryLanguage === 'en' && !sw) {
+  if (row.primaryLanguage === 'en' && !hasSw) {
     warnings.push({
       code: 'missing_translation',
       field: 'translations.sw',

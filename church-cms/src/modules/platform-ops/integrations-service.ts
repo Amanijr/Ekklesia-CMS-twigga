@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import type { PlatformCtx } from '@/platform/auth';
 import { getDb } from '@/platform/db/client';
 import { newId } from '@/platform/db/ids';
@@ -8,6 +9,7 @@ import { conflict, notFound } from '@/platform/errors';
 import {
   applyBriqWebhookEvent,
   applyProviderDeliveryUpdate,
+  applySendlyWebhookEvent,
 } from '@/modules/messaging';
 import {
   assertPlatformIntegrationsRead,
@@ -31,10 +33,20 @@ function envConfigEvidence(): Record<string, Record<string, unknown>> {
       process.env.AUTH_SMTP_USER?.trim() &&
       process.env.AUTH_SMTP_PASS?.trim(),
   );
+  const sendlyConfigured = Boolean(env.SENDLY_API_KEY ?? env.SENDLY_KEY);
+  const resendConfigured = Boolean(env.RESEND_API_KEY);
   return {
     'notify.stub': {
       active: env.NOTIFY_PROVIDER === 'stub',
       provider: env.NOTIFY_PROVIDER,
+    },
+    'notify.sendly': {
+      active: env.NOTIFY_PROVIDER === 'sendly',
+      configured: sendlyConfigured,
+      webhookSecretConfigured: Boolean(
+        env.SENDLY_WEBHOOK_SECRET ?? env.NOTIFY_WEBHOOK_SECRET,
+      ),
+      baseUrl: env.SENDLY_BASE_URL,
     },
     'notify.briq': {
       active: env.NOTIFY_PROVIDER === 'briq',
@@ -56,8 +68,13 @@ function envConfigEvidence(): Record<string, Record<string, unknown>> {
       whatsappUrlConfigured: Boolean(env.NOTIFY_WHATSAPP_URL),
       webhookSecretConfigured: Boolean(env.NOTIFY_WEBHOOK_SECRET),
     },
+    'email.resend': {
+      configured: resendConfigured,
+      fromConfigured: Boolean(env.RESEND_FROM),
+      webhookSecretConfigured: Boolean(env.RESEND_WEBHOOK_SECRET),
+    },
     'auth.smtp': {
-      configured: smtpConfigured,
+      configured: smtpConfigured || sendlyConfigured || resendConfigured,
     },
     'auth.better_auth': {
       secretConfigured: Boolean(env.BETTER_AUTH_SECRET),
@@ -111,7 +128,7 @@ export async function listIntegrations(ctx: PlatformCtx) {
   const delivery = await repo.countMessageDeliveryOutcomesSince(db, since);
 
   const items = await Promise.all(
-    rows.map(async (row) => {
+    rows.map(async (row: any) => {
       const webhook = await repo.countWebhookOutcomesSince(
         db,
         row.code,
@@ -126,6 +143,7 @@ export async function listIntegrations(ctx: PlatformCtx) {
       );
       const messagingCodes = new Set([
         'notify.stub',
+        'notify.sendly',
         'notify.briq',
         'notify.smsgate',
         'notify.http',
@@ -193,7 +211,7 @@ export async function listWebhookEvents(
     metadata: { count: rows.length, ...query },
   });
   return {
-    items: rows.map((r) => ({
+    items: rows.map((r: any) => ({
       id: r.id,
       integrationCode: r.integrationCode,
       direction: r.direction,
@@ -237,7 +255,7 @@ export async function getWebhookEvent(ctx: PlatformCtx, eventId: string) {
       durationMs: event.durationMs,
       metadata: sanitizeAuditMetadata(event.metadata ?? {}),
     },
-    attempts: attempts.map((a) => ({
+    attempts: attempts.map((a: any) => ({
       id: a.id,
       attemptNumber: a.attemptNumber,
       outcome: a.outcome,
@@ -365,6 +383,16 @@ export async function replayWebhookEvent(
         messageId:
           typeof data.message_id === 'string' ? data.message_id : undefined,
         error: typeof data.status === 'string' ? data.status : undefined,
+      });
+    } else if (event.integrationCode === 'notify.sendly') {
+      const data = (payload.data ?? payload) as Record<string, unknown>;
+      result = await applySendlyWebhookEvent({
+        type: String(payload.type ?? event.eventType),
+        messageId: typeof data.id === 'string' ? data.id : undefined,
+        error:
+          data.error && typeof data.error === 'object'
+            ? String((data.error as { code?: string }).code ?? 'failed')
+            : undefined,
       });
     } else if (event.integrationCode === 'notify.http') {
       result = await applyProviderDeliveryUpdate({

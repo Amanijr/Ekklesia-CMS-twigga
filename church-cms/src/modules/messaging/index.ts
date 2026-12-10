@@ -1,14 +1,4 @@
 export {
-  messageTemplates,
-  announcements,
-  announcementAudiences,
-  announcementReads,
-  messageJobs,
-  messageDeliveries,
-  communicationPreferences,
-  consentRecords,
-} from './db-schema';
-export {
   MESSAGE_CHANNELS,
   BLAST_CHANNELS,
   MESSAGE_AUDIENCE_TYPES,
@@ -57,4 +47,5 @@ export {
   listMessageJobDeliveries,
   applyProviderDeliveryUpdate,
   applyBriqWebhookEvent,
+  applySendlyWebhookEvent,
 } from './service';

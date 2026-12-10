@@ -1,11 +1,3 @@
-export {
-  people,
-  personContacts,
-  userAccounts,
-  organisationUsers,
-  pinRecoveryTokens,
-  memberInvites,
-} from './db-schema';
 export { ADULTHOOD_AGE_YEARS, isAdult } from './adulthood';
 export {
   CONTACT_CHANNELS,

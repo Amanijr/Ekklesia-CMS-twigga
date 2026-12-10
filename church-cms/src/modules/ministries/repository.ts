@@ -1,45 +1,30 @@
-import { and, asc, desc, eq, isNull } from 'drizzle-orm';
-
 import type { Ctx } from '@/platform/auth';
 import type { Db } from '@/platform/db/client';
-import { newId } from '@/platform/db/ids';
-import {
-  participationHistory,
-  participationRequests,
-  participations,
-} from './db-schema';
+import * as twigga from './repository-twigga';
+
+/** Active organisational unit ids for a person (feed / audience helpers). */
+export async function listActiveUnitIdsForPerson(
+  db: Db,
+  ctx: Ctx,
+  personId: string,
+): Promise<string[]> {
+  
+    return twigga.listActiveUnitIdsForPersonTwigga(ctx, personId);
+}
 
 export async function listParticipationsForUnit(
   db: Db,
   ctx: Ctx,
   organisationalUnitId: string,
 ) {
-  return db
-    .select()
-    .from(participations)
-    .where(
-      and(
-        eq(participations.churchId, ctx.churchId),
-        eq(participations.organisationalUnitId, organisationalUnitId),
-        isNull(participations.deletedAt),
-      ),
-    )
-    .orderBy(asc(participations.effectiveFrom));
+  
+    return twigga.listParticipationsForUnitTwigga(ctx, organisationalUnitId);
 }
 
 export async function getParticipationById(db: Db, ctx: Ctx, participationId: string) {
-  const [row] = await db
-    .select()
-    .from(participations)
-    .where(
-      and(
-        eq(participations.id, participationId),
-        eq(participations.churchId, ctx.churchId),
-        isNull(participations.deletedAt),
-      ),
-    )
-    .limit(1);
-  return row ?? null;
+  
+    const doc = await twigga.getParticipationTwigga(ctx, participationId);
+    return doc ? twigga.participationRowFromDoc(doc) : null;
 }
 
 export async function insertParticipation(
@@ -52,26 +37,8 @@ export async function insertParticipation(
     effectiveFrom: string;
   },
 ) {
-  const id = newId();
-  await db.insert(participations).values({
-    id,
-    churchId: ctx.churchId,
-    organisationalUnitId: input.organisationalUnitId,
-    personId: input.personId,
-    roleInUnit: input.roleInUnit,
-    effectiveFrom: input.effectiveFrom,
-    status: 'active',
-    createdBy: ctx.actor.userAccountId,
-    updatedBy: ctx.actor.userAccountId,
-  });
-  await db.insert(participationHistory).values({
-    id: newId(),
-    participationId: id,
-    fromStatus: null,
-    toStatus: 'active',
-    changedByUserId: ctx.actor.userAccountId,
-  });
-  return id;
+  
+    return twigga.insertParticipationTwigga(ctx, input);
 }
 
 export async function endParticipation(
@@ -80,27 +47,9 @@ export async function endParticipation(
   participationId: string,
   effectiveTo: string,
 ) {
-  await db
-    .update(participations)
-    .set({
-      status: 'ended',
-      effectiveTo,
-      updatedBy: ctx.actor.userAccountId,
-      updatedAt: new Date(),
-    })
-    .where(
-      and(
-        eq(participations.id, participationId),
-        eq(participations.churchId, ctx.churchId),
-      ),
-    );
-  await db.insert(participationHistory).values({
-    id: newId(),
-    participationId,
-    fromStatus: 'active',
-    toStatus: 'ended',
-    changedByUserId: ctx.actor.userAccountId,
-  });
+  
+    await twigga.endParticipationTwigga(ctx, participationId, effectiveTo);
+    return;
 }
 
 export async function insertParticipationRequest(
@@ -109,32 +58,18 @@ export async function insertParticipationRequest(
   organisationalUnitId: string,
   personId: string,
 ) {
-  const id = newId();
-  await db.insert(participationRequests).values({
-    id,
-    churchId: ctx.churchId,
-    organisationalUnitId,
-    personId,
-    status: 'pending',
-    createdBy: ctx.actor.userAccountId,
-    updatedBy: ctx.actor.userAccountId,
-  });
-  return id;
+  
+    return twigga.insertParticipationRequestTwigga(
+      ctx,
+      organisationalUnitId,
+      personId,
+    );
 }
 
 export async function getParticipationRequestById(db: Db, ctx: Ctx, requestId: string) {
-  const [row] = await db
-    .select()
-    .from(participationRequests)
-    .where(
-      and(
-        eq(participationRequests.id, requestId),
-        eq(participationRequests.churchId, ctx.churchId),
-        isNull(participationRequests.deletedAt),
-      ),
-    )
-    .limit(1);
-  return row ?? null;
+  
+    const doc = await twigga.getParticipationRequestTwigga(ctx, requestId);
+    return doc ? twigga.requestRowFromDoc(doc) : null;
 }
 
 export async function listParticipationRequests(
@@ -142,22 +77,8 @@ export async function listParticipationRequests(
   ctx: Ctx,
   options: { status: string; organisationalUnitId?: string; limit: number },
 ) {
-  const conditions = [
-    eq(participationRequests.churchId, ctx.churchId),
-    eq(participationRequests.status, options.status),
-    isNull(participationRequests.deletedAt),
-  ];
-  if (options.organisationalUnitId) {
-    conditions.push(
-      eq(participationRequests.organisationalUnitId, options.organisationalUnitId),
-    );
-  }
-  return db
-    .select()
-    .from(participationRequests)
-    .where(and(...conditions))
-    .orderBy(desc(participationRequests.createdAt))
-    .limit(options.limit);
+  
+    return twigga.listParticipationRequestsTwigga(ctx, options);
 }
 
 export async function listParticipationRequestsForPerson(
@@ -166,20 +87,12 @@ export async function listParticipationRequestsForPerson(
   personId: string,
   options: { status?: string; limit: number },
 ) {
-  const conditions = [
-    eq(participationRequests.churchId, ctx.churchId),
-    eq(participationRequests.personId, personId),
-    isNull(participationRequests.deletedAt),
-  ];
-  if (options.status) {
-    conditions.push(eq(participationRequests.status, options.status));
-  }
-  return db
-    .select()
-    .from(participationRequests)
-    .where(and(...conditions))
-    .orderBy(desc(participationRequests.createdAt))
-    .limit(options.limit);
+  
+    return twigga.listParticipationRequestsForPersonTwigga(
+      ctx,
+      personId,
+      options,
+    );
 }
 
 export async function decideParticipationRequest(
@@ -188,19 +101,7 @@ export async function decideParticipationRequest(
   requestId: string,
   decision: 'approved' | 'rejected',
 ) {
-  await db
-    .update(participationRequests)
-    .set({
-      status: decision,
-      decidedByUserId: ctx.actor.userAccountId,
-      decidedAt: new Date(),
-      updatedBy: ctx.actor.userAccountId,
-      updatedAt: new Date(),
-    })
-    .where(
-      and(
-        eq(participationRequests.id, requestId),
-        eq(participationRequests.churchId, ctx.churchId),
-      ),
-    );
+  
+    await twigga.decideParticipationRequestTwigga(ctx, requestId, decision);
+    return;
 }

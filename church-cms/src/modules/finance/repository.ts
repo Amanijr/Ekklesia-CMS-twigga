@@ -1,14 +1,7 @@
-import { and, asc, desc, eq, gte, inArray, isNull, lte, sql } from 'drizzle-orm';
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import * as twigga from './repository-twigga';
 import type { Ctx } from '@/platform/auth';
 import type { Db } from '@/platform/db/client';
-import { newId } from '@/platform/db/ids';
-import {
-  accountReconciliationClears, accountReconciliations, accountTransfers, accounts,
-  financeCategories, financialAccounts, financialYears, funds, journalLines, journals,
-  approvalRequests, offerings, pledgeApplications, pledgeFollowUps, pledges,
-  projectAssignments, projectCommitments, projectContributions, projectInterestRequests,
-  projectMedia, projects, budgets,
-} from './db-schema';
 import type {
   CreateAccountBody, CreateAccountReconciliationBody, CreateAccountTransferBody,
   CreateFinanceCategoryBody, CreateFinancialAccountBody, CreateFinancialYearBody,
@@ -20,55 +13,32 @@ import type {
   ListProjectsQuery, ListUnpaidPledgesQuery, UpdateAccountBody, UpdateFinanceCategoryBody,
   UpdateFinancialAccountBody, UpdateFundBody, UpdateProjectBody,
 } from './schemas';
+/* eslint-disable @typescript-eslint/no-explicit-any */
 
 export async function listFunds(db: Db, ctx: Ctx) {
-  return db.select().from(funds).where(and(eq(funds.churchId, ctx.churchId), isNull(funds.deletedAt))).orderBy(asc(funds.code));
+   return (await twigga.listFundsTwigga(ctx)) as any;
 }
 export async function getFund(db: Db, ctx: Ctx, id: string) {
-  const [row] = await db.select().from(funds).where(and(eq(funds.id, id), eq(funds.churchId, ctx.churchId), isNull(funds.deletedAt))).limit(1);
-  return row ?? null;
+   return (await twigga.getFundTwigga(ctx, id)) as any;
 }
 export async function insertFund(db: Db, ctx: Ctx, body: CreateFundBody) {
-  const id = newId();
-  await db.insert(funds).values({ id, churchId: ctx.churchId, code: body.code, name: body.name, fundType: body.fundType ?? 'unrestricted', status: body.status ?? 'active', createdBy: ctx.actor.userAccountId, updatedBy: ctx.actor.userAccountId });
-  return id;
+   return (await twigga.insertFundTwigga(ctx, body)) as any;
 }
 export async function updateFund(db: Db, ctx: Ctx, id: string, body: UpdateFundBody) {
-  await db
-    .update(funds)
-    .set({
-      ...(body.name !== undefined ? { name: body.name } : {}),
-      ...(body.fundType !== undefined ? { fundType: body.fundType } : {}),
-      ...(body.status !== undefined ? { status: body.status } : {}),
-      updatedBy: ctx.actor.userAccountId,
-      updatedAt: new Date(),
-    })
-    .where(and(eq(funds.id, id), eq(funds.churchId, ctx.churchId), isNull(funds.deletedAt)));
+   return (await twigga.updateFundTwigga(ctx, id, body)) as any;
 }
 
 export async function listAccounts(db: Db, ctx: Ctx) {
-  return db.select().from(accounts).where(and(eq(accounts.churchId, ctx.churchId), isNull(accounts.deletedAt))).orderBy(asc(accounts.code));
+   return (await twigga.listAccountsTwigga(ctx)) as any;
 }
 export async function getAccount(db: Db, ctx: Ctx, id: string) {
-  const [row] = await db.select().from(accounts).where(and(eq(accounts.id, id), eq(accounts.churchId, ctx.churchId), isNull(accounts.deletedAt))).limit(1);
-  return row ?? null;
+   return (await twigga.getAccountTwigga(ctx, id)) as any;
 }
 export async function insertAccount(db: Db, ctx: Ctx, body: CreateAccountBody) {
-  const id = newId();
-  await db.insert(accounts).values({ id, churchId: ctx.churchId, code: body.code, name: body.name, accountType: body.accountType, parentId: body.parentId, status: body.status ?? 'active', createdBy: ctx.actor.userAccountId, updatedBy: ctx.actor.userAccountId });
-  return id;
+   return (await twigga.insertAccountTwigga(ctx, body)) as any;
 }
 export async function updateAccount(db: Db, ctx: Ctx, id: string, body: UpdateAccountBody) {
-  await db
-    .update(accounts)
-    .set({
-      ...(body.name !== undefined ? { name: body.name } : {}),
-      ...(body.parentId !== undefined ? { parentId: body.parentId } : {}),
-      ...(body.status !== undefined ? { status: body.status } : {}),
-      updatedBy: ctx.actor.userAccountId,
-      updatedAt: new Date(),
-    })
-    .where(and(eq(accounts.id, id), eq(accounts.churchId, ctx.churchId), isNull(accounts.deletedAt)));
+   return (await twigga.updateAccountTwigga(ctx, id, body)) as any;
 }
 
 export async function listFinancialAccounts(
@@ -76,45 +46,13 @@ export async function listFinancialAccounts(
   ctx: Ctx,
   query: ListFinancialAccountsQuery = { limit: 100 },
 ) {
-  const conditions = [eq(financialAccounts.churchId, ctx.churchId), isNull(financialAccounts.deletedAt)];
-  if (query.status) conditions.push(eq(financialAccounts.status, query.status));
-  if (query.kind) conditions.push(eq(financialAccounts.kind, query.kind));
-  return db
-    .select()
-    .from(financialAccounts)
-    .where(and(...conditions))
-    .orderBy(asc(financialAccounts.code))
-    .limit(query.limit);
+   return (await twigga.listFinancialAccountsTwigga(ctx, query)) as any;
 }
 export async function getFinancialAccount(db: Db, ctx: Ctx, id: string) {
-  const [row] = await db
-    .select()
-    .from(financialAccounts)
-    .where(
-      and(
-        eq(financialAccounts.id, id),
-        eq(financialAccounts.churchId, ctx.churchId),
-        isNull(financialAccounts.deletedAt),
-      ),
-    )
-    .limit(1);
-  return row ?? null;
+   return (await twigga.getFinancialAccountTwigga(ctx, id)) as any;
 }
 export async function insertFinancialAccount(db: Db, ctx: Ctx, body: CreateFinancialAccountBody) {
-  const id = newId();
-  await db.insert(financialAccounts).values({
-    id,
-    churchId: ctx.churchId,
-    code: body.code,
-    name: body.name,
-    kind: body.kind,
-    ledgerAccountId: body.ledgerAccountId,
-    currency: body.currency ?? 'TZS',
-    status: body.status ?? 'active',
-    createdBy: ctx.actor.userAccountId,
-    updatedBy: ctx.actor.userAccountId,
-  });
-  return id;
+   return (await twigga.insertFinancialAccountTwigga(ctx, body)) as any;
 }
 export async function updateFinancialAccount(
   db: Db,
@@ -122,24 +60,7 @@ export async function updateFinancialAccount(
   id: string,
   body: UpdateFinancialAccountBody,
 ) {
-  await db
-    .update(financialAccounts)
-    .set({
-      ...(body.name !== undefined ? { name: body.name } : {}),
-      ...(body.kind !== undefined ? { kind: body.kind } : {}),
-      ...(body.ledgerAccountId !== undefined ? { ledgerAccountId: body.ledgerAccountId } : {}),
-      ...(body.currency !== undefined ? { currency: body.currency } : {}),
-      ...(body.status !== undefined ? { status: body.status } : {}),
-      updatedBy: ctx.actor.userAccountId,
-      updatedAt: new Date(),
-    })
-    .where(
-      and(
-        eq(financialAccounts.id, id),
-        eq(financialAccounts.churchId, ctx.churchId),
-        isNull(financialAccounts.deletedAt),
-      ),
-    );
+   return (await twigga.updateFinancialAccountTwigga(ctx, id, body)) as any;
 }
 
 export async function listFinanceCategories(
@@ -147,29 +68,10 @@ export async function listFinanceCategories(
   ctx: Ctx,
   query: ListFinanceCategoriesQuery = { limit: 100 },
 ) {
-  const conditions = [eq(financeCategories.churchId, ctx.churchId), isNull(financeCategories.deletedAt)];
-  if (query.kind) conditions.push(eq(financeCategories.kind, query.kind));
-  if (query.status) conditions.push(eq(financeCategories.status, query.status));
-  return db
-    .select()
-    .from(financeCategories)
-    .where(and(...conditions))
-    .orderBy(asc(financeCategories.kind), asc(financeCategories.code))
-    .limit(query.limit);
+   return (await twigga.listFinanceCategoriesTwigga(ctx, query)) as any;
 }
 export async function getFinanceCategory(db: Db, ctx: Ctx, id: string) {
-  const [row] = await db
-    .select()
-    .from(financeCategories)
-    .where(
-      and(
-        eq(financeCategories.id, id),
-        eq(financeCategories.churchId, ctx.churchId),
-        isNull(financeCategories.deletedAt),
-      ),
-    )
-    .limit(1);
-  return row ?? null;
+   return (await twigga.getFinanceCategoryTwigga(ctx, id)) as any;
 }
 
 export async function getFinanceCategoryByCode(
@@ -178,35 +80,10 @@ export async function getFinanceCategoryByCode(
   kind: 'income' | 'expense',
   code: string,
 ) {
-  const [row] = await db
-    .select()
-    .from(financeCategories)
-    .where(
-      and(
-        eq(financeCategories.churchId, ctx.churchId),
-        eq(financeCategories.kind, kind),
-        eq(financeCategories.code, code),
-        isNull(financeCategories.deletedAt),
-      ),
-    )
-    .limit(1);
-  return row ?? null;
+   return (await twigga.getFinanceCategoryByCodeTwigga(ctx, kind, code)) as any;
 }
 export async function insertFinanceCategory(db: Db, ctx: Ctx, body: CreateFinanceCategoryBody) {
-  const id = newId();
-  await db.insert(financeCategories).values({
-    id,
-    churchId: ctx.churchId,
-    kind: body.kind,
-    code: body.code,
-    name: body.name,
-    defaultAccountId: body.defaultAccountId,
-    defaultFundId: body.defaultFundId,
-    status: body.status ?? 'active',
-    createdBy: ctx.actor.userAccountId,
-    updatedBy: ctx.actor.userAccountId,
-  });
-  return id;
+   return (await twigga.insertFinanceCategoryTwigga(ctx, body)) as any;
 }
 export async function updateFinanceCategory(
   db: Db,
@@ -214,23 +91,7 @@ export async function updateFinanceCategory(
   id: string,
   body: UpdateFinanceCategoryBody,
 ) {
-  await db
-    .update(financeCategories)
-    .set({
-      ...(body.name !== undefined ? { name: body.name } : {}),
-      ...(body.defaultAccountId !== undefined ? { defaultAccountId: body.defaultAccountId } : {}),
-      ...(body.defaultFundId !== undefined ? { defaultFundId: body.defaultFundId } : {}),
-      ...(body.status !== undefined ? { status: body.status } : {}),
-      updatedBy: ctx.actor.userAccountId,
-      updatedAt: new Date(),
-    })
-    .where(
-      and(
-        eq(financeCategories.id, id),
-        eq(financeCategories.churchId, ctx.churchId),
-        isNull(financeCategories.deletedAt),
-      ),
-    );
+   return (await twigga.updateFinanceCategoryTwigga(ctx, id, body)) as any;
 }
 
 /** Posted GL net (debit − credit) per account for asset cashbook balances. */
@@ -241,33 +102,8 @@ export async function accountBalancesFromPosted(
   from?: string,
   to?: string,
 ): Promise<Map<string, number>> {
-  const map = new Map<string, number>();
-  if (accountIds.length === 0) return map;
-  const dateFilter =
-    from && to
-      ? sql`AND j.journal_date >= ${from} AND j.journal_date <= ${to}`
-      : from
-        ? sql`AND j.journal_date >= ${from}`
-        : to
-          ? sql`AND j.journal_date <= ${to}`
-          : sql``;
-  const result = await db.execute(sql`
-    SELECT jl.account_id AS "accountId",
-           coalesce(sum(jl.debit_minor), 0)::bigint - coalesce(sum(jl.credit_minor), 0)::bigint AS "netMinor"
-    FROM journal_lines jl
-    JOIN journals j ON j.id = jl.journal_id
-    WHERE j.church_id = ${ctx.churchId}::uuid
-      AND j.status = 'posted'
-      AND j.deleted_at IS NULL
-      AND jl.deleted_at IS NULL
-      AND jl.account_id IN (${sql.join(accountIds.map((id) => sql`${id}::uuid`), sql`, `)})
-      ${dateFilter}
-    GROUP BY jl.account_id
-  `);
-  for (const r of rowsOf(result)) {
-    map.set(String(r.accountId), Number(r.netMinor ?? 0));
-  }
-  return map;
+  if (accountIds.length === 0) return new Map<string, number>();
+  return (await twigga.accountBalancesFromPostedTwigga(ctx, accountIds, from, to)) as Map<string, number>;
 }
 
 /** Period income (credit − debit on income) and expense (debit − credit on expense) from posted journals. */
@@ -277,87 +113,27 @@ export async function postedIncomeExpense(
   from?: string,
   to?: string,
 ): Promise<{ incomeMinor: number; expenseMinor: number; currency: string }> {
-  const dateFilter =
-    from && to
-      ? sql`AND j.journal_date >= ${from} AND j.journal_date <= ${to}`
-      : from
-        ? sql`AND j.journal_date >= ${from}`
-        : to
-          ? sql`AND j.journal_date <= ${to}`
-          : sql``;
-  const result = await db.execute(sql`
-    SELECT a.account_type AS "accountType",
-           jl.currency,
-           coalesce(sum(jl.debit_minor), 0)::bigint AS "debitMinor",
-           coalesce(sum(jl.credit_minor), 0)::bigint AS "creditMinor"
-    FROM journal_lines jl
-    JOIN journals j ON j.id = jl.journal_id
-    JOIN accounts a ON a.id = jl.account_id
-    WHERE j.church_id = ${ctx.churchId}::uuid
-      AND j.status = 'posted'
-      AND j.deleted_at IS NULL
-      AND jl.deleted_at IS NULL
-      AND a.account_type IN ('income', 'expense')
-      ${dateFilter}
-    GROUP BY a.account_type, jl.currency
-  `);
-  let incomeMinor = 0;
-  let expenseMinor = 0;
-  let currency = 'TZS';
-  for (const r of rowsOf(result)) {
-    currency = String(r.currency ?? 'TZS');
-    const debit = Number(r.debitMinor ?? 0);
-    const credit = Number(r.creditMinor ?? 0);
-    if (String(r.accountType) === 'income') incomeMinor += credit - debit;
-    if (String(r.accountType) === 'expense') expenseMinor += debit - credit;
-  }
-  return { incomeMinor, expenseMinor, currency };
-}
-
-function rowsOf(result: unknown): Record<string, unknown>[] {
-  if (Array.isArray(result)) return result as Record<string, unknown>[];
-  return ((result as { rows?: Record<string, unknown>[] }).rows ?? []);
+  return (await twigga.postedIncomeExpenseTwigga(ctx, from, to)) as { incomeMinor: number; expenseMinor: number; currency: string };
 }
 
 export async function listFinancialYears(db: Db, ctx: Ctx) {
-  return db.select().from(financialYears).where(and(eq(financialYears.churchId, ctx.churchId), isNull(financialYears.deletedAt))).orderBy(desc(financialYears.startsOn));
+   return (await twigga.listFinancialYearsTwigga(ctx)) as any;
 }
 export async function getFinancialYear(db: Db, ctx: Ctx, id: string) {
-  const [row] = await db.select().from(financialYears).where(and(eq(financialYears.id, id), eq(financialYears.churchId, ctx.churchId), isNull(financialYears.deletedAt))).limit(1);
-  return row ?? null;
+   return (await twigga.getFinancialYearTwigga(ctx, id)) as any;
 }
 export async function insertFinancialYear(db: Db, ctx: Ctx, body: CreateFinancialYearBody) {
-  const id = newId();
-  await db.insert(financialYears).values({ id, churchId: ctx.churchId, label: body.label, startsOn: body.startsOn, endsOn: body.endsOn, status: body.status ?? 'open', createdBy: ctx.actor.userAccountId, updatedBy: ctx.actor.userAccountId });
-  return id;
+   return (await twigga.insertFinancialYearTwigga(ctx, body)) as any;
 }
 export async function findOpenFinancialYearCovering(db: Db, ctx: Ctx, onDate: string) {
-  const [row] = await db
-    .select()
-    .from(financialYears)
-    .where(
-      and(
-        eq(financialYears.churchId, ctx.churchId),
-        eq(financialYears.status, 'open'),
-        lte(financialYears.startsOn, onDate),
-        gte(financialYears.endsOn, onDate),
-        isNull(financialYears.deletedAt),
-      ),
-    )
-    .orderBy(desc(financialYears.startsOn))
-    .limit(1);
-  return row ?? null;
+   return (await twigga.findOpenFinancialYearCoveringTwigga(ctx, onDate)) as any;
 }
 
 export async function listOfferings(db: Db, ctx: Ctx, query: ListOfferingsQuery) {
-  const conditions = [eq(offerings.churchId, ctx.churchId), isNull(offerings.deletedAt)];
-  if (query.serviceDate) conditions.push(eq(offerings.serviceDate, query.serviceDate));
-  if (query.status) conditions.push(eq(offerings.status, query.status));
-  return db.select().from(offerings).where(and(...conditions)).orderBy(desc(offerings.serviceDate)).limit(query.limit);
+   return (await twigga.listOfferingsTwigga(ctx, query)) as any;
 }
 export async function getOffering(db: Db, ctx: Ctx, id: string) {
-  const [row] = await db.select().from(offerings).where(and(eq(offerings.id, id), eq(offerings.churchId, ctx.churchId), isNull(offerings.deletedAt))).limit(1);
-  return row ?? null;
+   return (await twigga.getOfferingTwigga(ctx, id)) as any;
 }
 export async function insertOffering(
   db: Db,
@@ -368,28 +144,7 @@ export async function insertOffering(
     fundId?: string;
   },
 ) {
-  const id = newId();
-  await db.insert(offerings).values({
-    id,
-    churchId: ctx.churchId,
-    serviceDate: body.serviceDate,
-    amountMinor: body.amountMinor,
-    currency: body.currency ?? 'TZS',
-    fundId: body.fundId,
-    incomeAccountId: body.incomeAccountId,
-    depositAccountId: body.depositAccountId,
-    categoryId: body.categoryId,
-    financialAccountId: body.financialAccountId,
-    paymentMethod: body.paymentMethod,
-    reference: body.reference,
-    personId: body.personId,
-    note: body.note,
-    attachmentMediaId: body.attachmentMediaId,
-    status: 'recorded',
-    createdBy: ctx.actor.userAccountId,
-    updatedBy: ctx.actor.userAccountId,
-  });
-  return id;
+   return (await twigga.insertOfferingTwigga(ctx, body)) as any;
 }
 
 export async function updateOffering(
@@ -412,44 +167,7 @@ export async function updateOffering(
     resubmit?: boolean;
   },
 ) {
-  const now = new Date();
-  await db
-    .update(offerings)
-    .set({
-      ...(patch.serviceDate !== undefined ? { serviceDate: patch.serviceDate } : {}),
-      ...(patch.amountMinor !== undefined ? { amountMinor: patch.amountMinor } : {}),
-      ...(patch.currency !== undefined ? { currency: patch.currency } : {}),
-      ...(patch.fundId !== undefined ? { fundId: patch.fundId } : {}),
-      ...(patch.incomeAccountId !== undefined
-        ? { incomeAccountId: patch.incomeAccountId }
-        : {}),
-      ...(patch.depositAccountId !== undefined
-        ? { depositAccountId: patch.depositAccountId }
-        : {}),
-      ...(patch.categoryId !== undefined ? { categoryId: patch.categoryId } : {}),
-      ...(patch.financialAccountId !== undefined
-        ? { financialAccountId: patch.financialAccountId }
-        : {}),
-      ...(patch.paymentMethod !== undefined
-        ? { paymentMethod: patch.paymentMethod }
-        : {}),
-      ...(patch.reference !== undefined ? { reference: patch.reference } : {}),
-      ...(patch.note !== undefined ? { note: patch.note } : {}),
-      ...(patch.attachmentMediaId !== undefined
-        ? { attachmentMediaId: patch.attachmentMediaId }
-        : {}),
-      ...(patch.resubmit
-        ? {
-            status: 'recorded',
-            rejectedAt: null,
-            rejectedBy: null,
-            rejectionReason: null,
-          }
-        : {}),
-      updatedBy: ctx.actor.userAccountId,
-      updatedAt: now,
-    })
-    .where(and(eq(offerings.id, offeringId), eq(offerings.churchId, ctx.churchId)));
+   return (await twigga.updateOfferingTwigga(ctx, offeringId, patch)) as any;
 }
 
 export async function markOfferingVerified(
@@ -458,21 +176,7 @@ export async function markOfferingVerified(
   offeringId: string,
   note?: string,
 ) {
-  const now = new Date();
-  await db
-    .update(offerings)
-    .set({
-      status: 'verified',
-      verifiedAt: now,
-      verifiedBy: ctx.actor.userAccountId,
-      verificationNote: note ?? null,
-      rejectedAt: null,
-      rejectedBy: null,
-      rejectionReason: null,
-      updatedBy: ctx.actor.userAccountId,
-      updatedAt: now,
-    })
-    .where(and(eq(offerings.id, offeringId), eq(offerings.churchId, ctx.churchId)));
+   return (await twigga.markOfferingVerifiedTwigga(ctx, offeringId, note)) as any;
 }
 
 export async function markOfferingRejected(
@@ -481,18 +185,7 @@ export async function markOfferingRejected(
   offeringId: string,
   reason: string | undefined,
 ) {
-  const now = new Date();
-  await db
-    .update(offerings)
-    .set({
-      status: 'rejected',
-      rejectedAt: now,
-      rejectedBy: ctx.actor.userAccountId,
-      rejectionReason: reason ?? null,
-      updatedBy: ctx.actor.userAccountId,
-      updatedAt: now,
-    })
-    .where(and(eq(offerings.id, offeringId), eq(offerings.churchId, ctx.churchId)));
+   return (await twigga.markOfferingRejectedTwigga(ctx, offeringId, reason)) as any;
 }
 
 export async function linkOfferingJournal(
@@ -501,15 +194,7 @@ export async function linkOfferingJournal(
   offeringId: string,
   journalId: string,
 ) {
-  await db
-    .update(offerings)
-    .set({
-      journalId,
-      status: 'posted',
-      updatedBy: ctx.actor.userAccountId,
-      updatedAt: new Date(),
-    })
-    .where(and(eq(offerings.id, offeringId), eq(offerings.churchId, ctx.churchId)));
+   return (await twigga.linkOfferingJournalTwigga(ctx, offeringId, journalId)) as any;
 }
 
 export async function offeringDailySummary(
@@ -517,23 +202,7 @@ export async function offeringDailySummary(
   ctx: Ctx,
   serviceDate: string,
 ) {
-  return db
-    .select({
-      categoryId: offerings.categoryId,
-      status: offerings.status,
-      currency: offerings.currency,
-      count: sql<number>`count(*)::int`,
-      amountMinor: sql<number>`coalesce(sum(${offerings.amountMinor}), 0)::int`,
-    })
-    .from(offerings)
-    .where(
-      and(
-        eq(offerings.churchId, ctx.churchId),
-        isNull(offerings.deletedAt),
-        eq(offerings.serviceDate, serviceDate),
-      ),
-    )
-    .groupBy(offerings.categoryId, offerings.status, offerings.currency);
+  return (await twigga.offeringDailySummaryTwigga(ctx, serviceDate)) as Array<{ categoryId: string | null; status: string; currency: string; count: number; amountMinor: number }>;
 }
 
 export async function listMyAttributedOfferings(
@@ -542,48 +211,20 @@ export async function listMyAttributedOfferings(
   personId: string,
   limit: number,
 ) {
-  return db
-    .select({
-      offering: offerings,
-      categoryCode: financeCategories.code,
-      categoryName: financeCategories.name,
-    })
-    .from(offerings)
-    .leftJoin(
-      financeCategories,
-      and(
-        eq(financeCategories.id, offerings.categoryId),
-        eq(financeCategories.churchId, ctx.churchId),
-      ),
-    )
-    .where(
-      and(
-        eq(offerings.churchId, ctx.churchId),
-        isNull(offerings.deletedAt),
-        eq(offerings.personId, personId),
-        sql`${offerings.status} in ('verified', 'posted')`,
-      ),
-    )
-    .orderBy(desc(offerings.serviceDate), desc(offerings.createdAt))
-    .limit(limit);
+  return (await twigga.listMyAttributedOfferingsTwigga(ctx, personId, limit)) as any;
 }
 
 export async function listPledges(db: Db, ctx: Ctx) {
-  return db.select().from(pledges).where(and(eq(pledges.churchId, ctx.churchId), isNull(pledges.deletedAt))).orderBy(desc(pledges.createdAt)).limit(100);
+   return (await twigga.listPledgesTwigga(ctx)) as any;
 }
 export async function getPledge(db: Db, ctx: Ctx, id: string) {
-  const [row] = await db.select().from(pledges).where(and(eq(pledges.id, id), eq(pledges.churchId, ctx.churchId), isNull(pledges.deletedAt))).limit(1);
-  return row ?? null;
+   return (await twigga.getPledgeTwigga(ctx, id)) as any;
 }
 export async function insertPledge(db: Db, ctx: Ctx, body: CreatePledgeBody) {
-  const id = newId();
-  await db.insert(pledges).values({ id, churchId: ctx.churchId, amountMinor: body.amountMinor, currency: body.currency ?? 'TZS', personId: body.personId, householdId: body.householdId, fundId: body.fundId, dueOn: body.dueOn, status: 'open', createdBy: ctx.actor.userAccountId, updatedBy: ctx.actor.userAccountId });
-  return id;
+   return (await twigga.insertPledgeTwigga(ctx, body)) as any;
 }
 export async function insertPledgeFollowUp(db: Db, ctx: Ctx, pledgeId: string, note: string) {
-  const id = newId();
-  await db.insert(pledgeFollowUps).values({ id, pledgeId, userId: ctx.actor.userAccountId, note });
-  return id;
+   return (await twigga.insertPledgeFollowUpTwigga(ctx, pledgeId, note)) as any;
 }
 
 export async function insertPledgeApplication(
@@ -592,37 +233,15 @@ export async function insertPledgeApplication(
   pledgeId: string,
   body: CreatePledgeApplicationBody,
 ) {
-  const id = newId();
-  await db.insert(pledgeApplications).values({
-    id,
-    pledgeId,
-    journalId: body.journalId,
-    amountMinor: body.amountMinor,
-    createdBy: ctx.actor.userAccountId,
-    updatedBy: ctx.actor.userAccountId,
-  });
-  return id;
+   return (await twigga.insertPledgeApplicationTwigga(ctx, pledgeId, body)) as any;
 }
 
 export async function getPledgeApplication(db: Db, id: string) {
-  const [row] = await db
-    .select()
-    .from(pledgeApplications)
-    .where(and(eq(pledgeApplications.id, id), isNull(pledgeApplications.deletedAt)))
-    .limit(1);
-  return row ?? null;
+   return (await twigga.getPledgeApplicationTwigga(id)) as any;
 }
 
 export async function sumPledgeApplications(db: Db, pledgeId: string) {
-  const [row] = await db
-    .select({
-      total: sql<number>`coalesce(sum(${pledgeApplications.amountMinor}),0)::bigint`,
-    })
-    .from(pledgeApplications)
-    .where(
-      and(eq(pledgeApplications.pledgeId, pledgeId), isNull(pledgeApplications.deletedAt)),
-    );
-  return Number(row?.total ?? 0);
+   return (await twigga.sumPledgeApplicationsTwigga(pledgeId)) as number;
 }
 
 export async function updatePledgeStatus(
@@ -631,14 +250,7 @@ export async function updatePledgeStatus(
   pledgeId: string,
   status: string,
 ) {
-  await db
-    .update(pledges)
-    .set({
-      status,
-      updatedBy: ctx.actor.userAccountId,
-      updatedAt: new Date(),
-    })
-    .where(and(eq(pledges.id, pledgeId), eq(pledges.churchId, ctx.churchId)));
+   return (await twigga.updatePledgeStatusTwigga(ctx, pledgeId, status)) as any;
 }
 
 export async function listUnpaidPledges(
@@ -646,87 +258,35 @@ export async function listUnpaidPledges(
   ctx: Ctx,
   query: ListUnpaidPledgesQuery & { personId?: string },
 ) {
-  const asOf = query.asOf ?? new Date().toISOString().slice(0, 10);
-  const conditions = [
-    eq(pledges.churchId, ctx.churchId),
-    isNull(pledges.deletedAt),
-    sql`${pledges.status} in ('open', 'partial')`,
-    sql`${pledges.dueOn} is not null`,
-    lte(pledges.dueOn, asOf),
-  ];
-  if (query.personId) {
-    conditions.push(eq(pledges.personId, query.personId));
-  }
-  return db
-    .select()
-    .from(pledges)
-    .where(and(...conditions))
-    .orderBy(asc(pledges.dueOn))
-    .limit(query.limit);
+   return (await twigga.listUnpaidPledgesTwigga(ctx, query)) as any;
 }
 
 export async function getJournal(db: Db, ctx: Ctx, id: string) {
-  const [row] = await db.select().from(journals).where(and(eq(journals.id, id), eq(journals.churchId, ctx.churchId), isNull(journals.deletedAt))).limit(1);
-  return row ?? null;
+   return (await twigga.getJournalTwigga(ctx, id)) as any;
 }
 export async function listJournals(db: Db, ctx: Ctx, query: ListJournalsQuery) {
-  const conditions = [eq(journals.churchId, ctx.churchId), isNull(journals.deletedAt)];
-  if (query.status) conditions.push(eq(journals.status, query.status));
-  if (query.financialYearId) conditions.push(eq(journals.financialYearId, query.financialYearId));
-  return db
-    .select()
-    .from(journals)
-    .where(and(...conditions))
-    .orderBy(desc(journals.journalDate), desc(journals.createdAt))
-    .limit(query.limit);
+   return (await twigga.listJournalsTwigga(ctx, query)) as any;
 }
 /** Lines for many journals in one query (list views). */
 export async function listJournalLinesFor(db: Db, journalIds: string[]) {
-  if (journalIds.length === 0) return [];
-  return db
-    .select()
-    .from(journalLines)
-    .where(and(inArray(journalLines.journalId, journalIds), isNull(journalLines.deletedAt)));
+   return (await twigga.listJournalLinesForTwigga(journalIds)) as any;
 }
 export async function listJournalLines(db: Db, journalId: string) {
-  return db.select().from(journalLines).where(and(eq(journalLines.journalId, journalId), isNull(journalLines.deletedAt)));
+   return (await twigga.listJournalLinesTwigga(journalId)) as any;
 }
 export async function insertJournal(db: Db, ctx: Ctx, body: CreateJournalBody) {
-  const id = newId();
-  await db.insert(journals).values({ id, churchId: ctx.churchId, financialYearId: body.financialYearId, entryNumber: body.entryNumber, journalDate: body.journalDate, memo: body.memo, paymentMethod: body.paymentMethod, status: 'draft', createdBy: ctx.actor.userAccountId, updatedBy: ctx.actor.userAccountId });
-  for (const line of body.lines) {
-    await db.insert(journalLines).values({ id: newId(), journalId: id, accountId: line.accountId, fundId: line.fundId, debitMinor: line.debitMinor, creditMinor: line.creditMinor, currency: line.currency ?? 'TZS', memo: line.memo, createdBy: ctx.actor.userAccountId, updatedBy: ctx.actor.userAccountId });
-  }
-  return id;
+   return (await twigga.insertJournalTwigga(ctx, body)) as any;
 }
 export async function markJournalPosted(db: Db, ctx: Ctx, id: string) {
-  await db.update(journals).set({ status: 'posted', postedAt: new Date(), updatedBy: ctx.actor.userAccountId, updatedAt: new Date() }).where(and(eq(journals.id, id), eq(journals.churchId, ctx.churchId)));
+   return (await twigga.markJournalPostedTwigga(ctx, id)) as any;
 }
 
 export async function markJournalReversed(db: Db, ctx: Ctx, id: string) {
-  await db
-    .update(journals)
-    .set({
-      status: 'reversed',
-      updatedBy: ctx.actor.userAccountId,
-      updatedAt: new Date(),
-    })
-    .where(and(eq(journals.id, id), eq(journals.churchId, ctx.churchId)));
+   return (await twigga.markJournalReversedTwigga(ctx, id)) as any;
 }
 
 export async function findReversalForJournal(db: Db, ctx: Ctx, originalId: string) {
-  const [row] = await db
-    .select()
-    .from(journals)
-    .where(
-      and(
-        eq(journals.churchId, ctx.churchId),
-        eq(journals.reversesEntryId, originalId),
-        isNull(journals.deletedAt),
-      ),
-    )
-    .limit(1);
-  return row ?? null;
+   return (await twigga.findReversalForJournalTwigga(ctx, originalId)) as any;
 }
 
 export async function insertReversingJournal(
@@ -749,77 +309,19 @@ export async function insertReversingJournal(
     }>;
   },
 ) {
-  const id = newId();
-  await db.insert(journals).values({
-    id,
-    churchId: ctx.churchId,
-    financialYearId: input.financialYearId,
-    entryNumber: input.entryNumber,
-    journalDate: input.journalDate,
-    memo: input.memo,
-    paymentMethod: input.paymentMethod ?? undefined,
-    reversesEntryId: input.reversesEntryId,
-    status: 'posted',
-    postedAt: new Date(),
-    createdBy: ctx.actor.userAccountId,
-    updatedBy: ctx.actor.userAccountId,
-  });
-  for (const line of input.lines) {
-    await db.insert(journalLines).values({
-      id: newId(),
-      journalId: id,
-      accountId: line.accountId,
-      fundId: line.fundId ?? undefined,
-      debitMinor: line.debitMinor,
-      creditMinor: line.creditMinor,
-      currency: line.currency,
-      memo: line.memo ?? undefined,
-      createdBy: ctx.actor.userAccountId,
-      updatedBy: ctx.actor.userAccountId,
-    });
-  }
-  return id;
+   return (await twigga.insertReversingJournalTwigga(ctx, input)) as any;
 }
 
 export async function countDraftJournalsForYear(db: Db, ctx: Ctx, financialYearId: string) {
-  const [row] = await db
-    .select({ n: sql<number>`count(*)::int` })
-    .from(journals)
-    .where(
-      and(
-        eq(journals.churchId, ctx.churchId),
-        eq(journals.financialYearId, financialYearId),
-        eq(journals.status, 'draft'),
-        isNull(journals.deletedAt),
-      ),
-    );
-  return Number(row?.n ?? 0);
+   return (await twigga.countDraftJournalsForYearTwigga(ctx, financialYearId)) as number;
 }
 
 export async function closeFinancialYear(db: Db, ctx: Ctx, id: string) {
-  await db
-    .update(financialYears)
-    .set({
-      status: 'closed',
-      updatedBy: ctx.actor.userAccountId,
-      updatedAt: new Date(),
-    })
-    .where(
-      and(
-        eq(financialYears.id, id),
-        eq(financialYears.churchId, ctx.churchId),
-        isNull(financialYears.deletedAt),
-      ),
-    );
+   return (await twigga.closeFinancialYearTwigga(ctx, id)) as any;
 }
 
 export async function getBudget(db: Db, ctx: Ctx, id: string) {
-  const [row] = await db
-    .select()
-    .from(budgets)
-    .where(and(eq(budgets.id, id), eq(budgets.churchId, ctx.churchId), isNull(budgets.deletedAt)))
-    .limit(1);
-  return row ?? null;
+   return (await twigga.getBudgetTwigga(ctx, id)) as any;
 }
 
 function defaultProjectCode(id: string): string {
@@ -827,55 +329,18 @@ function defaultProjectCode(id: string): string {
 }
 
 export async function insertProject(db: Db, ctx: Ctx, body: CreateProjectBody) {
-  const id = newId();
-  await db.insert(projects).values({
-    id,
-    churchId: ctx.churchId,
-    code: body.code ?? defaultProjectCode(id),
-    name: body.name,
-    description: body.description,
-    purpose: body.purpose,
-    contributionPolicy: body.contributionPolicy ?? 'voluntary',
-    organisationalUnitId: body.organisationalUnitId,
-    fundId: body.fundId,
-    budgetId: body.budgetId,
-    ownerPersonId: body.ownerPersonId,
-    targetAmountMinor: body.targetAmountMinor,
-    currency: body.currency ?? 'TZS',
-    status: body.status ?? 'active',
-    startsOn: body.startsOn,
-    endsOn: body.endsOn,
-    createdBy: ctx.actor.userAccountId,
-    updatedBy: ctx.actor.userAccountId,
-  });
-  return id;
+   return (await twigga.insertProjectTwigga(ctx, body)) as any;
 }
 
 export async function listProjectMedia(db: Db, projectId: string) {
-  return db
-    .select()
-    .from(projectMedia)
-    .where(
-      and(eq(projectMedia.projectId, projectId), isNull(projectMedia.deletedAt)),
-    )
-    .orderBy(asc(projectMedia.sortOrder), asc(projectMedia.createdAt));
+   return (await twigga.listProjectMediaTwigga(projectId)) as any;
 }
 
 export async function listProjectMediaForProjects(
   db: Db,
   projectIds: string[],
 ) {
-  if (projectIds.length === 0) return [];
-  return db
-    .select()
-    .from(projectMedia)
-    .where(
-      and(
-        inArray(projectMedia.projectId, projectIds),
-        isNull(projectMedia.deletedAt),
-      ),
-    )
-    .orderBy(asc(projectMedia.sortOrder), asc(projectMedia.createdAt));
+   return (await twigga.listProjectMediaForProjectsTwigga(projectIds)) as any;
 }
 
 /** Replace the full gallery for a project (soft-delete then insert). */
@@ -885,28 +350,7 @@ export async function replaceProjectMedia(
   projectId: string,
   mediaIds: string[],
 ) {
-  const now = new Date();
-  await db
-    .update(projectMedia)
-    .set({
-      deletedAt: now,
-      updatedAt: now,
-      updatedBy: ctx.actor.userAccountId,
-    })
-    .where(
-      and(eq(projectMedia.projectId, projectId), isNull(projectMedia.deletedAt)),
-    );
-
-  for (const [index, mediaAssetId] of mediaIds.entries()) {
-    await db.insert(projectMedia).values({
-      id: newId(),
-      projectId,
-      mediaAssetId,
-      sortOrder: index,
-      createdBy: ctx.actor.userAccountId,
-      updatedBy: ctx.actor.userAccountId,
-    });
-  }
+   return (await twigga.replaceProjectMediaTwigga(ctx, projectId, mediaIds)) as any;
 }
 
 export async function updateProject(
@@ -915,39 +359,7 @@ export async function updateProject(
   id: string,
   body: UpdateProjectBody,
 ) {
-  await db
-    .update(projects)
-    .set({
-      ...(body.name !== undefined ? { name: body.name } : {}),
-      ...(body.code !== undefined ? { code: body.code } : {}),
-      ...(body.description !== undefined ? { description: body.description } : {}),
-      ...(body.purpose !== undefined ? { purpose: body.purpose } : {}),
-      ...(body.contributionPolicy !== undefined
-        ? { contributionPolicy: body.contributionPolicy }
-        : {}),
-      ...(body.organisationalUnitId !== undefined
-        ? { organisationalUnitId: body.organisationalUnitId }
-        : {}),
-      ...(body.fundId !== undefined ? { fundId: body.fundId } : {}),
-      ...(body.budgetId !== undefined ? { budgetId: body.budgetId } : {}),
-      ...(body.ownerPersonId !== undefined ? { ownerPersonId: body.ownerPersonId } : {}),
-      ...(body.targetAmountMinor !== undefined
-        ? { targetAmountMinor: body.targetAmountMinor }
-        : {}),
-      ...(body.currency !== undefined ? { currency: body.currency } : {}),
-      ...(body.status !== undefined ? { status: body.status } : {}),
-      ...(body.startsOn !== undefined ? { startsOn: body.startsOn } : {}),
-      ...(body.endsOn !== undefined ? { endsOn: body.endsOn } : {}),
-      updatedBy: ctx.actor.userAccountId,
-      updatedAt: new Date(),
-    })
-    .where(
-      and(
-        eq(projects.id, id),
-        eq(projects.churchId, ctx.churchId),
-        isNull(projects.deletedAt),
-      ),
-    );
+   return (await twigga.updateProjectTwigga(ctx, id, body)) as any;
 }
 
 export async function setProjectLifecycleStatus(
@@ -965,37 +377,7 @@ export async function setProjectLifecycleStatus(
     accountabilityReport?: string | null;
   },
 ) {
-  await db
-    .update(projects)
-    .set({
-      status,
-      ...(extras?.publishedAt !== undefined ? { publishedAt: extras.publishedAt } : {}),
-      ...(extras?.closedAt !== undefined ? { closedAt: extras.closedAt } : {}),
-      ...(extras?.closedByUserId !== undefined
-        ? { closedByUserId: extras.closedByUserId }
-        : {}),
-      ...(extras?.dispositionToFundId !== undefined
-        ? { dispositionToFundId: extras.dispositionToFundId }
-        : {}),
-      ...(extras?.dispositionNote !== undefined
-        ? { dispositionNote: extras.dispositionNote }
-        : {}),
-      ...(extras?.dispositionJournalId !== undefined
-        ? { dispositionJournalId: extras.dispositionJournalId }
-        : {}),
-      ...(extras?.accountabilityReport !== undefined
-        ? { accountabilityReport: extras.accountabilityReport }
-        : {}),
-      updatedBy: ctx.actor.userAccountId,
-      updatedAt: new Date(),
-    })
-    .where(
-      and(
-        eq(projects.id, id),
-        eq(projects.churchId, ctx.churchId),
-        isNull(projects.deletedAt),
-      ),
-    );
+   return (await twigga.setProjectLifecycleStatusTwigga(ctx, id, status, extras)) as any;
 }
 
 export async function findPendingProjectApproval(
@@ -1003,56 +385,23 @@ export async function findPendingProjectApproval(
   ctx: Ctx,
   projectId: string,
 ) {
-  const [row] = await db
-    .select()
-    .from(approvalRequests)
-    .where(
-      and(
-        eq(approvalRequests.churchId, ctx.churchId),
-        eq(approvalRequests.subjectType, 'project'),
-        eq(approvalRequests.subjectId, projectId),
-        eq(approvalRequests.status, 'pending'),
-        isNull(approvalRequests.deletedAt),
-      ),
-    )
-    .limit(1);
-  return row ?? null;
+   return (await twigga.findPendingProjectApprovalTwigga(ctx, projectId)) as any;
 }
 
 export async function getProject(db: Db, ctx: Ctx, id: string) {
-  const [row] = await db
-    .select()
-    .from(projects)
-    .where(and(eq(projects.id, id), eq(projects.churchId, ctx.churchId), isNull(projects.deletedAt)))
-    .limit(1);
-  return row ?? null;
+   return (await twigga.getProjectTwigga(ctx, id)) as any;
 }
 
 export async function listProjects(db: Db, ctx: Ctx, query: ListProjectsQuery) {
-  const conditions = [eq(projects.churchId, ctx.churchId), isNull(projects.deletedAt)];
-  if (query.status) conditions.push(eq(projects.status, query.status));
-  return db
-    .select()
-    .from(projects)
-    .where(and(...conditions))
-    .orderBy(desc(projects.createdAt))
-    .limit(query.limit);
+   return (await twigga.listProjectsTwigga(ctx, query)) as any;
 }
 
 export async function listProjectAssignments(db: Db, projectId: string) {
-  return db
-    .select()
-    .from(projectAssignments)
-    .where(and(eq(projectAssignments.projectId, projectId), isNull(projectAssignments.deletedAt)))
-    .orderBy(asc(projectAssignments.createdAt));
+   return (await twigga.listProjectAssignmentsTwigga(projectId)) as any;
 }
 
 export async function listProjectContributions(db: Db, projectId: string) {
-  return db
-    .select()
-    .from(projectContributions)
-    .where(and(eq(projectContributions.projectId, projectId), isNull(projectContributions.deletedAt)))
-    .orderBy(desc(projectContributions.contributedOn));
+   return (await twigga.listProjectContributionsTwigga(projectId)) as any;
 }
 
 export async function sumProjectContributionsByStatus(
@@ -1060,62 +409,24 @@ export async function sumProjectContributionsByStatus(
   projectId: string,
   status: 'pending' | 'posted' | 'rejected',
 ) {
-  const [row] = await db
-    .select({
-      total: sql<number>`coalesce(sum(${projectContributions.amountMinor}),0)::bigint`,
-    })
-    .from(projectContributions)
-    .where(
-      and(
-        eq(projectContributions.projectId, projectId),
-        eq(projectContributions.status, status),
-        isNull(projectContributions.deletedAt),
-      ),
-    );
-  return Number(row?.total ?? 0);
+   return (await twigga.sumProjectContributionsByStatusTwigga(projectId, status)) as number;
 }
 
 /** @deprecated Use sumProjectContributionsByStatus(..., 'posted') for income totals. */
 export async function sumProjectContributions(db: Db, projectId: string) {
-  return sumProjectContributionsByStatus(db, projectId, 'posted');
+   return (await twigga.sumProjectContributionsTwigga(projectId)) as number;
 }
 
 export async function sumProjectCommitments(db: Db, projectId: string) {
-  const [row] = await db
-    .select({
-      total: sql<number>`coalesce(sum(${projectCommitments.amountMinor}),0)::bigint`,
-    })
-    .from(projectCommitments)
-    .where(
-      and(
-        eq(projectCommitments.projectId, projectId),
-        sql`${projectCommitments.status} <> 'cancelled'`,
-        isNull(projectCommitments.deletedAt),
-      ),
-    );
-  return Number(row?.total ?? 0);
+   return (await twigga.sumProjectCommitmentsTwigga(projectId)) as number;
 }
 
 export async function listProjectCommitments(db: Db, projectId: string) {
-  return db
-    .select()
-    .from(projectCommitments)
-    .where(
-      and(
-        eq(projectCommitments.projectId, projectId),
-        isNull(projectCommitments.deletedAt),
-      ),
-    )
-    .orderBy(desc(projectCommitments.createdAt));
+   return (await twigga.listProjectCommitmentsTwigga(projectId)) as any;
 }
 
 export async function getProjectCommitment(db: Db, id: string) {
-  const [row] = await db
-    .select()
-    .from(projectCommitments)
-    .where(and(eq(projectCommitments.id, id), isNull(projectCommitments.deletedAt)))
-    .limit(1);
-  return row ?? null;
+   return (await twigga.getProjectCommitmentTwigga(id)) as any;
 }
 
 export async function insertProjectCommitment(
@@ -1124,19 +435,7 @@ export async function insertProjectCommitment(
   projectId: string,
   body: CreateProjectCommitmentBody & { personId: string },
 ) {
-  const id = newId();
-  await db.insert(projectCommitments).values({
-    id,
-    projectId,
-    personId: body.personId,
-    amountMinor: body.amountMinor,
-    currency: body.currency ?? 'TZS',
-    status: 'open',
-    dueOn: body.dueOn,
-    createdBy: ctx.actor.userAccountId,
-    updatedBy: ctx.actor.userAccountId,
-  });
-  return id;
+   return (await twigga.insertProjectCommitmentTwigga(ctx, projectId, body)) as any;
 }
 
 export async function setProjectCommitmentStatus(
@@ -1145,30 +444,11 @@ export async function setProjectCommitmentStatus(
   id: string,
   status: string,
 ) {
-  await db
-    .update(projectCommitments)
-    .set({
-      status,
-      updatedBy: ctx.actor.userAccountId,
-      updatedAt: new Date(),
-    })
-    .where(and(eq(projectCommitments.id, id), isNull(projectCommitments.deletedAt)));
+   return (await twigga.setProjectCommitmentStatusTwigga(ctx, id, status)) as any;
 }
 
 export async function sumPostedAgainstCommitment(db: Db, commitmentId: string) {
-  const [row] = await db
-    .select({
-      total: sql<number>`coalesce(sum(${projectContributions.amountMinor}),0)::bigint`,
-    })
-    .from(projectContributions)
-    .where(
-      and(
-        eq(projectContributions.commitmentId, commitmentId),
-        eq(projectContributions.status, 'posted'),
-        isNull(projectContributions.deletedAt),
-      ),
-    );
-  return Number(row?.total ?? 0);
+   return (await twigga.sumPostedAgainstCommitmentTwigga(commitmentId)) as number;
 }
 
 export async function findAllocatableCommitment(
@@ -1176,20 +456,7 @@ export async function findAllocatableCommitment(
   projectId: string,
   personId: string,
 ) {
-  const [row] = await db
-    .select()
-    .from(projectCommitments)
-    .where(
-      and(
-        eq(projectCommitments.projectId, projectId),
-        eq(projectCommitments.personId, personId),
-        inArray(projectCommitments.status, ['open', 'partial']),
-        isNull(projectCommitments.deletedAt),
-      ),
-    )
-    .orderBy(asc(projectCommitments.createdAt))
-    .limit(1);
-  return row ?? null;
+   return (await twigga.findAllocatableCommitmentTwigga(projectId, personId)) as any;
 }
 
 export async function insertProjectAssignment(
@@ -1198,26 +465,11 @@ export async function insertProjectAssignment(
   projectId: string,
   body: CreateProjectAssignmentBody,
 ) {
-  const id = newId();
-  await db.insert(projectAssignments).values({
-    id,
-    projectId,
-    personId: body.personId,
-    role: body.role,
-    status: body.status ?? 'active',
-    createdBy: ctx.actor.userAccountId,
-    updatedBy: ctx.actor.userAccountId,
-  });
-  return id;
+   return (await twigga.insertProjectAssignmentTwigga(ctx, projectId, body)) as any;
 }
 
 export async function getProjectAssignment(db: Db, id: string) {
-  const [row] = await db
-    .select()
-    .from(projectAssignments)
-    .where(and(eq(projectAssignments.id, id), isNull(projectAssignments.deletedAt)))
-    .limit(1);
-  return row ?? null;
+   return (await twigga.getProjectAssignmentTwigga(id)) as any;
 }
 
 export async function insertProjectContribution(
@@ -1226,32 +478,11 @@ export async function insertProjectContribution(
   projectId: string,
   body: CreateProjectContributionBody,
 ) {
-  const id = newId();
-  await db.insert(projectContributions).values({
-    id,
-    projectId,
-    personId: body.personId,
-    commitmentId: body.commitmentId,
-    amountMinor: body.amountMinor,
-    currency: body.currency ?? 'TZS',
-    contributedOn: body.contributedOn,
-    status: 'pending',
-    paymentReference: body.paymentReference,
-    paymentMethod: body.paymentMethod,
-    recordedByUserId: ctx.actor.userAccountId,
-    createdBy: ctx.actor.userAccountId,
-    updatedBy: ctx.actor.userAccountId,
-  });
-  return id;
+   return (await twigga.insertProjectContributionTwigga(ctx, projectId, body)) as any;
 }
 
 export async function getProjectContribution(db: Db, id: string) {
-  const [row] = await db
-    .select()
-    .from(projectContributions)
-    .where(and(eq(projectContributions.id, id), isNull(projectContributions.deletedAt)))
-    .limit(1);
-  return row ?? null;
+   return (await twigga.getProjectContributionTwigga(id)) as any;
 }
 
 export async function getProjectContributionInChurch(
@@ -1259,22 +490,7 @@ export async function getProjectContributionInChurch(
   ctx: Ctx,
   id: string,
 ) {
-  const [row] = await db
-    .select({
-      contribution: projectContributions,
-      churchId: projects.churchId,
-    })
-    .from(projectContributions)
-    .innerJoin(projects, eq(projects.id, projectContributions.projectId))
-    .where(
-      and(
-        eq(projectContributions.id, id),
-        eq(projects.churchId, ctx.churchId),
-        isNull(projectContributions.deletedAt),
-      ),
-    )
-    .limit(1);
-  return row?.contribution ?? null;
+   return (await twigga.getProjectContributionInChurchTwigga(ctx, id)) as any;
 }
 
 export async function markProjectContributionPosted(
@@ -1284,18 +500,7 @@ export async function markProjectContributionPosted(
   journalId: string,
   commitmentId: string | null,
 ) {
-  await db
-    .update(projectContributions)
-    .set({
-      status: 'posted',
-      journalId,
-      commitmentId: commitmentId ?? undefined,
-      verifiedByUserId: ctx.actor.userAccountId,
-      verifiedAt: new Date(),
-      updatedBy: ctx.actor.userAccountId,
-      updatedAt: new Date(),
-    })
-    .where(and(eq(projectContributions.id, id), isNull(projectContributions.deletedAt)));
+   return (await twigga.markProjectContributionPostedTwigga(ctx, id, journalId, commitmentId)) as any;
 }
 
 export async function markProjectContributionRejected(
@@ -1304,17 +509,7 @@ export async function markProjectContributionRejected(
   id: string,
   reason: string,
 ) {
-  await db
-    .update(projectContributions)
-    .set({
-      status: 'rejected',
-      rejectedReason: reason,
-      verifiedByUserId: ctx.actor.userAccountId,
-      verifiedAt: new Date(),
-      updatedBy: ctx.actor.userAccountId,
-      updatedAt: new Date(),
-    })
-    .where(and(eq(projectContributions.id, id), isNull(projectContributions.deletedAt)));
+   return (await twigga.markProjectContributionRejectedTwigga(ctx, id, reason)) as any;
 }
 
 export async function linkProjectContributionCommitment(
@@ -1323,14 +518,7 @@ export async function linkProjectContributionCommitment(
   id: string,
   commitmentId: string,
 ) {
-  await db
-    .update(projectContributions)
-    .set({
-      commitmentId,
-      updatedBy: ctx.actor.userAccountId,
-      updatedAt: new Date(),
-    })
-    .where(and(eq(projectContributions.id, id), isNull(projectContributions.deletedAt)));
+   return (await twigga.linkProjectContributionCommitmentTwigga(ctx, id, commitmentId)) as any;
 }
 
 export async function insertProjectInterest(
@@ -1340,59 +528,15 @@ export async function insertProjectInterest(
   personId: string,
   body: ExpressProjectInterestBody,
 ) {
-  const id = newId();
-  await db.insert(projectInterestRequests).values({
-    id,
-    projectId,
-    personId,
-    note: body.note,
-    status: 'pending',
-    createdBy: ctx.actor.userAccountId,
-    updatedBy: ctx.actor.userAccountId,
-  });
-  return id;
+   return (await twigga.insertProjectInterestTwigga(ctx, projectId, personId, body)) as any;
 }
 
 export async function getProjectInterest(db: Db, ctx: Ctx, id: string) {
-  const [row] = await db
-    .select({
-      id: projectInterestRequests.id,
-      projectId: projectInterestRequests.projectId,
-      personId: projectInterestRequests.personId,
-      note: projectInterestRequests.note,
-      status: projectInterestRequests.status,
-      decidedByUserId: projectInterestRequests.decidedByUserId,
-      decidedAt: projectInterestRequests.decidedAt,
-      decisionNote: projectInterestRequests.decisionNote,
-      resultingAssignmentId: projectInterestRequests.resultingAssignmentId,
-      createdAt: projectInterestRequests.createdAt,
-      churchId: projects.churchId,
-    })
-    .from(projectInterestRequests)
-    .innerJoin(projects, eq(projects.id, projectInterestRequests.projectId))
-    .where(
-      and(
-        eq(projectInterestRequests.id, id),
-        eq(projects.churchId, ctx.churchId),
-        isNull(projectInterestRequests.deletedAt),
-      ),
-    )
-    .limit(1);
-  return row ?? null;
+   return (await twigga.getProjectInterestTwigga(ctx, id)) as any;
 }
 
 export async function listProjectInterests(db: Db, projectId: string, status = 'pending') {
-  return db
-    .select()
-    .from(projectInterestRequests)
-    .where(
-      and(
-        eq(projectInterestRequests.projectId, projectId),
-        eq(projectInterestRequests.status, status),
-        isNull(projectInterestRequests.deletedAt),
-      ),
-    )
-    .orderBy(desc(projectInterestRequests.createdAt));
+   return (await twigga.listProjectInterestsTwigga(projectId, status)) as any;
 }
 
 export async function findPendingProjectInterest(
@@ -1400,19 +544,7 @@ export async function findPendingProjectInterest(
   projectId: string,
   personId: string,
 ) {
-  const [row] = await db
-    .select()
-    .from(projectInterestRequests)
-    .where(
-      and(
-        eq(projectInterestRequests.projectId, projectId),
-        eq(projectInterestRequests.personId, personId),
-        eq(projectInterestRequests.status, 'pending'),
-        isNull(projectInterestRequests.deletedAt),
-      ),
-    )
-    .limit(1);
-  return row ?? null;
+   return (await twigga.findPendingProjectInterestTwigga(projectId, personId)) as any;
 }
 
 export async function decideProjectInterestRow(
@@ -1423,18 +555,7 @@ export async function decideProjectInterestRow(
   decisionNote: string | undefined,
   resultingAssignmentId?: string,
 ) {
-  await db
-    .update(projectInterestRequests)
-    .set({
-      status,
-      decisionNote,
-      decidedByUserId: ctx.actor.userAccountId,
-      decidedAt: new Date(),
-      resultingAssignmentId,
-      updatedBy: ctx.actor.userAccountId,
-      updatedAt: new Date(),
-    })
-    .where(eq(projectInterestRequests.id, id));
+   return (await twigga.decideProjectInterestRowTwigga(ctx, id, status, decisionNote, resultingAssignmentId)) as any;
 }
 
 export async function listAccountTransfers(
@@ -1442,32 +563,11 @@ export async function listAccountTransfers(
   ctx: Ctx,
   query: ListAccountTransfersQuery,
 ) {
-  const conditions = [
-    eq(accountTransfers.churchId, ctx.churchId),
-    isNull(accountTransfers.deletedAt),
-  ];
-  if (query.status) conditions.push(eq(accountTransfers.status, query.status));
-  return db
-    .select()
-    .from(accountTransfers)
-    .where(and(...conditions))
-    .orderBy(desc(accountTransfers.transferDate), desc(accountTransfers.createdAt))
-    .limit(query.limit);
+   return (await twigga.listAccountTransfersTwigga(ctx, query)) as any;
 }
 
 export async function getAccountTransfer(db: Db, ctx: Ctx, id: string) {
-  const [row] = await db
-    .select()
-    .from(accountTransfers)
-    .where(
-      and(
-        eq(accountTransfers.id, id),
-        eq(accountTransfers.churchId, ctx.churchId),
-        isNull(accountTransfers.deletedAt),
-      ),
-    )
-    .limit(1);
-  return row ?? null;
+   return (await twigga.getAccountTransferTwigga(ctx, id)) as any;
 }
 
 export async function insertAccountTransfer(
@@ -1476,23 +576,7 @@ export async function insertAccountTransfer(
   body: CreateAccountTransferBody,
   journalId: string,
 ) {
-  const id = newId();
-  await db.insert(accountTransfers).values({
-    id,
-    churchId: ctx.churchId,
-    fromFinancialAccountId: body.fromFinancialAccountId,
-    toFinancialAccountId: body.toFinancialAccountId,
-    amountMinor: body.amountMinor,
-    currency: body.currency ?? 'TZS',
-    transferDate: body.transferDate,
-    memo: body.memo,
-    reference: body.reference,
-    journalId,
-    status: 'posted',
-    createdBy: ctx.actor.userAccountId,
-    updatedBy: ctx.actor.userAccountId,
-  });
-  return id;
+   return (await twigga.insertAccountTransferTwigga(ctx, body, journalId)) as any;
 }
 
 export async function listAccountReconciliations(
@@ -1500,39 +584,11 @@ export async function listAccountReconciliations(
   ctx: Ctx,
   query: ListAccountReconciliationsQuery,
 ) {
-  const conditions = [
-    eq(accountReconciliations.churchId, ctx.churchId),
-    isNull(accountReconciliations.deletedAt),
-  ];
-  if (query.financialAccountId) {
-    conditions.push(
-      eq(accountReconciliations.financialAccountId, query.financialAccountId),
-    );
-  }
-  if (query.status) {
-    conditions.push(eq(accountReconciliations.status, query.status));
-  }
-  return db
-    .select()
-    .from(accountReconciliations)
-    .where(and(...conditions))
-    .orderBy(desc(accountReconciliations.statementDate), desc(accountReconciliations.createdAt))
-    .limit(query.limit);
+   return (await twigga.listAccountReconciliationsTwigga(ctx, query)) as any;
 }
 
 export async function getAccountReconciliation(db: Db, ctx: Ctx, id: string) {
-  const [row] = await db
-    .select()
-    .from(accountReconciliations)
-    .where(
-      and(
-        eq(accountReconciliations.id, id),
-        eq(accountReconciliations.churchId, ctx.churchId),
-        isNull(accountReconciliations.deletedAt),
-      ),
-    )
-    .limit(1);
-  return row ?? null;
+   return (await twigga.getAccountReconciliationTwigga(ctx, id)) as any;
 }
 
 export async function findOpenAccountReconciliation(
@@ -1540,19 +596,7 @@ export async function findOpenAccountReconciliation(
   ctx: Ctx,
   financialAccountId: string,
 ) {
-  const [row] = await db
-    .select()
-    .from(accountReconciliations)
-    .where(
-      and(
-        eq(accountReconciliations.churchId, ctx.churchId),
-        eq(accountReconciliations.financialAccountId, financialAccountId),
-        eq(accountReconciliations.status, 'open'),
-        isNull(accountReconciliations.deletedAt),
-      ),
-    )
-    .limit(1);
-  return row ?? null;
+   return (await twigga.findOpenAccountReconciliationTwigga(ctx, financialAccountId)) as any;
 }
 
 export async function findLatestCompletedReconciliation(
@@ -1560,20 +604,7 @@ export async function findLatestCompletedReconciliation(
   ctx: Ctx,
   financialAccountId: string,
 ) {
-  const [row] = await db
-    .select()
-    .from(accountReconciliations)
-    .where(
-      and(
-        eq(accountReconciliations.churchId, ctx.churchId),
-        eq(accountReconciliations.financialAccountId, financialAccountId),
-        eq(accountReconciliations.status, 'completed'),
-        isNull(accountReconciliations.deletedAt),
-      ),
-    )
-    .orderBy(desc(accountReconciliations.statementDate), desc(accountReconciliations.completedAt))
-    .limit(1);
-  return row ?? null;
+   return (await twigga.findLatestCompletedReconciliationTwigga(ctx, financialAccountId)) as any;
 }
 
 export async function insertAccountReconciliation(
@@ -1583,21 +614,7 @@ export async function insertAccountReconciliation(
   beginningBalanceMinor: number,
   currency: string,
 ) {
-  const id = newId();
-  await db.insert(accountReconciliations).values({
-    id,
-    churchId: ctx.churchId,
-    financialAccountId: body.financialAccountId,
-    statementDate: body.statementDate,
-    statementBalanceMinor: body.statementBalanceMinor,
-    beginningBalanceMinor,
-    currency,
-    status: 'open',
-    note: body.note,
-    createdBy: ctx.actor.userAccountId,
-    updatedBy: ctx.actor.userAccountId,
-  });
-  return id;
+   return (await twigga.insertAccountReconciliationTwigga(ctx, body, beginningBalanceMinor, currency)) as any;
 }
 
 export async function markReconciliationCompleted(
@@ -1605,21 +622,7 @@ export async function markReconciliationCompleted(
   ctx: Ctx,
   id: string,
 ) {
-  await db
-    .update(accountReconciliations)
-    .set({
-      status: 'completed',
-      completedAt: new Date(),
-      completedBy: ctx.actor.userAccountId,
-      updatedBy: ctx.actor.userAccountId,
-      updatedAt: new Date(),
-    })
-    .where(
-      and(
-        eq(accountReconciliations.id, id),
-        eq(accountReconciliations.churchId, ctx.churchId),
-      ),
-    );
+   return (await twigga.markReconciliationCompletedTwigga(ctx, id)) as any;
 }
 
 export async function markReconciliationCancelled(
@@ -1627,30 +630,14 @@ export async function markReconciliationCancelled(
   ctx: Ctx,
   id: string,
 ) {
-  await db
-    .update(accountReconciliations)
-    .set({
-      status: 'cancelled',
-      updatedBy: ctx.actor.userAccountId,
-      updatedAt: new Date(),
-    })
-    .where(
-      and(
-        eq(accountReconciliations.id, id),
-        eq(accountReconciliations.churchId, ctx.churchId),
-      ),
-    );
+   return (await twigga.markReconciliationCancelledTwigga(ctx, id)) as any;
 }
 
 export async function listClearedJournalLineIds(
   db: Db,
   reconciliationId: string,
 ) {
-  const rows = await db
-    .select({ journalLineId: accountReconciliationClears.journalLineId })
-    .from(accountReconciliationClears)
-    .where(eq(accountReconciliationClears.reconciliationId, reconciliationId));
-  return rows.map((r) => r.journalLineId);
+   return (await twigga.listClearedJournalLineIdsTwigga(reconciliationId)) as string[];
 }
 
 export async function replaceReconciliationClears(
@@ -1659,39 +646,16 @@ export async function replaceReconciliationClears(
   reconciliationId: string,
   journalLineIds: string[],
 ) {
-  await db
-    .delete(accountReconciliationClears)
-    .where(eq(accountReconciliationClears.reconciliationId, reconciliationId));
-  for (const journalLineId of journalLineIds) {
-    await db.insert(accountReconciliationClears).values({
-      id: newId(),
-      churchId: ctx.churchId,
-      reconciliationId,
-      journalLineId,
-      createdBy: ctx.actor.userAccountId,
-    });
-  }
+   return (await twigga.replaceReconciliationClearsTwigga(ctx, reconciliationId, journalLineIds)) as any;
 }
 
 export async function deleteReconciliationClears(db: Db, reconciliationId: string) {
-  await db
-    .delete(accountReconciliationClears)
-    .where(eq(accountReconciliationClears.reconciliationId, reconciliationId));
+   return (await twigga.deleteReconciliationClearsTwigga(reconciliationId)) as any;
 }
 
 /** Cleared net (debit − credit) for lines on this recon. */
 export async function sumClearedNetMinor(db: Db, reconciliationId: string) {
-  const [row] = await db
-    .select({
-      net: sql<number>`coalesce(sum(${journalLines.debitMinor} - ${journalLines.creditMinor}), 0)::int`,
-    })
-    .from(accountReconciliationClears)
-    .innerJoin(
-      journalLines,
-      eq(journalLines.id, accountReconciliationClears.journalLineId),
-    )
-    .where(eq(accountReconciliationClears.reconciliationId, reconciliationId));
-  return Number(row?.net ?? 0);
+   return (await twigga.sumClearedNetMinorTwigga(null, reconciliationId)) as number;
 }
 
 /**
@@ -1705,53 +669,7 @@ export async function listReconcilableJournalLines(
   statementDate: string,
   currentReconciliationId: string,
 ) {
-  const result = await db.execute(sql`
-    SELECT
-      jl.id AS "id",
-      jl.journal_id AS "journalId",
-      j.entry_number AS "entryNumber",
-      j.journal_date AS "journalDate",
-      jl.debit_minor AS "debitMinor",
-      jl.credit_minor AS "creditMinor",
-      jl.currency AS "currency",
-      jl.memo AS "memo",
-      j.memo AS "journalMemo",
-      EXISTS (
-        SELECT 1 FROM account_reconciliation_clears c
-        WHERE c.journal_line_id = jl.id
-          AND c.reconciliation_id = ${currentReconciliationId}::uuid
-      ) AS "cleared"
-    FROM journal_lines jl
-    JOIN journals j ON j.id = jl.journal_id
-    WHERE j.church_id = ${ctx.churchId}::uuid
-      AND j.status = 'posted'
-      AND j.deleted_at IS NULL
-      AND jl.deleted_at IS NULL
-      AND jl.account_id = ${ledgerAccountId}::uuid
-      AND j.journal_date <= ${statementDate}
-      AND NOT EXISTS (
-        SELECT 1
-        FROM account_reconciliation_clears c
-        JOIN account_reconciliations r ON r.id = c.reconciliation_id
-        WHERE c.journal_line_id = jl.id
-          AND r.status = 'completed'
-          AND r.deleted_at IS NULL
-      )
-    ORDER BY j.journal_date ASC, j.entry_number ASC, jl.id ASC
-    LIMIT 500
-  `);
-  return rowsOf(result).map((r) => ({
-    id: String(r.id),
-    journalId: String(r.journalId),
-    entryNumber: String(r.entryNumber),
-    journalDate: String(r.journalDate),
-    debitMinor: Number(r.debitMinor ?? 0),
-    creditMinor: Number(r.creditMinor ?? 0),
-    currency: String(r.currency ?? 'TZS'),
-    memo: r.memo != null ? String(r.memo) : null,
-    journalMemo: r.journalMemo != null ? String(r.journalMemo) : null,
-    cleared: Boolean(r.cleared),
-  }));
+  return (await twigga.listReconcilableJournalLinesTwigga(ctx, ledgerAccountId, statementDate, currentReconciliationId)) as Array<{ id: string; journalId: string; entryNumber: string; journalDate: string; debitMinor: number; creditMinor: number; currency: string; memo: string | null; journalMemo: string | null; cleared: boolean }>;
 }
 
 export async function assertJournalLinesBelongToLedger(
@@ -1761,23 +679,5 @@ export async function assertJournalLinesBelongToLedger(
   journalLineIds: string[],
   statementDate: string,
 ) {
-  if (journalLineIds.length === 0) return;
-  const result = await db.execute(sql`
-    SELECT jl.id AS "id"
-    FROM journal_lines jl
-    JOIN journals j ON j.id = jl.journal_id
-    WHERE j.church_id = ${ctx.churchId}::uuid
-      AND j.status = 'posted'
-      AND j.deleted_at IS NULL
-      AND jl.deleted_at IS NULL
-      AND jl.account_id = ${ledgerAccountId}::uuid
-      AND j.journal_date <= ${statementDate}
-      AND jl.id IN (${sql.join(journalLineIds.map((id) => sql`${id}::uuid`), sql`, `)})
-  `);
-  const found = new Set(rowsOf(result).map((r) => String(r.id)));
-  for (const id of journalLineIds) {
-    if (!found.has(id)) {
-      throw new Error(`INVALID_LINE:${id}`);
-    }
-  }
+   return (await twigga.assertJournalLinesBelongToLedgerTwigga(ctx, ledgerAccountId, journalLineIds, statementDate)) as any;
 }

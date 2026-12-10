@@ -1,25 +1,22 @@
 import { writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import { and, eq, isNull } from 'drizzle-orm';
-
 import { DEFAULT_LOCALE, parseAppLocale } from '@/i18n/config';
 import { fillOutbound, outboundMessages } from '@/i18n/outbound-messages';
-import { getDb } from '@/platform/db/client';
 import { getNotifyAdapter } from '@/platform/notify';
-import { churches, churchSettings } from '@/modules/churches/db-schema';
+import { sendlyConfigured } from '@/platform/notify/sendly-client';
+import { sendSendlyVerification } from '@/platform/notify/sendly-verify';
 import { resolveChurchSettings } from '@/modules/churches/settings-schema';
-import {
-  organisationUsers,
-  people,
-  userAccounts,
-} from '@/modules/people/db-schema';
-import { user as authUser } from './db-schema';
 import { sendOtpEmail } from './otp-email';
 
 export type OtpDeliveryChannel = 'sms' | 'email' | 'sms+email';
 
 export type OtpDeliveryResult =
-  | { ok: true; channel: OtpDeliveryChannel; toMasked: string }
+  | {
+      ok: true;
+      channel: OtpDeliveryChannel;
+      toMasked: string;
+      sendlyVerificationId?: string;
+    }
   | { ok: false; error: string };
 
 let lastDevOtp: { otp: string; at: number } | null = null;
@@ -80,28 +77,14 @@ export async function deliverAuthOtp(input: {
   let baEmail: string | null = null;
 
   if (input.userId) {
-    const db = getDb();
-    const [account] = await db
-      .select({
-        email: userAccounts.email,
-        phoneE164: userAccounts.phoneE164,
-      })
-      .from(userAccounts)
-      .where(and(eq(userAccounts.id, input.userId), isNull(userAccounts.deletedAt)))
-      .limit(1);
-    accountEmail = account?.email ?? null;
-    accountPhone = account?.phoneE164 ?? null;
-
-    const [baUser] = await db
-      .select({
-        phoneNumber: authUser.phoneNumber,
-        email: authUser.email,
-      })
-      .from(authUser)
-      .where(eq(authUser.id, input.userId))
-      .limit(1);
-    baPhone = baUser?.phoneNumber ?? null;
-    baEmail = baUser?.email ?? null;
+    const { findIdentityAccountById } = await import('./identity-twigga');
+      const { getCredentialTwigga } = await import('./credentials-twigga');
+      const account = await findIdentityAccountById(input.userId);
+      const cred = await getCredentialTwigga(input.userId);
+      accountEmail = account?.email ?? cred?.email ?? null;
+      accountPhone = account?.phoneE164 ?? cred?.phoneE164 ?? null;
+      baPhone = cred?.phoneE164 ?? null;
+      baEmail = cred?.email ?? null;
   }
 
   const phone =
@@ -120,6 +103,7 @@ export async function deliverAuthOtp(input: {
   const sent: Array<'sms' | 'email'> = [];
   const masks: string[] = [];
   const errors: string[] = [];
+  let sendlyVerificationId: string | undefined;
 
   const branding = await resolveOtpBranding(input.userId);
   const productName = branding.productName;
@@ -128,18 +112,47 @@ export async function deliverAuthOtp(input: {
   const vars = { product: productName, otp: input.otp };
 
   if (phone) {
-    const notify = getNotifyAdapter();
-    const result = await notify.send({
-      channel: 'sms',
-      to: phone,
-      body: fillOutbound(copy.otpSms, vars),
-      idempotencyKey: `auth-otp-sms:${input.userId ?? phone}:${randomUUID()}`,
-    });
-    if (result.ok) {
-      sent.push('sms');
-      masks.push(maskDestination(phone, 'sms'));
+    const idempotencyKey = `auth-otp-sms:${input.userId ?? phone}:${randomUUID()}`;
+    if (sendlyConfigured()) {
+      const verified = await sendSendlyVerification({
+        to: phone,
+        code: input.otp,
+        locale,
+        idempotencyKey,
+      });
+      if (verified.ok) {
+        sent.push('sms');
+        masks.push(maskDestination(phone, 'sms'));
+        sendlyVerificationId = verified.verificationId;
+      } else {
+        const notify = getNotifyAdapter();
+        const result = await notify.send({
+          channel: 'sms',
+          to: phone,
+          body: fillOutbound(copy.otpSms, vars),
+          idempotencyKey,
+        });
+        if (result.ok) {
+          sent.push('sms');
+          masks.push(maskDestination(phone, 'sms'));
+        } else {
+          errors.push(verified.error || result.error || 'sms_send_failed');
+        }
+      }
     } else {
-      errors.push(result.error || 'sms_send_failed');
+      const notify = getNotifyAdapter();
+      const result = await notify.send({
+        channel: 'sms',
+        to: phone,
+        body: fillOutbound(copy.otpSms, vars),
+        idempotencyKey,
+      });
+      if (result.ok) {
+        sent.push('sms');
+        masks.push(maskDestination(phone, 'sms'));
+      } else {
+        errors.push(result.error || 'sms_send_failed');
+      }
     }
   }
 
@@ -172,6 +185,7 @@ export async function deliverAuthOtp(input: {
     ok: true,
     channel,
     toMasked: masks.join(' · '),
+    sendlyVerificationId,
   };
 }
 
@@ -181,57 +195,48 @@ async function resolveOtpBranding(
   const fallback = { productName: 'Ekklesia', locale: DEFAULT_LOCALE };
   if (!userId) return fallback;
   try {
-    const db = getDb();
-    const [org] = await db
-      .select({
-        churchId: organisationUsers.churchId,
-        personId: organisationUsers.personId,
-      })
-      .from(organisationUsers)
-      .where(
-        and(
-          eq(organisationUsers.userAccountId, userId),
-          eq(organisationUsers.status, 'active'),
-          isNull(organisationUsers.deletedAt),
-        ),
-      )
-      .limit(1);
+    const { findFirstActiveOrganisationForUserTwigga } = await import(
+      '@/modules/people/organisation-users-twigga'
+    );
+    const { getChurchByIdTwigga, getChurchSettingsTwigga } = await import(
+      '@/modules/churches/repository-twigga'
+    );
+    const { getPersonInChurchTwigga } = await import(
+      '@/modules/people/repository-twigga'
+    );
+    const org = await findFirstActiveOrganisationForUserTwigga(userId);
     if (!org?.churchId) return fallback;
-
     let locale = DEFAULT_LOCALE;
     let hasPersonLocale = false;
     if (org.personId) {
-      const [person] = await db
-        .select({ preferredLocale: people.preferredLocale })
-        .from(people)
-        .where(and(eq(people.id, org.personId), isNull(people.deletedAt)))
-        .limit(1);
+      const person = await getPersonInChurchTwigga(
+        {
+          actor: { userAccountId: userId, personId: org.personId },
+          churchId: org.churchId,
+          requestId: 'otp-branding',
+          locale: 'en',
+          permissions: new Set(),
+        },
+        org.personId,
+      );
       if (person?.preferredLocale) {
         locale = parseAppLocale(person.preferredLocale);
         hasPersonLocale = true;
       }
     }
-    if (!hasPersonLocale) {
-      const [church] = await db
-        .select({ defaultLocale: churches.defaultLocale })
-        .from(churches)
-        .where(eq(churches.id, org.churchId))
-        .limit(1);
-      if (church?.defaultLocale) locale = parseAppLocale(church.defaultLocale);
+    const church = await getChurchByIdTwigga(org.churchId);
+    if (!hasPersonLocale && church?.defaultLocale) {
+      locale = parseAppLocale(church.defaultLocale);
     }
-
-    const [row] = await db
-      .select({ settings: churchSettings.settings })
-      .from(churchSettings)
-      .where(
-        and(
-          eq(churchSettings.churchId, org.churchId),
-          isNull(churchSettings.deletedAt),
-        ),
-      )
-      .limit(1);
+    const settings = await getChurchSettingsTwigga({
+      actor: { userAccountId: userId },
+      churchId: org.churchId,
+      requestId: 'otp-branding',
+      locale: 'en',
+      permissions: new Set(),
+    });
     const productName = resolveChurchSettings(
-      (row?.settings as Record<string, unknown> | undefined) ?? {},
+      (settings?.settings as Record<string, unknown> | undefined) ?? {},
     ).branding.productName;
     return { productName, locale };
   } catch {
@@ -245,8 +250,12 @@ async function deliverOtpEmailChannel(
   productName: string,
   locale: string,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  // Real SMTP when configured.
-  if (process.env.AUTH_EMAIL_OTP_STUB === '0') {
+  // Real Sendly/SMTP when configured, or when the stub is explicitly off.
+  if (
+    sendlyConfigured() ||
+    Boolean(process.env.RESEND_API_KEY) ||
+    process.env.AUTH_EMAIL_OTP_STUB === '0'
+  ) {
     return sendOtpEmail({ to: email, otp, productName, locale });
   }
 

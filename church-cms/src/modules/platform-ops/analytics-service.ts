@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import type { PlatformCtx } from '@/platform/auth';
 import { getDb } from '@/platform/db/client';
 import { writePlatformAudit } from '@/platform/audit';
@@ -104,15 +105,15 @@ export async function getAnalyticsReport(
       activeSupportSessions,
     },
     series: {
-      churches_total: seriesChurches.map((r) => ({
+      churches_total: seriesChurches.map((r: any) => ({
         date: String(r.snapshotDate),
         value: r.value,
       })),
-      people_total: seriesPeople.map((r) => ({
+      people_total: seriesPeople.map((r: any) => ({
         date: String(r.snapshotDate),
         value: r.value,
       })),
-      memberships_active: seriesMemberships.map((r) => ({
+      memberships_active: seriesMemberships.map((r: any) => ({
         date: String(r.snapshotDate),
         value: r.value,
       })),

@@ -12,6 +12,12 @@ export {
 } from './require-ctx';
 export { readDevSession } from './dev-session';
 export { resolveSessionClaims } from './resolve-session';
+export {
+  getSessionBackend,
+  setSessionBackendForTests,
+  type RawAuthSession,
+  type SessionBackend,
+} from './session-backend';
 export { findActivePlatformOperator } from './platform-operator';
 export {
   getAuthMe,
@@ -30,9 +36,7 @@ export {
   type ActiveChurchBody,
   type ChangePinBody,
 } from './service';
-export { getAuth, resetAuthForTests } from './better-auth';
 export { userHasAdminDashboardAccess } from './admin-access';
-export { user, session, account, verification, twoFactor } from './db-schema';
 export {
   provisionCredentialAccount,
   updateCredentialPin,

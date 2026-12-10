@@ -25,24 +25,6 @@ export type {
   PastoralSourceKind,
 } from './constants';
 
-export {
-  churchVenues,
-  pastoralContentAudiences,
-  pastoralContentCategories,
-  pastoralContentCommentReports,
-  pastoralContentComments,
-  pastoralContentMedia,
-  pastoralContentMinistryTags,
-  pastoralContentReactions,
-  pastoralContentSeries,
-  pastoralContentTranslations,
-  pastoralContentVersions,
-  pastoralContents,
-  pastoralSeriesItems,
-  pastoralShareEvents,
-  pastoralShareRateLimits,
-  pastoralTemplates,
-} from './db-schema';
 
 export {
   createDraftsFromUploadsBodySchema,
@@ -185,14 +167,6 @@ export type {
   UpsertReflectionBody,
 } from './member-library';
 
-export {
-  memberSpiritualBookmarks,
-  memberSpiritualProgress,
-  memberSpiritualReflections,
-  memberProgrammeEnrolments,
-  pastoralPublicationNotices,
-  pastoralPublicationReads,
-} from './db-schema';
 
 export {
   archiveProgramme,

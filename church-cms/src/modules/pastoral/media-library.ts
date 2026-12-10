@@ -10,7 +10,7 @@ import {
   listMediaAssets,
   updateMediaAsset,
 } from '@/modules/media/repository';
-import { writeMediaBytes } from '@/modules/media/local-store';
+import { getMediaStorage } from '@/modules/media/storage';
 import {
   applyImagePipelineToAsset,
   isProcessableImage,
@@ -144,7 +144,9 @@ export async function uploadPastoralMediaFile(
   const id = newId();
   const ext = extensionForContentType(detected.contentType);
   const storageKey = `${ctx.churchId}/${detected.suggestedKind}/${id}.${ext}`;
-  await writeMediaBytes(storageKey, input.bytes);
+  await getMediaStorage().put(storageKey, input.bytes, {
+    contentType: detected.contentType,
+  });
 
   const baseMetadata: Record<string, unknown> = {
     mediaClass: detected.mediaClass,

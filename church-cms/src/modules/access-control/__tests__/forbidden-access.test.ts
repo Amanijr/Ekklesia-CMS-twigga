@@ -73,12 +73,10 @@ describe('roles cross-tenant static guards', () => {
   });
 
   it('role mutations always load by id + ctx church', () => {
-    const repo = fs.readFileSync(path.join(here, '../repository.ts'), 'utf8');
-    assert.match(repo, /eq\(roles\.churchId, ctx\.churchId\)/);
-    assert.match(
-      repo,
-      /eq\(userRoleAssignments\.churchId, ctx\.churchId\)/,
-    );
+    const repo = fs.readFileSync(path.join(here, '../repository-twigga.ts'), 'utf8');
+    assert.match(repo, /rolesPath\(ctx\.churchId\)/);
+    assert.match(repo, /assignmentsPath\(ctx\.churchId\)/);
+    assert.match(repo, /assertTenantDoc\(ctx/);
   });
 
   it('API routes gate list/create/assign behind withApiHandler', () => {

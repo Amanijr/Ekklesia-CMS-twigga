@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useLoadEffect } from '@/app/_ekklesia/session';
 import {
   EmptyState,
@@ -31,6 +31,13 @@ type Overview = {
     provider: string;
     configured: boolean;
     testRecipients: string | null;
+    sendlyBalance?: {
+      available: string;
+      held: string;
+      currency: string;
+      livemode: boolean;
+      lowBalanceThreshold: string | null;
+    } | null;
   };
   last24h: {
     jobsByStatus: Record<string, number>;
@@ -71,6 +78,13 @@ export function MessagingClient() {
   }, []);
 
   useLoadEffect(load);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      void load();
+    }, 30_000);
+    return () => window.clearInterval(timer);
+  }, [load]);
 
   const jobs = data?.last24h.jobsByStatus ?? {};
   const deliveries = data?.last24h.deliveriesByStatus ?? {};
@@ -141,6 +155,17 @@ export function MessagingClient() {
                 data.notify.configured ? 'Configured' : 'Stub / not configured'
               }
             />
+            {data.notify.sendlyBalance ? (
+              <Metric
+                label="Sendly balance"
+                value={`${data.notify.sendlyBalance.available} ${data.notify.sendlyBalance.currency}`}
+                icon="globe"
+                tone="sage"
+                hint={`Held ${data.notify.sendlyBalance.held} · ${
+                  data.notify.sendlyBalance.livemode ? 'Live' : 'Test'
+                }`}
+              />
+            ) : null}
           </>
         )}
       </div>

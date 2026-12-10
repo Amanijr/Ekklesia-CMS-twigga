@@ -1,15 +1,6 @@
-import { and, asc, count, eq, gte, isNull } from 'drizzle-orm';
 import type { Ctx } from '@/platform/auth';
-import { getDb } from '@/platform/db/client';
 import { newId } from '@/platform/db/ids';
-import { people } from '@/modules/people/db-schema';
 import { forbidden, notFound, rateLimited } from '@/platform/errors';
-import {
-  memberPostComments,
-  memberPostReactions,
-  memberPostReports,
-  memberPosts,
-} from './db-schema';
 import { requirePersonId } from './policies';
 import type {
   CreateMemberPostCommentBody,
@@ -20,21 +11,11 @@ import type {
 const MAX_COMMENTS = 30;
 
 async function assertPublishedPost(ctx: Ctx, postId: string) {
-  const db = getDb();
-  const [row] = await db
-    .select()
-    .from(memberPosts)
-    .where(
-      and(
-        eq(memberPosts.id, postId),
-        eq(memberPosts.churchId, ctx.churchId),
-        eq(memberPosts.status, 'published'),
-        isNull(memberPosts.deletedAt),
-      ),
-    )
-    .limit(1);
-  if (!row) throw notFound();
-  return row;
+  
+    const { getPublishedMemberPostTwigga } = await import('./engagement-twigga');
+    const row = await getPublishedMemberPostTwigga(ctx, postId);
+    if (!row) throw notFound();
+    return row;
 }
 
 export async function setMemberPostReaction(
@@ -44,66 +25,41 @@ export async function setMemberPostReaction(
 ) {
   const personId = requirePersonId(ctx);
   await assertPublishedPost(ctx, postId);
-  const db = getDb();
-
-  // Include soft-deleted rows so re-react restores instead of unique-index failing.
-  const [existing] = await db
-    .select()
-    .from(memberPostReactions)
-    .where(
-      and(
-        eq(memberPostReactions.churchId, ctx.churchId),
-        eq(memberPostReactions.postId, postId),
-        eq(memberPostReactions.personId, personId),
-      ),
-    )
-    .limit(1);
-
-  if (existing) {
-    await db
-      .update(memberPostReactions)
-      .set({
-        reactionCode: body.reactionCode,
-        deletedAt: null,
-        updatedBy: ctx.actor.userAccountId,
-        updatedAt: new Date(),
-      })
-      .where(eq(memberPostReactions.id, existing.id));
-  } else {
-    await db.insert(memberPostReactions).values({
-      id: newId(),
+  
+    const tw = await import('./engagement-twigga');
+    const existing = await tw.findMemberPostReactionTwigga(ctx, postId, personId);
+    const now = new Date().toISOString();
+    await tw.saveMemberPostReactionTwigga(ctx, {
+      ...(existing ?? {}),
+      id: `${postId}_${personId}`,
       churchId: ctx.churchId,
       postId,
       personId,
       reactionCode: body.reactionCode,
-      createdBy: ctx.actor.userAccountId,
+      deletedAt: null,
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+      createdBy: existing?.createdBy ?? ctx.actor.userAccountId,
       updatedBy: ctx.actor.userAccountId,
     });
-  }
-
-  return getMemberPostEngagement(ctx, postId);
+    return getMemberPostEngagement(ctx, postId);
 }
 
 export async function clearMemberPostReaction(ctx: Ctx, postId: string) {
   const personId = requirePersonId(ctx);
   await assertPublishedPost(ctx, postId);
-  const db = getDb();
-  await db
-    .update(memberPostReactions)
-    .set({
-      deletedAt: new Date(),
-      updatedBy: ctx.actor.userAccountId,
-      updatedAt: new Date(),
-    })
-    .where(
-      and(
-        eq(memberPostReactions.churchId, ctx.churchId),
-        eq(memberPostReactions.postId, postId),
-        eq(memberPostReactions.personId, personId),
-        isNull(memberPostReactions.deletedAt),
-      ),
-    );
-  return getMemberPostEngagement(ctx, postId);
+  
+    const tw = await import('./engagement-twigga');
+    const existing = await tw.findMemberPostReactionTwigga(ctx, postId, personId);
+    if (existing && !existing.deletedAt) {
+      await tw.saveMemberPostReactionTwigga(ctx, {
+        ...existing,
+        deletedAt: new Date().toISOString(),
+        updatedBy: ctx.actor.userAccountId,
+        updatedAt: new Date().toISOString(),
+      });
+    }
+    return getMemberPostEngagement(ctx, postId);
 }
 
 export async function createMemberPostComment(
@@ -113,57 +69,47 @@ export async function createMemberPostComment(
 ) {
   const personId = requirePersonId(ctx);
   await assertPublishedPost(ctx, postId);
-  const db = getDb();
-
-  if (body.parentId) {
-    const [parent] = await db
-      .select()
-      .from(memberPostComments)
-      .where(
-        and(
-          eq(memberPostComments.id, body.parentId),
-          eq(memberPostComments.postId, postId),
-          eq(memberPostComments.churchId, ctx.churchId),
-          isNull(memberPostComments.deletedAt),
-        ),
-      )
-      .limit(1);
-    if (!parent) throw notFound();
-    if (parent.parentId) {
-      throw forbidden('Only one reply level is allowed.');
+  
+    const tw = await import('./engagement-twigga');
+    if (body.parentId) {
+      const parent = await tw.getMemberPostCommentTwigga(ctx, body.parentId);
+      if (
+        !parent ||
+        parent.deletedAt ||
+        String(parent.postId) !== postId
+      ) {
+        throw notFound();
+      }
+      if (parent.parentId) {
+        throw forbidden('Only one reply level is allowed.');
+      }
     }
-  }
-
-  const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
-  const [today] = await db
-    .select({ total: count() })
-    .from(memberPostComments)
-    .where(
-      and(
-        eq(memberPostComments.churchId, ctx.churchId),
-        eq(memberPostComments.postId, postId),
-        eq(memberPostComments.personId, personId),
-        gte(memberPostComments.createdAt, since),
-        isNull(memberPostComments.deletedAt),
-      ),
+    const since = Date.now() - 24 * 60 * 60 * 1000;
+    const today = (await tw.listMemberPostCommentsTwigga(ctx, postId)).filter(
+      (c) =>
+        !c.deletedAt &&
+        String(c.personId) === personId &&
+        new Date(String(c.createdAt)).getTime() >= since,
     );
-  if (Number(today?.total ?? 0) >= MAX_COMMENTS) {
-    throw rateLimited('Comment limit reached for this post.');
-  }
-
-  await db.insert(memberPostComments).values({
-    id: newId(),
-    churchId: ctx.churchId,
-    postId,
-    personId,
-    parentId: body.parentId ?? null,
-    body: body.body.trim(),
-    status: 'visible',
-    createdBy: ctx.actor.userAccountId,
-    updatedBy: ctx.actor.userAccountId,
-  });
-
-  return getMemberPostEngagement(ctx, postId);
+    if (today.length >= MAX_COMMENTS) {
+      throw rateLimited('Comment limit reached for this post.');
+    }
+    const now = new Date().toISOString();
+    await tw.saveMemberPostCommentTwigga(ctx, {
+      id: newId(),
+      churchId: ctx.churchId,
+      postId,
+      personId,
+      parentId: body.parentId ?? null,
+      body: body.body.trim(),
+      status: 'visible',
+      createdAt: now,
+      updatedAt: now,
+      createdBy: ctx.actor.userAccountId,
+      updatedBy: ctx.actor.userAccountId,
+      deletedAt: null,
+    });
+    return getMemberPostEngagement(ctx, postId);
 }
 
 export async function deleteOwnMemberPostComment(
@@ -173,33 +119,25 @@ export async function deleteOwnMemberPostComment(
 ) {
   const personId = requirePersonId(ctx);
   await assertPublishedPost(ctx, postId);
-  const db = getDb();
-  const [row] = await db
-    .select()
-    .from(memberPostComments)
-    .where(
-      and(
-        eq(memberPostComments.id, commentId),
-        eq(memberPostComments.postId, postId),
-        eq(memberPostComments.churchId, ctx.churchId),
-        eq(memberPostComments.personId, personId),
-        isNull(memberPostComments.deletedAt),
-      ),
-    )
-    .limit(1);
-  if (!row) throw notFound();
-
-  await db
-    .update(memberPostComments)
-    .set({
+  
+    const tw = await import('./engagement-twigga');
+    const row = await tw.getMemberPostCommentTwigga(ctx, commentId);
+    if (
+      !row ||
+      row.deletedAt ||
+      String(row.postId) !== postId ||
+      String(row.personId) !== personId
+    ) {
+      throw notFound();
+    }
+    await tw.saveMemberPostCommentTwigga(ctx, {
+      ...row,
       status: 'removed',
-      deletedAt: new Date(),
+      deletedAt: new Date().toISOString(),
       updatedBy: ctx.actor.userAccountId,
-      updatedAt: new Date(),
-    })
-    .where(eq(memberPostComments.id, commentId));
-
-  return getMemberPostEngagement(ctx, postId);
+      updatedAt: new Date().toISOString(),
+    });
+    return getMemberPostEngagement(ctx, postId);
 }
 
 export async function reportMemberPost(
@@ -209,16 +147,20 @@ export async function reportMemberPost(
 ) {
   const personId = requirePersonId(ctx);
   await assertPublishedPost(ctx, postId);
-  const db = getDb();
-  await db.insert(memberPostReports).values({
+  const { saveMemberPostReportTwigga } = await import('./engagement-twigga');
+  const now = new Date().toISOString();
+  await saveMemberPostReportTwigga(ctx, {
     id: newId(),
     churchId: ctx.churchId,
     postId,
     reporterPersonId: personId,
     reason: body.reason.trim(),
     status: 'open',
+    createdAt: now,
+    updatedAt: now,
     createdBy: ctx.actor.userAccountId,
     updatedBy: ctx.actor.userAccountId,
+    deletedAt: null,
   });
   return { ok: true as const };
 }
@@ -226,65 +168,37 @@ export async function reportMemberPost(
 export async function getMemberPostEngagement(ctx: Ctx, postId: string) {
   const personId = requirePersonId(ctx);
   await assertPublishedPost(ctx, postId);
-  const db = getDb();
-
-  const [totalRow] = await db
-    .select({ total: count() })
-    .from(memberPostReactions)
-    .where(
-      and(
-        eq(memberPostReactions.churchId, ctx.churchId),
-        eq(memberPostReactions.postId, postId),
-        isNull(memberPostReactions.deletedAt),
-      ),
+  const tw = await import('./engagement-twigga');
+  const reactions = await tw.listMemberPostReactionsTwigga(ctx, postId);
+  const mine = reactions.find((r) => String(r.personId) === personId);
+  const comments = (await tw.listMemberPostCommentsTwigga(ctx, postId)).filter(
+    (c) => !c.deletedAt && c.status === 'visible',
+  );
+  const mapped = [];
+  for (const comment of comments) {
+    const displayName = await tw.displayNameForPersonTwigga(
+      ctx,
+      String(comment.personId),
     );
-
-  const [mine] = await db
-    .select()
-    .from(memberPostReactions)
-    .where(
-      and(
-        eq(memberPostReactions.churchId, ctx.churchId),
-        eq(memberPostReactions.postId, postId),
-        eq(memberPostReactions.personId, personId),
-        isNull(memberPostReactions.deletedAt),
-      ),
-    )
-    .limit(1);
-
-  const commentRows = await db
-    .select({
-      comment: memberPostComments,
-      displayName: people.displayName,
-    })
-    .from(memberPostComments)
-    .leftJoin(people, eq(people.id, memberPostComments.personId))
-    .where(
-      and(
-        eq(memberPostComments.churchId, ctx.churchId),
-        eq(memberPostComments.postId, postId),
-        eq(memberPostComments.status, 'visible'),
-        isNull(memberPostComments.deletedAt),
-      ),
-    )
-    .orderBy(asc(memberPostComments.createdAt));
-
+    mapped.push({
+      id: String(comment.id),
+      displayName: displayName ?? 'Member',
+      parentId: typeof comment.parentId === 'string' ? comment.parentId : null,
+      body: String(comment.body ?? ''),
+      status: String(comment.status ?? 'visible'),
+      isMine: String(comment.personId) === personId,
+      createdAt: new Date(String(comment.createdAt)).toISOString(),
+    });
+  }
   return {
     reactionsEnabled: true as const,
     commentsEnabled: true as const,
     repliesEnabled: true as const,
-    reactionTotal: Number(totalRow?.total ?? 0),
-    commentTotal: commentRows.length,
-    myReaction: mine?.reactionCode ?? null,
+    reactionTotal: reactions.length,
+    commentTotal: mapped.length,
+    myReaction:
+      typeof mine?.reactionCode === 'string' ? mine.reactionCode : null,
     showCounts: false as const,
-    comments: commentRows.map(({ comment, displayName }) => ({
-      id: comment.id,
-      displayName: displayName ?? 'Member',
-      parentId: comment.parentId,
-      body: comment.body,
-      status: comment.status,
-      isMine: comment.personId === personId,
-      createdAt: comment.createdAt.toISOString(),
-    })),
+    comments: mapped,
   };
 }

@@ -1,10 +1,6 @@
-import { and, eq, isNull } from 'drizzle-orm';
 import type { Ctx } from '@/platform/auth';
 import { getDb } from '@/platform/db/client';
 import { notFound } from '@/platform/errors';
-import { churches } from '@/modules/churches/db-schema';
-import { events } from '@/modules/events/db-schema';
-import { organisationalUnits } from '@/modules/organisation/db-schema';
 import { mapPastoralToUnifiedPost } from '@/modules/member-home/post-mappers';
 import type { MemberFeedItem } from '@/modules/member-home/feed-types';
 import {
@@ -13,7 +9,6 @@ import {
   mapLinkToMemberMedia,
 } from './member-media-dto';
 import { resolvePastoralLocalizedFields } from './resolve-translation';
-import { churchVenues } from './db-schema';
 import { assertCanReadPastoralContent } from './policies';
 import * as repo from './repository';
 
@@ -73,91 +68,13 @@ export async function getPastoralPreviewDto(
     locale,
   );
 
-  let authoringUnitName: string | null = null;
-  if (row.authoringUnitId) {
-    const [unit] = await db
-      .select({ name: organisationalUnits.name })
-      .from(organisationalUnits)
-      .where(
-        and(
-          eq(organisationalUnits.id, row.authoringUnitId),
-          eq(organisationalUnits.churchId, ctx.churchId),
-          isNull(organisationalUnits.deletedAt),
-        ),
-      )
-      .limit(1);
-    authoringUnitName = unit?.name ?? null;
-  }
-
-  const [church] = await db
-    .select({ name: churches.name })
-    .from(churches)
-    .where(and(eq(churches.id, ctx.churchId), isNull(churches.deletedAt)))
-    .limit(1);
-
-  let eventLink: { id: string; title: string; href: string } | null = null;
-  if (row.eventId) {
-    const [event] = await db
-      .select({ id: events.id, title: events.title })
-      .from(events)
-      .where(
-        and(
-          eq(events.id, row.eventId),
-          eq(events.churchId, ctx.churchId),
-          isNull(events.deletedAt),
-        ),
-      )
-      .limit(1);
-    if (event) {
-      eventLink = {
-        id: event.id,
-        title: event.title,
-        href: `/events/${event.id}`,
-      };
-    }
-  }
-
-  let venueLink: {
-    id: string;
-    name: string;
-    addressLine: string | null;
-  } | null = null;
-  if (row.venueId) {
-    const [venue] = await db
-      .select({
-        id: churchVenues.id,
-        name: churchVenues.name,
-        addressLine: churchVenues.addressLine,
-      })
-      .from(churchVenues)
-      .where(
-        and(
-          eq(churchVenues.id, row.venueId),
-          eq(churchVenues.churchId, ctx.churchId),
-          isNull(churchVenues.deletedAt),
-        ),
-      )
-      .limit(1);
-    if (venue) venueLink = venue;
-  }
-
-  const tagUnitIds = ministryTags.map((t) => t.organisationalUnitId);
-  const tagNames = new Map<string, string>();
-  if (tagUnitIds.length > 0) {
-    const units = await db
-      .select({ id: organisationalUnits.id, name: organisationalUnits.name })
-      .from(organisationalUnits)
-      .where(
-        and(
-          eq(organisationalUnits.churchId, ctx.churchId),
-          isNull(organisationalUnits.deletedAt),
-        ),
-      );
-    for (const u of units) {
-      if (tagUnitIds.includes(u.id)) tagNames.set(u.id, u.name);
-    }
-  }
-
+  const { loadPreviewNamesTwigga } = await import('./studio-twigga');
+  const names = await loadPreviewNamesTwigga(ctx, {
+    authoringUnitId: row.authoringUnitId,
+    eventId: row.eventId,
+    venueId: row.venueId,
+    tagUnitIds: ministryTags.map((t) => t.organisationalUnitId),
+  });
   const post = mapPastoralToUnifiedPost({
     id: row.id,
     contentType: row.contentType,
@@ -179,8 +96,8 @@ export async function getPastoralPreviewDto(
     repliesEnabled: row.repliesEnabled,
     shareEnabled: row.shareEnabled,
     authoringUnitId: row.authoringUnitId,
-    authoringUnitName,
-    churchName: church?.name ?? null,
+    authoringUnitName: names.authoringUnitName,
+    churchName: names.churchName,
     audiences: audiences.map((a) => ({
       audienceType: a.audienceType,
       organisationalUnitId: a.organisationalUnitId,
@@ -194,15 +111,14 @@ export async function getPastoralPreviewDto(
       showCounts: true,
     },
     links: {
-      event: eventLink,
-      venue: venueLink,
-      ministryTags: tagUnitIds.map((id) => ({
-        id,
-        name: tagNames.get(id) ?? id,
+      event: names.event,
+      venue: names.venue,
+      ministryTags: ministryTags.map((t) => ({
+        id: t.organisationalUnitId,
+        name: names.tagNames.get(t.organisationalUnitId) ?? t.organisationalUnitId,
       })),
     },
   });
-
   return {
     ...post,
     body: localized.body,

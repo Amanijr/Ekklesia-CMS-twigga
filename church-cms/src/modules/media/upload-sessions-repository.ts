@@ -1,9 +1,49 @@
-import { and, eq, inArray, isNull, lt } from 'drizzle-orm';
-
 import type { Ctx } from '@/platform/auth';
 import type { Db } from '@/platform/db/client';
-import { newId } from '@/platform/db/ids';
-import { mediaUploadSessions } from './db-schema';
+import * as twiggaSessions from './upload-sessions-twigga';
+
+/** Shape shared by Postgres rows and Twigga-mapped sessions. */
+export type UploadSessionRow = {
+  id: string;
+  churchId: string;
+  createdBy: string;
+  fileName: string;
+  declaredContentType: string;
+  totalBytes: number;
+  chunkBytes: number;
+  chunksTotal: number;
+  chunksReceived: number[];
+  status: string;
+  mediaAssetId: string | null;
+  expiresAt: Date;
+  createdAt: Date;
+  updatedAt: Date;
+  updatedBy: string | null;
+  deletedAt: Date | null;
+};
+
+function fromTwiggaDoc(
+  doc: twiggaSessions.UploadSessionDoc,
+): UploadSessionRow {
+  return {
+    id: doc.id,
+    churchId: doc.churchId,
+    createdBy: doc.createdBy,
+    fileName: doc.fileName,
+    declaredContentType: doc.declaredContentType,
+    totalBytes: doc.totalBytes,
+    chunkBytes: doc.chunkBytes,
+    chunksTotal: doc.chunksTotal,
+    chunksReceived: doc.chunksReceived,
+    status: doc.status,
+    mediaAssetId: doc.mediaAssetId,
+    expiresAt: new Date(doc.expiresAt),
+    createdAt: new Date(doc.createdAt),
+    updatedAt: new Date(doc.updatedAt),
+    updatedBy: doc.updatedBy,
+    deletedAt: doc.deletedAt ? new Date(doc.deletedAt) : null,
+  };
+}
 
 export async function insertUploadSession(
   db: Db,
@@ -17,37 +57,18 @@ export async function insertUploadSession(
     expiresAt: Date;
   },
 ) {
-  const id = newId();
-  await db.insert(mediaUploadSessions).values({
-    id,
-    churchId: ctx.churchId,
-    createdBy: ctx.actor.userAccountId,
-    fileName: input.fileName,
-    declaredContentType: input.declaredContentType,
-    totalBytes: input.totalBytes,
-    chunkBytes: input.chunkBytes,
-    chunksTotal: input.chunksTotal,
-    chunksReceived: [],
-    status: 'open',
-    expiresAt: input.expiresAt,
-    updatedBy: ctx.actor.userAccountId,
-  });
-  return id;
+  
+    return twiggaSessions.insertUploadSessionTwigga(ctx, input);
 }
 
-export async function getUploadSession(db: Db, ctx: Ctx, id: string) {
-  const [row] = await db
-    .select()
-    .from(mediaUploadSessions)
-    .where(
-      and(
-        eq(mediaUploadSessions.id, id),
-        eq(mediaUploadSessions.churchId, ctx.churchId),
-        isNull(mediaUploadSessions.deletedAt),
-      ),
-    )
-    .limit(1);
-  return row ?? null;
+export async function getUploadSession(
+  db: Db,
+  ctx: Ctx,
+  id: string,
+): Promise<UploadSessionRow | null> {
+  
+    const doc = await twiggaSessions.getUploadSessionTwigga(ctx, id);
+    return doc ? fromTwiggaDoc(doc) : null;
 }
 
 export async function markChunkReceived(
@@ -57,22 +78,8 @@ export async function markChunkReceived(
   index: number,
   existing: number[],
 ) {
-  const next = Array.from(new Set([...existing, index])).sort((a, b) => a - b);
-  await db
-    .update(mediaUploadSessions)
-    .set({
-      chunksReceived: next,
-      updatedAt: new Date(),
-      updatedBy: ctx.actor.userAccountId,
-    })
-    .where(
-      and(
-        eq(mediaUploadSessions.id, id),
-        eq(mediaUploadSessions.churchId, ctx.churchId),
-        eq(mediaUploadSessions.status, 'open'),
-      ),
-    );
-  return next;
+  
+    return twiggaSessions.markChunkReceivedTwigga(ctx, id, index, existing);
 }
 
 export async function completeUploadSession(
@@ -81,55 +88,20 @@ export async function completeUploadSession(
   id: string,
   mediaAssetId: string,
 ) {
-  await db
-    .update(mediaUploadSessions)
-    .set({
-      status: 'completed',
-      mediaAssetId,
-      updatedAt: new Date(),
-      updatedBy: ctx.actor.userAccountId,
-    })
-    .where(
-      and(
-        eq(mediaUploadSessions.id, id),
-        eq(mediaUploadSessions.churchId, ctx.churchId),
-      ),
-    );
+  
+    await twiggaSessions.completeUploadSessionTwigga(ctx, id, mediaAssetId);
+    return;
 }
 
 export async function failUploadSession(db: Db, ctx: Ctx, id: string) {
-  await db
-    .update(mediaUploadSessions)
-    .set({
-      status: 'failed',
-      updatedAt: new Date(),
-      updatedBy: ctx.actor.userAccountId,
-    })
-    .where(
-      and(
-        eq(mediaUploadSessions.id, id),
-        eq(mediaUploadSessions.churchId, ctx.churchId),
-      ),
-    );
+  
+    await twiggaSessions.failUploadSessionTwigga(ctx, id);
+    return;
 }
 
 export async function expireOpenSessions(db: Db, ctx: Ctx, now = new Date()) {
-  const expired = await db
-    .update(mediaUploadSessions)
-    .set({
-      status: 'expired',
-      updatedAt: now,
-      updatedBy: ctx.actor.userAccountId,
-    })
-    .where(
-      and(
-        eq(mediaUploadSessions.churchId, ctx.churchId),
-        eq(mediaUploadSessions.status, 'open'),
-        lt(mediaUploadSessions.expiresAt, now),
-      ),
-    )
-    .returning();
-  return expired.map((r) => r.id);
+  
+    return twiggaSessions.expireOpenSessionsTwigga(ctx, now);
 }
 
 export async function listExpiredSessionIds(
@@ -137,16 +109,6 @@ export async function listExpiredSessionIds(
   ctx: Ctx,
   ids: string[],
 ) {
-  if (ids.length === 0) return [] as string[];
-  const rows = await db
-    .select({ id: mediaUploadSessions.id })
-    .from(mediaUploadSessions)
-    .where(
-      and(
-        eq(mediaUploadSessions.churchId, ctx.churchId),
-        inArray(mediaUploadSessions.id, ids),
-        inArray(mediaUploadSessions.status, ['expired', 'failed', 'completed']),
-      ),
-    );
-  return rows.map((r) => r.id);
+  
+    return twiggaSessions.listExpiredSessionIdsTwigga(ctx, ids);
 }

@@ -1,12 +1,3 @@
-export {
-  accounts, financialYears, funds, financialAccounts, financeCategories, journals, journalLines,
-  accountTransfers, accountReconciliations, accountReconciliationClears, offerings, pledges,
-  pledgeApplications, pledgeFollowUps, expenses, budgets, budgetLines, projects,
-  projectMedia, projectAssignments, projectCommitments, projectContributions,
-  projectInterestRequests,
-  approvalRequests, approvalActions, bankStatementImports, bankStatementLines,
-  suppliers, supplierInvoices,
-} from './db-schema';
 export { journalLinesBalance } from './journal-math';
 export {
   PROJECT_STATUSES,

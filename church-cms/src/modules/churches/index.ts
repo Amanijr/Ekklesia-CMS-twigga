@@ -1,4 +1,3 @@
-export { churches, churchSettings } from './db-schema';
 export {
   CHURCH_LOCALES,
   CHURCH_LOGO_MEDIA_SETTING,

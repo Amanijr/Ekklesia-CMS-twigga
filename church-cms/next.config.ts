@@ -14,8 +14,7 @@ const nextConfig: NextConfig = {
       validationLevel: "manual-warning",
     },
   },
-  // pg is Node-only; keep it external so Turbopack/webpack do not try to bundle it.
-  serverExternalPackages: ["pg", "drizzle-orm", "sharp"],
+  serverExternalPackages: ["sharp"],
   // Repo git root is CMS/; app lives in church-cms/. Widen Turbopack roots so
   // parent files (e.g. PRODUCT.md) are not "outside configured roots".
   turbopack: {

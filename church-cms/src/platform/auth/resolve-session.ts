@@ -1,10 +1,6 @@
-import { and, eq, isNull } from 'drizzle-orm';
-
-import { userAccounts } from '@/modules/people/db-schema';
 import { getDb } from '@/platform/db/client';
 import { getEnv } from '@/platform/config';
 import { isUsableUserAccountStatus } from './account-status';
-import { getAuth } from './better-auth';
 import { readDevSession } from './dev-session';
 import type { SessionClaims } from './require-ctx';
 import { userHasAdminDashboardAccess } from './admin-access';
@@ -15,13 +11,14 @@ import {
   serializeScopesByPermission,
 } from './permissions-for-user';
 import { findActivePlatformOperator } from './platform-operator';
+import { getSessionBackend } from './session-backend';
 
 /**
  * Resolve SessionClaims for withApiHandler / withPlatformApiHandler.
- * Prefer Better Auth cookie session; fall back to x-dev-* when ALLOW_DEV_AUTH=1.
+ * Prefer AUTH_PROVIDER session (Better Auth cookie or Twigga CMS session);
+ * fall back to x-dev-* when ALLOW_DEV_AUTH=1.
  *
- * Admin users must complete MFA before a full session exists (BA deletes the
- * pre-MFA session and only sets the session cookie after OTP verify).
+ * Admin users must complete MFA before a full session exists.
  * Platform operators (ADR-0003) may resolve without an active church.
  */
 export async function resolveSessionClaims(
@@ -30,25 +27,25 @@ export async function resolveSessionClaims(
   const env = getEnv();
 
   try {
-    const auth = getAuth();
-    const ba = await auth.api.getSession({ headers: request.headers });
-    if (ba?.user?.id && ba.session) {
-      const userAccountId = ba.user.id;
-      const activeChurchId =
-        (ba.session as { activeChurchId?: string | null }).activeChurchId ??
-        null;
+    const raw = await getSessionBackend().getRawSession(request);
+    if (raw) {
+      const userAccountId = raw.userAccountId;
+      const activeChurchId = raw.activeChurchId;
+      const twoFactorEnabled = raw.twoFactorEnabled;
 
       const db = getDb();
-      const [accountRow] = await db
-        .select({ status: userAccounts.status })
-        .from(userAccounts)
-        .where(
-          and(
-            eq(userAccounts.id, userAccountId),
-            isNull(userAccounts.deletedAt),
-          ),
-        )
-        .limit(1);
+      let accountRow: { status: string; email: string | null } | undefined;
+      const { twiggaGetDocument } = await import('@/platform/twigga/document');
+      const fields = await twiggaGetDocument(
+        'identity/user_accounts',
+        userAccountId,
+      );
+      if (fields && !fields.deletedAt) {
+        accountRow = {
+          status: String(fields.status ?? 'active'),
+          email: typeof fields.email === 'string' ? fields.email : null,
+        };
+      }
       if (!accountRow || !isUsableUserAccountStatus(accountRow.status)) {
         return null;
       }
@@ -59,10 +56,6 @@ export async function resolveSessionClaims(
       if (!activeChurchId && !isPlatformOperator) {
         return null;
       }
-
-      const twoFactorEnabled = Boolean(
-        (ba.user as { twoFactorEnabled?: boolean }).twoFactorEnabled,
-      );
 
       if (isPlatformOperator && !twoFactorEnabled) {
         return null;
@@ -142,7 +135,7 @@ export async function resolveSessionClaims(
         userAccountId,
         activeChurchId,
         personId,
-        email: ba.user.email ?? undefined,
+        email: accountRow.email ?? undefined,
         permissions,
         scopesByPermission,
         actorHouseholdIds,

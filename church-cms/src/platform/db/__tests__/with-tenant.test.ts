@@ -5,25 +5,21 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
 describe('withTenantTx', () => {
-  it('sets app.church_id via setRlsChurchIdSql inside the transaction', () => {
+  it('runs tenant work against the document client', () => {
     const here = dirname(fileURLToPath(import.meta.url));
     const source = readFileSync(join(here, '../with-tenant.ts'), 'utf8');
-    assert.match(source, /setRlsChurchIdSql/);
-    assert.match(source, /\.transaction\(/);
-    assert.match(source, /tx\.execute/);
-    assert.match(source, /getTransactionalDb/);
-    assert.match(source, /shouldUseTenantTransactions/);
+    assert.match(source, /getDb/);
+    assert.match(source, /churchId/);
   });
 
-  it('uses Neon WebSocket pool for hosted transactional RLS', () => {
+  it('does not open a Postgres transaction client', () => {
     const here = dirname(fileURLToPath(import.meta.url));
     const source = readFileSync(
       join(here, '../transactional-client.ts'),
       'utf8',
     );
-    assert.match(source, /neon-serverless/);
-    assert.match(source, /NeonPool/);
-    assert.match(source, /webSocketConstructor/);
-    assert.match(source, /DATABASE_TX_MODE/);
+    assert.equal(source.includes('neon-serverless'), false);
+    assert.equal(source.includes('NeonPool'), false);
+    assert.match(source, /getDb/);
   });
 });

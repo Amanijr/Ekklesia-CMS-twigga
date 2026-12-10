@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import type { PlatformCtx } from '@/platform/auth';
 import { hasPlatformPermission, provisionCredentialAccount } from '@/platform/auth';
 import { getDb } from '@/platform/db/client';
@@ -142,7 +143,7 @@ export async function getOverview(ctx: PlatformCtx) {
     ]);
     pendingApplications = {
       count,
-      items: rows.map((row) => ({
+      items: rows.map((row: any) => ({
         id: row.id,
         officialName: row.officialName,
         status: row.status,
@@ -165,7 +166,7 @@ export async function getOverview(ctx: PlatformCtx) {
     findings: {
       open: findings.open,
       critical: findings.critical,
-      recent: recentOpen.map((f) => ({
+      recent: recentOpen.map((f: any) => ({
         id: f.id,
         severity: f.severity,
         title: f.title,
@@ -201,7 +202,7 @@ export async function listPlatformChurches(
   const db = getDb();
   const rows = await repo.listChurches(db, query);
   return {
-    items: rows.map((r) => ({
+    items: rows.map((r: any) => ({
       id: r.id,
       name: r.name,
       slug: r.slug,
@@ -344,7 +345,7 @@ export async function getPlatformChurch(ctx: PlatformCtx, churchId: string) {
   const { emailByUserAccountId, labelOrDash } = await import('./display-labels');
   const actorEmails = await emailByUserAccountId(
     db,
-    recentAudit.map((r) => r.actorUserId),
+    recentAudit.map((r: any) => r.actorUserId),
   );
 
   let accounts: Array<{
@@ -363,7 +364,7 @@ export async function getPlatformChurch(ctx: PlatformCtx, churchId: string) {
     const rows = await accountsRepo.listTenantAccounts(db, churchId, {
       limit: 50,
     });
-    accounts = rows.map((a) => ({
+    accounts = rows.map((a: any) => ({
       userAccountId: a.userAccountId,
       displayName: a.displayName,
       email: a.email,
@@ -385,14 +386,14 @@ export async function getPlatformChurch(ctx: PlatformCtx, churchId: string) {
     },
     counts,
     accounts,
-    openFindings: findings.map((f) => ({
+    openFindings: findings.map((f: any) => ({
       id: f.id,
       severity: f.severity,
       title: f.title,
       status: f.status,
       lastSeenAt: f.lastSeenAt.toISOString(),
     })),
-    recentAudit: recentAudit.map((row) => ({
+    recentAudit: recentAudit.map((row: any) => ({
       id: row.id,
       action: row.action,
       outcome: row.outcome,
@@ -442,21 +443,21 @@ export async function listPlatformAuditEvents(
   );
   const churchNames = await churchNameById(
     db,
-    items.map((r) => r.churchId),
+    items.map((r: any) => r.churchId),
   );
   const actorEmails = await emailByUserAccountId(
     db,
-    items.map((r) => r.actorUserId),
+    items.map((r: any) => r.actorUserId),
   );
 
   const churchRows = await repo.listChurches(db, { limit: 100 });
-  const churches = churchRows.map((c) => ({ id: c.id, name: c.name }));
+  const churches = churchRows.map((c: any) => ({ id: c.id, name: c.name }));
 
   return {
     scope,
     entityTypes,
     churches,
-    items: items.map((row) => {
+    items: items.map((row: any) => {
       const outcome =
         'outcome' in row && typeof row.outcome === 'string'
           ? row.outcome
@@ -557,8 +558,8 @@ export async function getPlatformAuditEvent(
       createdAt: row.createdAt.toISOString(),
     },
     related: related
-      .filter((r) => r.id !== id)
-      .map((r) => ({
+      .filter((r: any) => r.id !== id)
+      .map((r: any) => ({
         id: r.id,
         action: r.action,
         outcome: r.outcome,
@@ -627,7 +628,7 @@ export async function listSecurityFindings(
   const db = getDb();
   const items = await repo.listFindings(db, query);
   return {
-    items: items.map((f) => ({
+    items: items.map((f: any) => ({
       id: f.id,
       severity: f.severity,
       category: f.category,
@@ -710,7 +711,7 @@ export async function getGrowth(ctx: PlatformCtx, query: GrowthQuery) {
   const series: Record<string, { date: string; value: number }[]> = {};
   for (const key of seriesKeys) {
     const rows = await repo.listMetricSeries(db, key, since);
-    series[key] = rows.map((r) => ({
+    series[key] = rows.map((r: any) => ({
       date: String(r.snapshotDate),
       value: r.value,
     }));
@@ -747,7 +748,7 @@ export async function listOperators(ctx: PlatformCtx) {
   const db = getDb();
   const rows = await repo.listOperators(db);
   return {
-    items: rows.map((r) => ({
+    items: rows.map((r: any) => ({
       id: r.id,
       userAccountId: r.userAccountId,
       email: r.email,
@@ -768,7 +769,7 @@ export async function addOperator(ctx: PlatformCtx, body: AddOperatorBody) {
   }
 
   const existing = await repo.listOperators(db);
-  if (existing.some((o) => o.userAccountId === account.id && o.status === 'active')) {
+  if (existing.some((o: any) => o.userAccountId === account.id && o.status === 'active')) {
     throw conflict('User is already a platform operator');
   }
 
@@ -802,20 +803,20 @@ export async function getAccessSummary(ctx: PlatformCtx) {
     './display-labels'
   );
   const churchNames = await churchNameById(db, [
-    ...summary.roleCounts.map((r) => r.churchId),
-    ...summary.recentPrivilege.map((r) => r.churchId),
+    ...summary.roleCounts.map((r: any) => r.churchId),
+    ...summary.recentPrivilege.map((r: any) => r.churchId),
   ]);
   const actorEmails = await emailByUserAccountId(
     db,
-    summary.recentPrivilege.map((r) => r.actorUserId),
+    summary.recentPrivilege.map((r: any) => r.actorUserId),
   );
   return {
-    roleCounts: summary.roleCounts.map((r) => ({
+    roleCounts: summary.roleCounts.map((r: any) => ({
       churchName: labelOrDash(churchNames, r.churchId),
       roleCode: r.roleCode,
       count: Number(r.n),
     })),
-    recentPrivilege: summary.recentPrivilege.map((r) => ({
+    recentPrivilege: summary.recentPrivilege.map((r: any) => ({
       id: r.id,
       action: r.action,
       actorEmail: labelOrDash(actorEmails, r.actorUserId),

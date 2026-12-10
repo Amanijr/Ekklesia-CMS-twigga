@@ -1,7 +1,5 @@
-import { and, eq, inArray, isNull } from 'drizzle-orm';
 import type { Db } from '@/platform/db/client';
 import type { Ctx } from '@/platform/auth';
-import { mediaAssets } from '@/modules/platform/db-schema';
 import { youtubeEmbedUrl, youtubeThumbnailUrl } from './external-video';
 
 /** Enriched media shape shared by feed + member reader (Phase B1). */
@@ -96,34 +94,23 @@ export async function loadMediaAssetsById(
   const unique = Array.from(new Set(ids.filter(Boolean)));
   const map = new Map<string, AssetRow>();
   if (unique.length === 0) return map;
-  const rows = await db
-    .select({
-      id: mediaAssets.id,
-      contentType: mediaAssets.contentType,
-      kind: mediaAssets.kind,
-      durationSeconds: mediaAssets.durationSeconds,
-      originalFileName: mediaAssets.originalFileName,
-      metadata: mediaAssets.metadata,
-    })
-    .from(mediaAssets)
-    .where(
-      and(
-        eq(mediaAssets.churchId, ctx.churchId),
-        inArray(mediaAssets.id, unique),
-        isNull(mediaAssets.deletedAt),
-      ),
+  
+    const { getMediaAssetTwigga } = await import(
+      '@/modules/media/repository-twigga'
     );
-  for (const row of rows) {
-    map.set(row.id, {
-      id: row.id,
-      contentType: row.contentType,
-      kind: row.kind,
-      durationSeconds: row.durationSeconds,
-      originalFileName: row.originalFileName,
-      metadata: (row.metadata as Record<string, unknown> | null) ?? {},
-    });
-  }
-  return map;
+    for (const id of unique) {
+      const asset = await getMediaAssetTwigga(ctx, id);
+      if (!asset) continue;
+      map.set(asset.id, {
+        id: asset.id,
+        contentType: asset.contentType,
+        kind: asset.kind,
+        durationSeconds: asset.durationSeconds,
+        originalFileName: asset.originalFileName,
+        metadata: asset.metadata ?? {},
+      });
+    }
+    return map;
 }
 
 export function mapLinkToMemberMedia(

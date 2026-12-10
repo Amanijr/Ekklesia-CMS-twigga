@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import type { Ctx } from '@/platform/auth';
 import type { Db } from '@/platform/db/client';
 import { processImageBuffer } from './image-pipeline';
-import { writeMediaBytes } from './local-store';
+import { getMediaStorage } from './storage';
 import * as repo from './repository';
 
 const IMAGE_TYPES = new Set([
@@ -38,7 +38,9 @@ export async function applyImagePipelineToAsset(
       contentType: input.contentType,
     });
 
-    await writeMediaBytes(input.storageKey, result.sanitizedOriginal);
+    await getMediaStorage().put(input.storageKey, result.sanitizedOriginal, {
+      contentType: result.sanitizedContentType,
+    });
     const sha256 = createHash('sha256')
       .update(result.sanitizedOriginal)
       .digest('hex');

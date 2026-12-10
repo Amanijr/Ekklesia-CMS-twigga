@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import type { Ctx } from '@/platform/auth';
 import { getDb } from '@/platform/db/client';
 import { writeAudit } from '@/platform/audit';
@@ -148,10 +149,10 @@ export async function listFinancialAccounts(ctx: Ctx, query: ListFinancialAccoun
   const balances = await repo.accountBalancesFromPosted(
     db,
     ctx,
-    rows.map((r) => r.ledgerAccountId),
+    rows.map((r: any) => r.ledgerAccountId),
   );
   return {
-    data: rows.map((r) =>
+    data: rows.map((r: any) =>
       toFinancialAccountResponse(r, balances.get(r.ledgerAccountId) ?? 0),
     ),
   };
@@ -319,7 +320,7 @@ export async function seedFinanceMakeup(ctx: Ctx) {
   const created: string[] = [];
 
   async function ensureFund(code: string, name: string, fundType: 'unrestricted' | 'restricted' | 'designated') {
-    const existing = (await repo.listFunds(db, ctx)).find((f) => f.code === code);
+    const existing = (await repo.listFunds(db, ctx)).find((f: any) => f.code === code);
     if (existing) return existing.id;
     const id = await repo.insertFund(db, ctx, { code, name, fundType });
     created.push(`fund:${code}`);
@@ -330,7 +331,7 @@ export async function seedFinanceMakeup(ctx: Ctx) {
     name: string,
     accountType: 'asset' | 'liability' | 'equity' | 'income' | 'expense',
   ) {
-    const existing = (await repo.listAccounts(db, ctx)).find((a) => a.code === code);
+    const existing = (await repo.listAccounts(db, ctx)).find((a: any) => a.code === code);
     if (existing) return existing.id;
     const id = await repo.insertAccount(db, ctx, { code, name, accountType });
     created.push(`account:${code}`);
@@ -352,7 +353,7 @@ export async function seedFinanceMakeup(ctx: Ctx) {
   const aidExpId = await ensureAccount('5200', 'Benevolence / aid expense', 'expense');
 
   async function ensureFa(code: string, name: string, kind: 'bank' | 'cash' | 'mobile_money', ledgerAccountId: string) {
-    const existing = (await repo.listFinancialAccounts(db, ctx, { limit: 200 })).find((f) => f.code === code);
+    const existing = (await repo.listFinancialAccounts(db, ctx, { limit: 200 })).find((f: any) => f.code === code);
     if (existing) return existing.id;
     const id = await repo.insertFinancialAccount(db, ctx, {
       code,
@@ -376,7 +377,7 @@ export async function seedFinanceMakeup(ctx: Ctx) {
     defaultFundId?: string,
   ) {
     const existing = (await repo.listFinanceCategories(db, ctx, { limit: 200, kind })).find(
-      (c) => c.code === code,
+      (c: any) => c.code === code,
     );
     if (existing) return existing.id;
     const id = await repo.insertFinanceCategory(db, ctx, {
@@ -421,7 +422,7 @@ export async function seedFinanceMakeup(ctx: Ctx) {
     created,
     funds: (await repo.listFunds(db, ctx)).map(toFundResponse),
     accounts: (await repo.listAccounts(db, ctx)).map(toAccountResponse),
-    financialAccounts: (await repo.listFinancialAccounts(db, ctx, { limit: 200 })).map((r) =>
+    financialAccounts: (await repo.listFinancialAccounts(db, ctx, { limit: 200 })).map((r: any) =>
       toFinancialAccountResponse(r),
     ),
     categories: (await repo.listFinanceCategories(db, ctx, { limit: 200 })).map(toFinanceCategoryResponse),
@@ -451,16 +452,16 @@ export async function getFinanceOverview(ctx: Ctx, query: FinanceOverviewQuery =
   const balances = await repo.accountBalancesFromPosted(
     db,
     ctx,
-    fas.map((f) => f.ledgerAccountId),
+    fas.map((f: any) => f.ledgerAccountId),
   );
-  const financialAccounts = fas.map((f) =>
+  const financialAccounts = fas.map((f: any) =>
     toFinancialAccountResponse(f, balances.get(f.ledgerAccountId) ?? 0),
   );
-  const cashPositionMinor = financialAccounts.reduce((s, f) => s + (f.balanceMinor ?? 0), 0);
+  const cashPositionMinor = financialAccounts.reduce((s: any, f: any) => s + (f.balanceMinor ?? 0), 0);
   const funds = (await repo.listFunds(db, ctx)).map(toFundResponse);
   const unpaid = await repo.listUnpaidPledges(db, ctx, { limit: 50 });
   const unpaidWithApplied = await Promise.all(
-    unpaid.map(async (p) => {
+    unpaid.map(async (p: any) => {
       const applied = await repo.sumPledgeApplications(db, p.id);
       return toPledgeResponse(p, applied);
     }),
@@ -553,7 +554,7 @@ export async function listOfferings(ctx: Ctx, query: ListOfferingsQuery) {
   }
   const names = await resolveChurchUserNames(db, ctx.churchId, userIds);
   return {
-    data: rows.map((row) => mapOffering(ctx, row, names)),
+    data: rows.map((row: any) => mapOffering(ctx, row, names)),
   };
 }
 
@@ -964,7 +965,7 @@ export async function listMyGifts(ctx: Ctx, query: ListMyGiftsQuery) {
     personId,
     query.limit,
   );
-  const mapped = rows.map((r) =>
+  const mapped = rows.map((r: any) =>
     toMemberGiftResponse(r.offering, {
       code: r.categoryCode,
       name: r.categoryName,
@@ -972,9 +973,9 @@ export async function listMyGifts(ctx: Ctx, query: ListMyGiftsQuery) {
   );
   const data =
     query.kind === 'tithe'
-      ? mapped.filter((g) => g.isTithe)
+      ? mapped.filter((g: any) => g.isTithe)
       : query.kind === 'other'
-        ? mapped.filter((g) => !g.isTithe)
+        ? mapped.filter((g: any) => !g.isTithe)
         : mapped;
   return { data };
 }
@@ -1076,7 +1077,7 @@ export async function listUnpaidPledges(ctx: Ctx, query: ListUnpaidPledgesQuery)
   }
   const rows = await repo.listUnpaidPledges(db, ctx, { ...query, personId });
   const data = await Promise.all(
-    rows.map(async (row) => {
+    rows.map(async (row: any) => {
       const appliedMinor = await repo.sumPledgeApplications(db, row.id);
       return toPledgeResponse(row, appliedMinor);
     }),
@@ -1088,12 +1089,12 @@ export async function listJournals(ctx: Ctx, query: ListJournalsQuery) {
   assertCanReadJournals(ctx);
   const db = getDb();
   const rows = await repo.listJournals(db, ctx, query);
-  const lines = await repo.listJournalLinesFor(db, rows.map((r) => r.id));
+  const lines = await repo.listJournalLinesFor(db, rows.map((r: any) => r.id));
   return {
-    data: rows.map((row) =>
+    data: rows.map((row: any) =>
       toJournalResponse(
         row,
-        lines.filter((l) => l.journalId === row.id),
+        lines.filter((l: any) => l.journalId === row.id),
       ),
     ),
   };
@@ -1263,7 +1264,7 @@ export async function listAccountReconciliations(
   assertCanReadReconciliations(ctx);
   const rows = await repo.listAccountReconciliations(getDb(), ctx, query);
   return {
-    data: await Promise.all(rows.map((r) => mapReconciliation(ctx, r.id))),
+    data: await Promise.all(rows.map((r: any) => mapReconciliation(ctx, r.id))),
   };
 }
 
@@ -1457,7 +1458,7 @@ export async function reverseJournal(ctx: Ctx, id: string) {
         : `Reversal of ${original.entryNumber}`,
       paymentMethod: original.paymentMethod,
       reversesEntryId: id,
-      lines: lines.map((line) => ({
+      lines: lines.map((line: any) => ({
         accountId: line.accountId,
         fundId: line.fundId,
         debitMinor: line.creditMinor,
@@ -1613,7 +1614,7 @@ export async function listProjects(ctx: Ctx, query: ListProjectsQuery) {
   const rows = await repo.listProjects(db, ctx, query);
   const mediaRows = await repo.listProjectMediaForProjects(
     db,
-    rows.map((r) => r.id),
+    rows.map((r: any) => r.id),
   );
   const mediaByProject = new Map<string, typeof mediaRows>();
   for (const m of mediaRows) {
@@ -1622,7 +1623,7 @@ export async function listProjects(ctx: Ctx, query: ListProjectsQuery) {
     mediaByProject.set(m.projectId, list);
   }
   return {
-    data: rows.map((row) =>
+    data: rows.map((row: any) =>
       toProjectResponse(row, { media: mediaByProject.get(row.id) ?? [] }),
     ),
   };
@@ -1644,8 +1645,8 @@ export async function getProject(ctx: Ctx, id: string) {
     ? await repo.listProjectInterests(db, id, 'pending')
     : [];
   if (!isFinance) {
-    contributions = contributions.filter((c) => c.personId === actorPersonId);
-    commitments = commitments.filter((c) => c.personId === actorPersonId);
+    contributions = contributions.filter((c: any) => c.personId === actorPersonId);
+    commitments = commitments.filter((c: any) => c.personId === actorPersonId);
   }
 
   const assignments = await repo.listProjectAssignments(db, id);
@@ -1654,16 +1655,16 @@ export async function getProject(ctx: Ctx, id: string) {
   const pendingMinor = isFinance
     ? await repo.sumProjectContributionsByStatus(db, id, 'pending')
     : contributions
-        .filter((c) => c.status === 'pending')
-        .reduce((sum, c) => sum + c.amountMinor, 0);
+        .filter((c: any) => c.status === 'pending')
+        .reduce((sum: any, c: any) => sum + c.amountMinor, 0);
   const committedMinor = isFinance
     ? await repo.sumProjectCommitments(db, id)
     : commitments
-        .filter((c) => c.status !== 'cancelled')
-        .reduce((sum, c) => sum + c.amountMinor, 0);
+        .filter((c: any) => c.status !== 'cancelled')
+        .reduce((sum: any, c: any) => sum + c.amountMinor, 0);
 
   return toProjectResponse(row, {
-    assignments: isFinance ? assignments : assignments.filter((a) => a.personId === actorPersonId),
+    assignments: isFinance ? assignments : assignments.filter((a: any) => a.personId === actorPersonId),
     contributions,
     commitments,
     interestRequests,
@@ -2246,7 +2247,7 @@ export async function decideProjectInterest(
         // Already assigned — still accept the interest request
         const assignments = await repo.listProjectAssignments(db, existing.projectId);
         resultingAssignmentId = assignments.find(
-          (a) => a.personId === existing.personId,
+          (a: any) => a.personId === existing.personId,
         )?.id;
       } else {
         throw e;

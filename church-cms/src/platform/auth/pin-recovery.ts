@@ -1,13 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { and, eq, gt, isNull } from 'drizzle-orm';
-
 import { fillOutbound, outboundMessages } from '@/i18n/outbound-messages';
-import {
-  pinRecoveryTokens,
-  userAccounts,
-} from '@/modules/people/db-schema';
 import { getDb } from '@/platform/db/client';
-import { newId } from '@/platform/db/ids';
 import { getNotifyAdapter } from '@/platform/notify';
 import { unauthorized, validationFailed } from '@/platform/errors';
 import { isUsableUserAccountStatus } from './account-status';
@@ -54,31 +47,9 @@ async function sendPlainEmail(input: {
   subject: string;
   text: string;
 }): Promise<void> {
-  const host = process.env.AUTH_SMTP_HOST?.trim();
-  const user = process.env.AUTH_SMTP_USER?.trim();
-  const pass = process.env.AUTH_SMTP_PASS?.trim();
-  const from =
-    process.env.AUTH_EMAIL_FROM?.trim() || user || 'noreply@localhost';
-  if (!host || !user || !pass) return;
   try {
-    const nodemailer = await import('nodemailer');
-    const port = Number(process.env.AUTH_SMTP_PORT || '587');
-    const secure =
-      process.env.AUTH_SMTP_SECURE === '1' ||
-      process.env.AUTH_SMTP_SECURE === 'true' ||
-      port === 465;
-    const transporter = nodemailer.createTransport({
-      host,
-      port,
-      secure,
-      auth: { user, pass },
-    });
-    await transporter.sendMail({
-      from,
-      to: input.to,
-      subject: input.subject,
-      text: input.text,
-    });
+    const { sendTransactionalEmail } = await import('@/platform/notify/mail');
+    await sendTransactionalEmail(input);
   } catch {
     // Soft-fail — request still returns generic success.
   }
@@ -100,45 +71,43 @@ export async function requestPinRecovery(
   assertLoginNotRateLimited(rateKey);
   recordLoginFailure(rateKey); // count requests toward lockout
 
-  const db = getDb();
-  const [account] = body.email
-    ? await db
-        .select({
-          id: userAccounts.id,
-          email: userAccounts.email,
-          phoneE164: userAccounts.phoneE164,
-          status: userAccounts.status,
-        })
-        .from(userAccounts)
-        .where(
-          and(eq(userAccounts.email, body.email), isNull(userAccounts.deletedAt)),
-        )
-        .limit(1)
-    : await db
-        .select({
-          id: userAccounts.id,
-          email: userAccounts.email,
-          phoneE164: userAccounts.phoneE164,
-          status: userAccounts.status,
-        })
-        .from(userAccounts)
-        .where(
-          and(
-            eq(userAccounts.phoneE164, body.phoneE164!),
-            isNull(userAccounts.deletedAt),
-          ),
-        )
-        .limit(1);
+  let account:
+    | {
+        id: string;
+        email: string | null;
+        phoneE164: string | null;
+        status: string;
+      }
+    | undefined;
+  const { findIdentityAccountByEmailOrPhone, findIdentityAccountById } =
+      await import('./identity-twigga');
+    const found = await findIdentityAccountByEmailOrPhone({
+      email: body.email,
+      phoneE164: body.phoneE164,
+    });
+    if (found) {
+      const full = await findIdentityAccountById(found.id);
+      if (full) {
+        account = {
+          id: full.id,
+          email: full.email,
+          phoneE164: full.phoneE164,
+          status: full.status,
+        };
+      }
+    }
 
   if (account && isUsableUserAccountStatus(account.status)) {
     const token = newOpaqueToken();
     const tokenHash = hashToken(token);
-    await db.insert(pinRecoveryTokens).values({
-      id: newId(),
-      userAccountId: account.id,
-      tokenHash,
-      expiresAt: new Date(Date.now() + RECOVERY_TTL_MS),
-    });
+    const { insertPinRecoveryTokenTwigga } = await import(
+        './pin-recovery-twigga'
+      );
+      await insertPinRecoveryTokenTwigga({
+        userAccountId: account.id,
+        tokenHash,
+        expiresAt: new Date(Date.now() + RECOVERY_TTL_MS),
+      });
 
     const resetUrl = `${appOrigin()}/reset-pin?token=${encodeURIComponent(token)}`;
     const copy = outboundMessages(null);
@@ -194,35 +163,20 @@ export async function confirmPinRecovery(
   const tokenHash = hashToken(body.token);
   const now = new Date();
 
-  const [row] = await db
-    .select({
-      id: pinRecoveryTokens.id,
-      userAccountId: pinRecoveryTokens.userAccountId,
-      usedAt: pinRecoveryTokens.usedAt,
-      expiresAt: pinRecoveryTokens.expiresAt,
-    })
-    .from(pinRecoveryTokens)
-    .where(
-      and(
-        eq(pinRecoveryTokens.tokenHash, tokenHash),
-        gt(pinRecoveryTokens.expiresAt, now),
-        isNull(pinRecoveryTokens.usedAt),
-      ),
-    )
-    .limit(1);
+  const { findValidPinRecoveryTokenTwigga } = await import(
+      './pin-recovery-twigga'
+    );
+  const row = (await findValidPinRecoveryTokenTwigga(tokenHash)) ?? undefined;
 
   if (!row) {
     recordLoginFailure(rateKey);
     throw unauthorized('This reset link is invalid or has expired.');
   }
 
-  const [account] = await db
-    .select({ id: userAccounts.id, status: userAccounts.status })
-    .from(userAccounts)
-    .where(
-      and(eq(userAccounts.id, row.userAccountId), isNull(userAccounts.deletedAt)),
-    )
-    .limit(1);
+  let account: { id: string; status: string } | undefined;
+  const { findIdentityAccountById } = await import('./identity-twigga');
+    const found = await findIdentityAccountById(row.userAccountId);
+    if (found) account = { id: found.id, status: found.status };
 
   if (!account || !isUsableUserAccountStatus(account.status)) {
     recordLoginFailure(rateKey);
@@ -240,21 +194,12 @@ export async function confirmPinRecovery(
     ]);
   }
 
-  await db
-    .update(pinRecoveryTokens)
-    .set({ usedAt: now })
-    .where(eq(pinRecoveryTokens.id, row.id));
-
-  // Invalidate any other outstanding recovery tokens for this account.
-  await db
-    .update(pinRecoveryTokens)
-    .set({ usedAt: now })
-    .where(
-      and(
-        eq(pinRecoveryTokens.userAccountId, account.id),
-        isNull(pinRecoveryTokens.usedAt),
-      ),
-    );
+  const {
+      markPinRecoveryUsedTwigga,
+      markOutstandingPinRecoveryUsedTwigga,
+    } = await import('./pin-recovery-twigga');
+    await markPinRecoveryUsedTwigga(tokenHash, now);
+    await markOutstandingPinRecoveryUsedTwigga(account.id, now);
 
   clearLoginFailures(rateKey);
   return { reset: true as const };

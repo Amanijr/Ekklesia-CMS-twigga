@@ -1,11 +1,8 @@
-import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Ctx } from '@/platform/auth';
-import { getDb } from '@/platform/db/client';
 import { newId } from '@/platform/db/ids';
 import { notFound, validationFailed } from '@/platform/errors';
 import { assertCanReadChurch, assertCanUpdateChurch } from '@/modules/churches/policies';
-import { churchVenues } from './db-schema';
 
 export const createVenueBodySchema = z
   .object({
@@ -25,15 +22,29 @@ export const updateVenueBodySchema = createVenueBodySchema
   });
 export type UpdateVenueBody = z.infer<typeof updateVenueBodySchema>;
 
-function mapVenue(row: typeof churchVenues.$inferSelect) {
+function mapVenue(row: {
+  id: string;
+  name: string;
+  addressLine: string | null;
+  notes: string | null;
+  isActive: boolean;
+  createdAt: Date | string;
+  updatedAt: Date | string;
+}) {
   return {
     id: row.id,
     name: row.name,
     addressLine: row.addressLine,
     notes: row.notes,
     isActive: row.isActive,
-    createdAt: row.createdAt.toISOString(),
-    updatedAt: row.updatedAt.toISOString(),
+    createdAt:
+      row.createdAt instanceof Date
+        ? row.createdAt.toISOString()
+        : new Date(row.createdAt).toISOString(),
+    updatedAt:
+      row.updatedAt instanceof Date
+        ? row.updatedAt.toISOString()
+        : new Date(row.updatedAt).toISOString(),
   };
 }
 
@@ -42,59 +53,38 @@ export async function listChurchVenues(
   opts: { activeOnly?: boolean } = {},
 ) {
   assertCanReadChurch(ctx);
-  const db = getDb();
-  const conditions = [
-    eq(churchVenues.churchId, ctx.churchId),
-    isNull(churchVenues.deletedAt),
-  ];
-  if (opts.activeOnly) {
-    conditions.push(eq(churchVenues.isActive, true));
-  }
-  const rows = await db
-    .select()
-    .from(churchVenues)
-    .where(and(...conditions))
-    .orderBy(asc(churchVenues.name));
-  return { data: rows.map(mapVenue) };
+  const { listVenuesTwigga } = await import('./leftovers-twigga');
+  return { data: await listVenuesTwigga(ctx, opts.activeOnly) };
 }
 
 export async function createChurchVenue(ctx: Ctx, body: CreateVenueBody) {
   assertCanUpdateChurch(ctx);
-  const db = getDb();
-  const name = body.name.trim();
-  const [dup] = await db
-    .select({ id: churchVenues.id })
-    .from(churchVenues)
-    .where(
-      and(
-        eq(churchVenues.churchId, ctx.churchId),
-        isNull(churchVenues.deletedAt),
-        sql`lower(${churchVenues.name}) = lower(${name})`,
-      ),
-    )
-    .limit(1);
-  if (dup) {
-    throw validationFailed([
-      { field: 'name', code: 'duplicate', message: 'A venue with this name already exists' },
-    ]);
-  }
-  const id = newId();
-  await db.insert(churchVenues).values({
-    id,
-    churchId: ctx.churchId,
-    name,
-    addressLine: body.addressLine,
-    notes: body.notes,
-    isActive: body.isActive ?? true,
-    createdBy: ctx.actor.userAccountId,
-    updatedBy: ctx.actor.userAccountId,
-  });
-  const [row] = await db
-    .select()
-    .from(churchVenues)
-    .where(eq(churchVenues.id, id))
-    .limit(1);
-  return mapVenue(row!);
+  
+    const tw = await import('./leftovers-twigga');
+    const name = body.name.trim();
+    const dup = await tw.findVenueByNameTwigga(ctx, name);
+    if (dup) {
+      throw validationFailed([
+        { field: 'name', code: 'duplicate', message: 'A venue with this name already exists' },
+      ]);
+    }
+    const id = newId();
+    const now = new Date().toISOString();
+    await tw.saveVenueTwigga(ctx, {
+      id,
+      churchId: ctx.churchId,
+      name,
+      addressLine: body.addressLine ?? null,
+      notes: body.notes ?? null,
+      isActive: body.isActive ?? true,
+      createdAt: now,
+      updatedAt: now,
+      createdBy: ctx.actor.userAccountId,
+      updatedBy: ctx.actor.userAccountId,
+      deletedAt: null,
+    });
+    const row = await tw.getVenueTwigga(ctx, id);
+    return mapVenue(row!);
 }
 
 export async function updateChurchVenue(
@@ -103,87 +93,53 @@ export async function updateChurchVenue(
   body: UpdateVenueBody,
 ) {
   assertCanUpdateChurch(ctx);
-  const db = getDb();
-  const [existing] = await db
-    .select()
-    .from(churchVenues)
-    .where(
-      and(
-        eq(churchVenues.id, id),
-        eq(churchVenues.churchId, ctx.churchId),
-        isNull(churchVenues.deletedAt),
-      ),
-    )
-    .limit(1);
-  if (!existing) throw notFound();
-
-  if (body.name != null) {
-    const name = body.name.trim();
-    const [dup] = await db
-      .select({ id: churchVenues.id })
-      .from(churchVenues)
-      .where(
-        and(
-          eq(churchVenues.churchId, ctx.churchId),
-          isNull(churchVenues.deletedAt),
-          sql`lower(${churchVenues.name}) = lower(${name})`,
-          sql`${churchVenues.id} <> ${id}`,
-        ),
-      )
-      .limit(1);
-    if (dup) {
-      throw validationFailed([
-        {
-          field: 'name',
-          code: 'duplicate',
-          message: 'A venue with this name already exists',
-        },
-      ]);
+  
+    const tw = await import('./leftovers-twigga');
+    const existing = await tw.getVenueTwigga(ctx, id);
+    if (!existing) throw notFound();
+    if (body.name != null) {
+      const dup = await tw.findVenueByNameTwigga(ctx, body.name.trim(), id);
+      if (dup) {
+        throw validationFailed([
+          {
+            field: 'name',
+            code: 'duplicate',
+            message: 'A venue with this name already exists',
+          },
+        ]);
+      }
     }
-  }
-
-  await db
-    .update(churchVenues)
-    .set({
-      ...(body.name !== undefined ? { name: body.name.trim() } : {}),
-      ...(body.addressLine !== undefined ? { addressLine: body.addressLine } : {}),
-      ...(body.notes !== undefined ? { notes: body.notes } : {}),
-      ...(body.isActive !== undefined ? { isActive: body.isActive } : {}),
+    const next = {
+      id: existing.id,
+      churchId: existing.churchId,
+      name: body.name !== undefined ? body.name.trim() : existing.name,
+      addressLine:
+        body.addressLine !== undefined ? body.addressLine : existing.addressLine,
+      notes: body.notes !== undefined ? body.notes : existing.notes,
+      isActive: body.isActive !== undefined ? body.isActive : existing.isActive,
+      createdAt: existing.createdAt.toISOString(),
+      updatedAt: new Date().toISOString(),
+      createdBy: existing.createdBy,
       updatedBy: ctx.actor.userAccountId,
-      updatedAt: new Date(),
-    })
-    .where(eq(churchVenues.id, id));
-
-  const [row] = await db
-    .select()
-    .from(churchVenues)
-    .where(eq(churchVenues.id, id))
-    .limit(1);
-  return mapVenue(row!);
+      deletedAt: null,
+    };
+    await tw.saveVenueTwigga(ctx, next);
+    const row = await tw.getVenueTwigga(ctx, id);
+    return mapVenue(row!);
 }
 
 export async function getActiveVenueOrThrow(ctx: Ctx, venueId: string) {
-  const db = getDb();
-  const [row] = await db
-    .select()
-    .from(churchVenues)
-    .where(
-      and(
-        eq(churchVenues.id, venueId),
-        eq(churchVenues.churchId, ctx.churchId),
-        eq(churchVenues.isActive, true),
-        isNull(churchVenues.deletedAt),
-      ),
-    )
-    .limit(1);
-  if (!row) {
-    throw validationFailed([
-      {
-        field: 'venueId',
-        code: 'invalid',
-        message: 'Venue not found or inactive',
-      },
-    ]);
-  }
-  return row;
+  
+    const { getVenueTwigga } = await import('./leftovers-twigga');
+    const row = await getVenueTwigga(ctx, venueId);
+    if (!row || !row.isActive) {
+      throw validationFailed([
+        {
+          field: 'venueId',
+          code: 'invalid',
+          message: 'Venue not found or inactive',
+        },
+      ]);
+    }
+    return row;
 }

@@ -1,9 +1,21 @@
 import { churchLogoContentUrl } from './constants';
-import type { churches, churchSettings } from './db-schema';
 import type { ResolvedChurchSettings } from './settings-schema';
 
-type ChurchRow = typeof churches.$inferSelect;
-type SettingsRow = typeof churchSettings.$inferSelect;
+type ChurchRow = {
+  id: string;
+  name: string;
+  shortName: string | null;
+  displayName: string | null;
+  slug: string;
+  timezone: string;
+  defaultLocale: string;
+};
+
+type SettingsRow = {
+  churchId: string;
+  settings: unknown;
+  updatedAt: Date;
+};
 
 export function toChurchResponse(
   row: ChurchRow,

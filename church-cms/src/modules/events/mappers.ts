@@ -1,11 +1,4 @@
 import type {
-  attendanceSessions,
-  attendanceSummaries,
-  eventRegistrations,
-  eventTypes,
-  events,
-} from './db-schema';
-import type {
   AttendanceSessionResponse,
   EventRegistrationResponse,
   EventResponse,
@@ -13,11 +6,42 @@ import type {
 } from './schemas';
 import type { RegistrationStatus } from './constants';
 
-type EventTypeRow = typeof eventTypes.$inferSelect;
-type EventRow = typeof events.$inferSelect;
-type RegistrationRow = typeof eventRegistrations.$inferSelect;
-type SessionRow = typeof attendanceSessions.$inferSelect;
-type SummaryRow = typeof attendanceSummaries.$inferSelect;
+type EventTypeRow = { id: string; code: string; name: string };
+type EventRow = {
+  id: string;
+  title: string;
+  description: string | null;
+  location: string | null;
+  serviceDate: string;
+  eventTypeId: string | null;
+  organisationalUnitId: string | null;
+  startsAt: Date | null;
+  endsAt: Date | null;
+  status: string;
+  posterMediaId: string | null;
+};
+type RegistrationRow = {
+  id: string;
+  eventId: string;
+  personId: string;
+  status: string;
+  createdAt: Date;
+};
+type SessionRow = {
+  id: string;
+  eventId: string;
+  mode: string;
+  status: string;
+  recordedAt: Date;
+  finalizedAt: Date | null;
+};
+type SummaryRow = {
+  menCount: number;
+  womenCount: number;
+  childrenCount: number;
+  visitorsCount: number;
+  totalCount: number;
+};
 
 export function toEventTypeResponse(row: EventTypeRow): EventTypeResponse {
   return { id: row.id, code: row.code, name: row.name };

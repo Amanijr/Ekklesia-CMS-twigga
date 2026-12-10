@@ -224,7 +224,7 @@ export function TestingClient() {
             <p className="text-xs text-muted-foreground">
               {channel === 'sms'
                 ? 'SMS_TEST_RECIPIENTS must include the number (or *).'
-                : 'EMAIL_TEST_RECIPIENTS must include the address (or *). Uses AUTH_SMTP_*.'}
+                : 'EMAIL_TEST_RECIPIENTS must include the address (or *). Uses Resend when configured.'}
             </p>
           </form>
         </Panel>

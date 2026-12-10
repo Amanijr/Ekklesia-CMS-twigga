@@ -105,22 +105,19 @@ describe('Feature 03 member home', () => {
         path.join(srcRoot, 'app/api/v1/announcements/unread/route.ts'),
       ),
     );
-    assert.ok(
-      fs.existsSync(
-        path.join(
-          srcRoot,
-          '../drizzle/0031_announcement_reads_event_location.sql',
-        ),
-      ),
-    );
-  });
-
-  it('events carry a location field through schema and home venue', () => {
-    const schema = fs.readFileSync(
-      path.join(srcRoot, 'modules/events/db-schema.ts'),
+    const reads = fs.readFileSync(
+      path.join(srcRoot, 'modules/messaging/announcements-twigga.ts'),
       'utf8',
     );
-    assert.match(schema, /location:\s*text\('location'\)/);
+    assert.match(reads, /upsertAnnouncementReadTwigga/);
+  });
+
+  it('events carry a location field through storage and home venue', () => {
+    const events = fs.readFileSync(
+      path.join(srcRoot, 'modules/events/events-twigga.ts'),
+      'utf8',
+    );
+    assert.match(events, /location/);
     const home = fs.readFileSync(
       path.join(srcRoot, 'modules/member-home/service.ts'),
       'utf8',

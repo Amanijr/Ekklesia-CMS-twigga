@@ -1,4 +1,3 @@
-import { and, desc, eq, isNull } from 'drizzle-orm';
 import type { Ctx } from '@/platform/auth';
 import { getDb } from '@/platform/db/client';
 import { newId } from '@/platform/db/ids';
@@ -9,7 +8,6 @@ import {
   assertCanPublishPastoralContent,
   assertCanReadPastoralContent,
 } from './policies';
-import { pastoralTemplates } from './db-schema';
 import * as repo from './repository';
 import type {
   CreatePastoralTemplateBody,
@@ -24,18 +22,6 @@ import {
   applyBuiltInTemplate,
   stripAudienceSpecificTemplateData,
 } from './templates';
-
-function toTemplateRow(row: typeof pastoralTemplates.$inferSelect) {
-  return {
-    id: row.id,
-    name: row.name,
-    contentType: row.contentType,
-    payload: row.payload as PastoralTemplatePayload,
-    archivedAt: row.archivedAt?.toISOString() ?? null,
-    createdAt: row.createdAt.toISOString(),
-    updatedAt: row.updatedAt.toISOString(),
-  };
-}
 
 export function listBuiltInPastoralTemplates() {
   return BUILT_IN_TEMPLATES.map((t) => ({
@@ -70,25 +56,23 @@ export async function listPastoralTemplates(
   query: ListPastoralTemplatesQuery,
 ) {
   assertCanReadPastoralContent(ctx);
-  const db = getDb();
-  const conditions = [
-    eq(pastoralTemplates.churchId, ctx.churchId),
-    isNull(pastoralTemplates.deletedAt),
-  ];
-  if (!query.includeArchived) {
-    conditions.push(isNull(pastoralTemplates.archivedAt));
-  }
-  const rows = await db
-    .select()
-    .from(pastoralTemplates)
-    .where(and(...conditions))
-    .orderBy(desc(pastoralTemplates.updatedAt))
-    .limit(query.limit);
+  const { listTemplatesTwigga } = await import('./leftovers-twigga');
+  const rows = await listTemplatesTwigga(
+    ctx,
+    Boolean(query.includeArchived),
+    query.limit,
+  );
   return {
-    data: rows.map(toTemplateRow),
-    meta: {
-      builtins: listBuiltInPastoralTemplates(),
-    },
+    data: rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      contentType: row.contentType,
+      payload: row.payload as PastoralTemplatePayload,
+      archivedAt: row.archivedAt,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+    })),
+    meta: { builtins: listBuiltInPastoralTemplates() },
   };
 }
 
@@ -97,42 +81,43 @@ export async function createPastoralTemplate(
   body: CreatePastoralTemplateBody,
 ) {
   assertCanManagePastoralTemplates(ctx);
-  const db = getDb();
+  const tw = await import('./leftovers-twigga');
   const payload = pastoralTemplatePayloadSchema.parse(
     stripAudienceSpecificTemplateData(body.payload as Record<string, unknown>),
   );
-  const id = newId();
-  try {
-    await db.insert(pastoralTemplates).values({
-      id,
-      churchId: ctx.churchId,
-      name: body.name,
-      contentType: body.contentType,
-      payload,
-      createdBy: ctx.actor.userAccountId,
-      updatedBy: ctx.actor.userAccountId,
-    });
-  } catch {
+  if (await tw.nameTakenTemplateTwigga(ctx, body.name)) {
     throw conflict('A template with that name already exists.');
   }
-  await writeAudit(db, ctx, {
+  const id = newId();
+  const now = new Date().toISOString();
+  await tw.saveTemplateTwigga(ctx, {
+    id,
+    churchId: ctx.churchId,
+    name: body.name,
+    contentType: body.contentType,
+    payload,
+    archivedAt: null,
+    createdAt: now,
+    updatedAt: now,
+    createdBy: ctx.actor.userAccountId,
+    updatedBy: ctx.actor.userAccountId,
+    deletedAt: null,
+  });
+  await writeAudit(getDb(), ctx, {
     action: 'pastoral_template.created',
     entityType: 'pastoral_template',
     entityId: id,
     metadata: { name: body.name, contentType: body.contentType },
   });
-  const [row] = await db
-    .select()
-    .from(pastoralTemplates)
-    .where(
-      and(
-        eq(pastoralTemplates.id, id),
-        eq(pastoralTemplates.churchId, ctx.churchId),
-      ),
-    )
-    .limit(1);
-  if (!row) throw notFound();
-  return toTemplateRow(row);
+  return {
+    id,
+    name: body.name,
+    contentType: body.contentType,
+    payload,
+    archivedAt: null,
+    createdAt: now,
+    updatedAt: now,
+  };
 }
 
 export async function updatePastoralTemplate(
@@ -141,107 +126,71 @@ export async function updatePastoralTemplate(
   body: UpdatePastoralTemplateBody,
 ) {
   assertCanManagePastoralTemplates(ctx);
-  const db = getDb();
-  const [existing] = await db
-    .select()
-    .from(pastoralTemplates)
-    .where(
-      and(
-        eq(pastoralTemplates.id, id),
-        eq(pastoralTemplates.churchId, ctx.churchId),
-        isNull(pastoralTemplates.deletedAt),
-      ),
-    )
-    .limit(1);
+  const tw = await import('./leftovers-twigga');
+  const existing = await tw.getTemplateTwigga(ctx, id);
   if (!existing) throw notFound();
-
   if (body.archived === true) {
     assertCanPublishPastoralContent(ctx);
   }
-
-  const patch: Partial<typeof pastoralTemplates.$inferInsert> = {
-    updatedBy: ctx.actor.userAccountId,
-    updatedAt: new Date(),
-  };
-  if (body.name !== undefined) patch.name = body.name;
-  if (body.contentType !== undefined) patch.contentType = body.contentType;
-  if (body.payload !== undefined) {
-    patch.payload = pastoralTemplatePayloadSchema.parse(
-      stripAudienceSpecificTemplateData(
-        body.payload as Record<string, unknown>,
-      ),
-    );
-  }
-  if (body.archived === true) patch.archivedAt = new Date();
-  if (body.archived === false) patch.archivedAt = null;
-
-  try {
-    await db
-      .update(pastoralTemplates)
-      .set(patch)
-      .where(
-        and(
-          eq(pastoralTemplates.id, id),
-          eq(pastoralTemplates.churchId, ctx.churchId),
-        ),
-      );
-  } catch {
+  if (
+    body.name !== undefined &&
+    (await tw.nameTakenTemplateTwigga(ctx, body.name, id))
+  ) {
     throw conflict('A template with that name already exists.');
   }
-
+  const now = new Date().toISOString();
+  const next: Record<string, unknown> = {
+    ...existing,
+    ...(body.name !== undefined ? { name: body.name } : {}),
+    ...(body.contentType !== undefined ? { contentType: body.contentType } : {}),
+    ...(body.payload !== undefined
+      ? {
+          payload: pastoralTemplatePayloadSchema.parse(
+            stripAudienceSpecificTemplateData(
+              body.payload as Record<string, unknown>,
+            ),
+          ),
+        }
+      : {}),
+    ...(body.archived === true ? { archivedAt: now } : {}),
+    ...(body.archived === false ? { archivedAt: null } : {}),
+    updatedBy: ctx.actor.userAccountId,
+    updatedAt: now,
+  };
+  await tw.saveTemplateTwigga(ctx, next);
   if (body.archived === true) {
-    await writeAudit(db, ctx, {
+    await writeAudit(getDb(), ctx, {
       action: 'pastoral_template.archived',
       entityType: 'pastoral_template',
       entityId: id,
       metadata: { name: existing.name },
     });
   }
-
-  const [row] = await db
-    .select()
-    .from(pastoralTemplates)
-    .where(
-      and(
-        eq(pastoralTemplates.id, id),
-        eq(pastoralTemplates.churchId, ctx.churchId),
-      ),
-    )
-    .limit(1);
-  if (!row) throw notFound();
-  return toTemplateRow(row);
+  return {
+    id,
+    name: String(next.name),
+    contentType: String(next.contentType),
+    payload: next.payload as PastoralTemplatePayload,
+    archivedAt: next.archivedAt ? String(next.archivedAt) : null,
+    createdAt: String(next.createdAt),
+    updatedAt: String(next.updatedAt),
+  };
 }
 
 export async function deletePastoralTemplate(ctx: Ctx, id: string) {
   assertCanPublishPastoralContent(ctx);
-  const db = getDb();
-  const [existing] = await db
-    .select()
-    .from(pastoralTemplates)
-    .where(
-      and(
-        eq(pastoralTemplates.id, id),
-        eq(pastoralTemplates.churchId, ctx.churchId),
-        isNull(pastoralTemplates.deletedAt),
-      ),
-    )
-    .limit(1);
+  const tw = await import('./leftovers-twigga');
+  const existing = await tw.getTemplateTwigga(ctx, id);
   if (!existing) throw notFound();
-  await db
-    .update(pastoralTemplates)
-    .set({
-      archivedAt: existing.archivedAt ?? new Date(),
-      deletedAt: new Date(),
-      updatedBy: ctx.actor.userAccountId,
-      updatedAt: new Date(),
-    })
-    .where(
-      and(
-        eq(pastoralTemplates.id, id),
-        eq(pastoralTemplates.churchId, ctx.churchId),
-      ),
-    );
-  await writeAudit(db, ctx, {
+  const now = new Date().toISOString();
+  await tw.saveTemplateTwigga(ctx, {
+    ...existing,
+    archivedAt: existing.archivedAt ?? now,
+    deletedAt: now,
+    updatedBy: ctx.actor.userAccountId,
+    updatedAt: now,
+  });
+  await writeAudit(getDb(), ctx, {
     action: 'pastoral_template.archived',
     entityType: 'pastoral_template',
     entityId: id,

@@ -16,14 +16,6 @@ export type {
   MemberPostStatus,
 } from './constants';
 
-export {
-  memberPostComments,
-  memberPostMedia,
-  memberPostNotices,
-  memberPostReactions,
-  memberPostReports,
-  memberPosts,
-} from './db-schema';
 
 export {
   createMemberPostBodySchema,

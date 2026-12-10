@@ -6,12 +6,51 @@ Outbound and inbound third-party seams for the church CMS. **Secrets stay in env
 
 | Integration | Purpose | Status |
 |---|---|---|
+| **Sendly** | Live SMS and MFA Verify | **Wired** — `NOTIFY_PROVIDER=sendly` |
+| **Resend** | Transactional email | **Wired** — `RESEND_API_KEY` |
 | **SMSGate** | Real SMS while testing (Android SIM / cloud API) | **Wired** — same API as RentFlow |
 | **Briq (Karibu)** | SMS + WhatsApp leadership blasts | Production candidate — adapter + webhook live |
-| Auth IdP | Login / session | ADR-0002 Better Auth |
-| Object storage | Media / import files | Env names reserved (`STORAGE_*`) — not wired |
+| Auth IdP | Login / session | ADR-0002 Better Auth (Twigga bridge: ADR-0005, `AUTH_PROVIDER`) |
+| Object storage | Media / import files | **Wired** — `STORAGE_PROVIDER=local\|twigga` (Twigga bucket `3N9nREvgbNZnFKS3VNjZHUpNt9d`) |
+| Document DB | Tenant docs / upload sessions / member posts | **Strangler** — `DB_PROVIDER=postgres\|twigga` (nested `churches/{churchId}/…`) |
+| Twigga (BongoCloud) | Auth / Document DB / Storage / Hosting | ADR-0005 — `platform/twigga` + env `TWIGGA_*` |
 | Mobile money | Offering/pledge settlement | Seam only (`/api/v1/webhooks/mobile-money/*` later) |
 | Sentry | Errors | Env name reserved |
+
+## Sendly — live SMS, email, and Verify
+
+Docs: https://docs.usesendly.cc · Base URL: `https://api.usesendly.cc`
+
+```bash
+NOTIFY_PROVIDER=sendly
+SENDLY_API_KEY=…                 # or SENDLY_KEY; SMS + Email + Verify channels
+SENDLY_BASE_URL=https://api.usesendly.cc
+SENDLY_SENDER_ID=                # optional approved SMS name
+SENDLY_EMAIL_FROM=               # optional verified email sender
+SENDLY_WEBHOOK_SECRET=whsec_…
+```
+
+- **SMS:** `POST /v1/messages`; message jobs use `POST /v1/messages/batch` in chunks of 100. Stores `sendly:msg:{id}`.
+- **Email:** transactional mail uses Resend when `RESEND_API_KEY` is set. Sendly Email remains a fallback.
+- **Verify:** MFA phone codes use `POST /v1/verifications` with the CMS-generated code. Successful Twigga checks call `/confirm`.
+- **Balance:** platform messaging overview polls `GET /v1/balance`.
+- **Webhooks:** `POST /api/v1/webhooks/sendly` verifies Standard Webhooks signatures.
+
+WhatsApp stays on Briq / other adapters; Sendly WhatsApp is not enabled.
+
+## Resend — transactional email
+
+Docs: https://resend.com/docs · Domain: `ekklessia.app`
+
+```bash
+RESEND_API_KEY=…
+RESEND_FROM="Ekklesia <noreply@ekklessia.app>"
+RESEND_WEBHOOK_SECRET=whsec_…
+```
+
+Webhook URL: `https://<your-host>/api/v1/webhooks/resend`
+
+Used for MFA OTP email, member invites, PIN recovery, join approval, church registration, and platform test mail. The `from` domain must match the verified Resend domain.
 
 ## SMSGate — testing SMS
 
@@ -70,5 +109,6 @@ Register webhook URL in Briq developer app: `https://<your-host>/api/v1/webhooks
 |---|---|
 | `stub` | Fake send for local/UAT |
 | `smsgate` | Real SMS via Android SMS Gateway (testing; RentFlow-compatible) |
+| `sendly` | Live SMS, email, and MFA Verify |
 | `briq` | Production Tanzania path |
 | `http` | Generic JSON gateway (legacy/tests) |

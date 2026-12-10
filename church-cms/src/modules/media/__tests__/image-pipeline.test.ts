@@ -4,11 +4,15 @@ import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
+import { resetEnvCache } from '../../../platform/config/env.ts';
 
 describe('processImageBuffer', () => {
   it('strips GPS/EXIF and never upscales; blur under 1KB', async () => {
     const tmp = await mkdtemp(path.join(os.tmpdir(), 'ek-img-'));
     const prevCwd = process.cwd();
+    const prevStorage = process.env.STORAGE_PROVIDER;
+    process.env.STORAGE_PROVIDER = 'local';
+    resetEnvCache();
     try {
       process.chdir(tmp);
       await mkdir(path.join(tmp, '.data', 'media'), { recursive: true });
@@ -63,6 +67,9 @@ describe('processImageBuffer', () => {
       assert.ok((await readFile(cardAbs)).byteLength > 0);
     } finally {
       process.chdir(prevCwd);
+      if (prevStorage === undefined) delete process.env.STORAGE_PROVIDER;
+      else process.env.STORAGE_PROVIDER = prevStorage;
+      resetEnvCache();
       await rm(tmp, { recursive: true, force: true });
     }
   });

@@ -1,7 +1,19 @@
-import type { roles, userRoleAssignments } from './db-schema';
+type RoleRow = {
+  id: string;
+  code: string;
+  name: string;
+};
 
-type RoleRow = typeof roles.$inferSelect;
-type AssignmentRow = typeof userRoleAssignments.$inferSelect;
+type AssignmentRow = {
+  id: string;
+  userAccountId: string;
+  roleId: string;
+  scopeType: string;
+  organisationalUnitId: string | null;
+  sourceAppointmentId: string | null;
+  effectiveFrom: Date;
+  effectiveTo: Date | null;
+};
 
 export function toRoleResponse(
   row: RoleRow,

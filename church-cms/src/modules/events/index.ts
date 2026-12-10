@@ -1,16 +1,4 @@
 export {
-  eventTypes,
-  events,
-  eventRegistrations,
-  attendanceSessions,
-  attendanceRecords,
-  attendanceSummaries,
-  sessionQrTokens,
-  attendanceDayAggregates,
-  attendanceCorrectionRequests,
-  absenceNotices,
-} from './db-schema';
-export {
   EVENT_STATUSES,
   ATTENDANCE_MODES,
   SESSION_STATUSES,

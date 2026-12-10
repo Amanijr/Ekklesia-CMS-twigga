@@ -177,7 +177,7 @@ export async function createExport(
       r.fundId,
       r.personId,
       r.householdId,
-      r.createdAt?.toISOString?.() ?? r.createdAt,
+      r.createdAt instanceof Date ? r.createdAt.toISOString() : r.createdAt,
     ]);
     rowCount = data.length;
   } else if (body.kind === 'finance_trial_balance') {

@@ -3,27 +3,18 @@ import type { Ctx } from '@/platform/auth';
 import { getDb } from '@/platform/db/client';
 import { getNotifyAdapter } from '@/platform/notify';
 import { fillOutbound, outboundMessages } from '@/i18n/outbound-messages';
-import { communicationPreferences } from '@/modules/messaging/db-schema';
-import { and, eq, isNull } from 'drizzle-orm';
 import * as repo from './repository';
 
 async function smsOptedIn(
   ctx: Ctx,
   personId: string,
 ): Promise<boolean> {
-  const db = getDb();
-  const [pref] = await db
-    .select({ smsOptIn: communicationPreferences.smsOptIn })
-    .from(communicationPreferences)
-    .where(
-      and(
-        eq(communicationPreferences.churchId, ctx.churchId),
-        eq(communicationPreferences.personId, personId),
-        isNull(communicationPreferences.deletedAt),
-      ),
-    )
-    .limit(1);
-  return pref?.smsOptIn !== false;
+  
+    const { getPreferenceTwigga } = await import(
+      '@/modules/pastoral/leftovers-twigga'
+    );
+    const pref = await getPreferenceTwigga(ctx, personId);
+    return pref?.smsOptIn !== false;
 }
 
 /** Best-effort SMS; never throws to callers. No sensitive body content. */
@@ -40,7 +31,11 @@ export async function notifyServiceSms(input: {
 }): Promise<'sent' | 'skipped' | 'failed'> {
   try {
     const db = getDb();
-    const phone = await repo.getPersonContactPhone(db, input.personId);
+    const phone = await repo.getPersonContactPhone(
+      db,
+      input.personId,
+      input.ctx,
+    );
     if (!phone) return 'skipped';
     if (!(await smsOptedIn(input.ctx, input.personId))) return 'skipped';
 

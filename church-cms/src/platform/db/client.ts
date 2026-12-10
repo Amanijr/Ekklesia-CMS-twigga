@@ -1,44 +1,38 @@
-import { neon } from '@neondatabase/serverless';
-import { drizzle as drizzleNeon } from 'drizzle-orm/neon-http';
-import { drizzle as drizzlePg } from 'drizzle-orm/node-postgres';
-import { Pool } from 'pg';
-
-import * as schema from './schema';
 import { getEnv } from '@/platform/config';
 
-function isLocalPostgres(connectionString: string): boolean {
-  try {
-    const host = new URL(connectionString).hostname;
-    return host === 'localhost' || host === '127.0.0.1';
-  } catch {
-    return connectionString.includes('localhost') || connectionString.includes('127.0.0.1');
-  }
-}
-
 /**
- * DB client: `pg` for local Postgres; Neon HTTP for hosted Neon/Vercel.
+ * Opaque handle passed through repositories.
+ * Twigga repositories ignore the client; Postgres drivers are not opened.
  */
-export function createDb(connectionString: string) {
-  if (isLocalPostgres(connectionString)) {
-    const pool = new Pool({ connectionString });
-    return drizzlePg(pool, { schema });
-  }
-  const sql = neon(connectionString);
-  return drizzleNeon(sql, { schema });
-}
-
-export type Db = ReturnType<typeof createDb>;
+export type Db = object;
 
 let singleton: Db | null = null;
 
-/** Lazily create the process-wide DB client from validated env. */
+/** Kept for callers that previously built a Postgres client. */
+export function createDb(_connectionString: string): Db {
+  return {};
+}
+
+function twiggaDbStub(): Db {
+  return new Proxy(
+    {},
+    {
+      get() {
+        throw new Error('Postgres is not used when DB_PROVIDER=twigga');
+      },
+    },
+  ) as Db;
+}
+
+/** Lazily create the process-wide DB handle from validated env. */
 export function getDb(): Db {
   if (singleton) return singleton;
   const env = getEnv();
-  if (!env.DATABASE_URL) {
-    throw new Error('DATABASE_URL is not configured');
+  if (env.DB_PROVIDER === 'twigga') {
+    singleton = twiggaDbStub();
+    return singleton;
   }
-  singleton = createDb(env.DATABASE_URL);
+  singleton = {};
   return singleton;
 }
 

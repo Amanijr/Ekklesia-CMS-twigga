@@ -1,40 +1,201 @@
-import type {
-  accountReconciliations,
-  accountTransfers,
-  accounts,
-  financeCategories,
-  financialAccounts,
-  financialYears,
-  funds,
-  journalLines,
-  journals,
-  offerings,
-  pledgeApplications,
-  pledges,
-  projectAssignments,
-  projectCommitments,
-  projectContributions,
-  projectInterestRequests,
-  projects,
-} from './db-schema';
-
-type Fund = typeof funds.$inferSelect;
-type Account = typeof accounts.$inferSelect;
-type FinancialAccount = typeof financialAccounts.$inferSelect;
-type FinanceCategory = typeof financeCategories.$inferSelect;
-type Year = typeof financialYears.$inferSelect;
-type Offering = typeof offerings.$inferSelect;
-type Pledge = typeof pledges.$inferSelect;
-type PledgeApplication = typeof pledgeApplications.$inferSelect;
-type Journal = typeof journals.$inferSelect;
-type Line = typeof journalLines.$inferSelect;
-type AccountTransfer = typeof accountTransfers.$inferSelect;
-type AccountReconciliation = typeof accountReconciliations.$inferSelect;
-type Project = typeof projects.$inferSelect;
-type ProjectAssignment = typeof projectAssignments.$inferSelect;
-type ProjectCommitment = typeof projectCommitments.$inferSelect;
-type ProjectContribution = typeof projectContributions.$inferSelect;
-type ProjectInterest = typeof projectInterestRequests.$inferSelect;
+type Fund = {
+  id: string;
+  code: string;
+  name: string;
+  fundType: string;
+  status: string;
+};
+type Account = {
+  id: string;
+  code: string;
+  name: string;
+  accountType: string;
+  parentId: string | null;
+  status: string;
+};
+type FinancialAccount = {
+  id: string;
+  code: string;
+  name: string;
+  kind: string;
+  ledgerAccountId: string;
+  currency: string;
+  status: string;
+};
+type FinanceCategory = {
+  id: string;
+  kind: string;
+  code: string;
+  name: string;
+  defaultAccountId: string | null;
+  defaultFundId: string | null;
+  status: string;
+};
+type Year = {
+  id: string;
+  label: string;
+  startsOn: string;
+  endsOn: string;
+  status: string;
+};
+type Offering = {
+  id: string;
+  serviceDate: string;
+  fundId: string | null;
+  incomeAccountId: string | null;
+  depositAccountId: string | null;
+  categoryId: string | null;
+  financialAccountId: string | null;
+  paymentMethod: string | null;
+  reference: string | null;
+  personId: string | null;
+  amountMinor: number;
+  currency: string;
+  note: string | null;
+  attachmentMediaId: string | null;
+  status: string;
+  journalId: string | null;
+  createdBy: string | null;
+  verifiedAt: Date | null;
+  verifiedBy: string | null;
+  verificationNote: string | null;
+  rejectedAt: Date | null;
+  rejectedBy: string | null;
+  rejectionReason: string | null;
+};
+type Pledge = {
+  id: string;
+  personId: string | null;
+  householdId: string | null;
+  fundId: string | null;
+  amountMinor: number;
+  currency: string;
+  dueOn: string | null;
+  status: string;
+};
+type PledgeApplication = {
+  id: string;
+  pledgeId: string;
+  journalId: string | null;
+  amountMinor: number;
+};
+type Journal = {
+  id: string;
+  financialYearId: string;
+  entryNumber: string | null;
+  journalDate: string;
+  memo: string | null;
+  paymentMethod: string | null;
+  status: string;
+  reversesEntryId: string | null;
+  postedAt: Date | null;
+};
+type Line = {
+  id: string;
+  accountId: string;
+  fundId: string | null;
+  debitMinor: number;
+  creditMinor: number;
+  currency: string;
+  memo: string | null;
+};
+type AccountTransfer = {
+  id: string;
+  fromFinancialAccountId: string;
+  toFinancialAccountId: string;
+  amountMinor: number;
+  currency: string;
+  transferDate: string;
+  memo: string | null;
+  reference: string | null;
+  journalId: string | null;
+  status: string;
+  createdAt: Date;
+};
+type AccountReconciliation = {
+  id: string;
+  financialAccountId: string;
+  statementDate: string;
+  statementBalanceMinor: number;
+  beginningBalanceMinor: number;
+  currency: string;
+  status: string;
+  note: string | null;
+  completedAt: Date | null;
+  completedBy: string | null;
+  approvedAt: Date | null;
+  approvedByUserId: string | null;
+  createdAt: Date;
+};
+type Project = {
+  id: string;
+  code: string;
+  name: string;
+  description: string | null;
+  purpose: string | null;
+  contributionPolicy: string;
+  organisationalUnitId: string | null;
+  fundId: string | null;
+  budgetId: string | null;
+  ownerPersonId: string | null;
+  targetAmountMinor: number | null;
+  currency: string;
+  status: string;
+  startsOn: string | null;
+  endsOn: string | null;
+  publishedAt: Date | null;
+  closedAt: Date | null;
+  closedByUserId: string | null;
+  dispositionToFundId: string | null;
+  dispositionNote: string | null;
+  dispositionJournalId: string | null;
+  accountabilityReport: unknown;
+};
+type ProjectAssignment = {
+  id: string;
+  projectId: string;
+  personId: string;
+  role: string | null;
+  status: string;
+};
+type ProjectCommitment = {
+  id: string;
+  projectId: string;
+  personId: string;
+  amountMinor: number;
+  currency: string;
+  status: string;
+  dueOn: string | null;
+};
+type ProjectContribution = {
+  id: string;
+  projectId: string;
+  personId: string | null;
+  commitmentId: string | null;
+  amountMinor: number;
+  currency: string;
+  contributedOn: string;
+  status: string;
+  paymentReference: string | null;
+  paymentMethod: string | null;
+  recordedByUserId: string | null;
+  verifiedByUserId: string | null;
+  verifiedAt: Date | null;
+  rejectedReason: string | null;
+  journalId: string | null;
+};
+type ProjectInterest = {
+  id: string;
+  projectId: string;
+  personId: string;
+  note: string | null;
+  status: string;
+  decidedByUserId: string | null;
+  decidedAt: Date | null;
+  decisionNote: string | null;
+  resultingAssignmentId: string | null;
+  createdAt: Date;
+};
 
 /** Same rules as pledges — commitments never create GL debt. */
 export function commitmentStatusFromApplied(

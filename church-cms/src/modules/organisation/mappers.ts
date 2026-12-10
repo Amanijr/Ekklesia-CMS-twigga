@@ -1,20 +1,51 @@
 import type {
-  appointments,
-  organisationalUnits,
-  positions,
-  programmes,
-} from './db-schema';
-import type {
   AppointmentResponse,
   PositionResponse,
   ProgrammeResponse,
   UnitResponse,
 } from './schemas';
 
-type UnitRow = typeof organisationalUnits.$inferSelect;
-type ProgrammeRow = typeof programmes.$inferSelect;
-type PositionRow = typeof positions.$inferSelect;
-type AppointmentRow = typeof appointments.$inferSelect;
+type UnitRow = {
+  id: string;
+  code: string;
+  kind: string;
+  name: string;
+  description: string | null;
+  parentId: string | null;
+  status: string;
+  metadata: unknown;
+};
+
+type ProgrammeRow = {
+  id: string;
+  ministryUnitId: string | null;
+  name: string;
+  status: string;
+};
+
+type PositionRow = {
+  id: string;
+  code: string;
+  title: string;
+  description: string | null;
+  organisationalUnitId: string | null;
+  reportsToPositionId: string | null;
+  status: string;
+  occupancyPolicy: string;
+};
+
+type AppointmentRow = {
+  id: string;
+  positionId: string;
+  personId: string;
+  organisationalUnitId: string | null;
+  appointmentKind: string;
+  notes: string | null;
+  appointedByUserId: string | null;
+  effectiveFrom: string;
+  effectiveTo: string | null;
+  status: string;
+};
 
 export function toUnitResponse(row: UnitRow): UnitResponse {
   return {
@@ -32,7 +63,7 @@ export function toUnitResponse(row: UnitRow): UnitResponse {
 export function toProgrammeResponse(row: ProgrammeRow): ProgrammeResponse {
   return {
     id: row.id,
-    ministryUnitId: row.ministryUnitId,
+    ministryUnitId: row.ministryUnitId ?? '',
     name: row.name,
     status: row.status,
   };

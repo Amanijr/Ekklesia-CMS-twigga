@@ -4,7 +4,6 @@ import type {
   MembershipStatus,
   MembershipType,
 } from './constants';
-import type { membershipApplications, membershipStatusHistory } from './db-schema';
 
 export interface MembershipRow {
   id: string;
@@ -17,7 +16,13 @@ export interface MembershipRow {
   memberCode?: string | null;
 }
 
-type ApplicationRow = typeof membershipApplications.$inferSelect;
+type ApplicationRow = {
+  id: string;
+  personId: string;
+  householdId: string | null;
+  status: string;
+  createdAt: Date;
+};
 
 export function toMembershipResponse(row: MembershipRow): MembershipResponse {
   return {
@@ -42,7 +47,15 @@ export function toMembershipApplicationResponse(row: ApplicationRow) {
   };
 }
 
-type StatusHistoryRow = typeof membershipStatusHistory.$inferSelect;
+type StatusHistoryRow = {
+  id: string;
+  membershipId: string;
+  fromStatus: string | null;
+  toStatus: string;
+  changedByUserId: string | null;
+  effectiveAt: Date;
+  reason: string | null;
+};
 
 export function toMembershipStatusHistoryResponse(row: StatusHistoryRow) {
   return {

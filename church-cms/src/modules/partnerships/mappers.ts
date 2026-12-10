@@ -1,12 +1,50 @@
-import type {
-  ministryPartnerships,
-  partnershipContributions,
-  partnershipDueItems,
-} from './db-schema';
-
-type Partnership = typeof ministryPartnerships.$inferSelect;
-type Contribution = typeof partnershipContributions.$inferSelect;
-type DueItem = typeof partnershipDueItems.$inferSelect;
+type Partnership = {
+  id: string;
+  personId: string;
+  organisationalUnitId: string | null;
+  fundId: string | null;
+  amountMinor: number;
+  currency: string;
+  frequency: string;
+  customIntervalDays: number | null;
+  startsOn: string;
+  endsOn: string | null;
+  paymentPreference: string | null;
+  memberNote: string | null;
+  financeNote: string | null;
+  status: string;
+  approvedAt: Date | null;
+  rejectedAt: Date | null;
+  rejectionReason: string | null;
+  createdAt: Date;
+};
+type Contribution = {
+  id: string;
+  partnershipId: string;
+  dueItemId: string | null;
+  amountMinor: number;
+  currency: string;
+  paidOn: string;
+  paymentMethod: string | null;
+  reference: string | null;
+  note: string | null;
+  source: string;
+  status: string;
+  verifiedAt: Date | null;
+  rejectedAt: Date | null;
+  rejectionReason: string | null;
+  journalId: string | null;
+  createdAt: Date;
+};
+type DueItem = {
+  id: string;
+  partnershipId: string;
+  dueOn: string;
+  amountMinor: number;
+  currency: string;
+  status: string;
+  periodKey: string;
+};
 
 /** Full confidential DTO — only for authorized finance leaders or self. */
 export function toPartnershipConfidential(row: Partnership) {

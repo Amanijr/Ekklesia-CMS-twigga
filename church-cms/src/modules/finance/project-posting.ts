@@ -2,11 +2,25 @@ import type { Ctx } from '@/platform/auth';
 import type { Db } from '@/platform/db/client';
 import { conflict, notFound, validationFailed } from '@/platform/errors';
 import { commitmentStatusFromApplied } from './mappers';
-import type { projectContributions, projects } from './db-schema';
 import * as repo from './repository';
 
-type Contribution = typeof projectContributions.$inferSelect;
-type Project = typeof projects.$inferSelect;
+type Contribution = {
+  id: string;
+  projectId: string;
+  personId: string | null;
+  journalId: string | null;
+  commitmentId: string | null;
+  paymentMethod: string | null;
+  amountMinor: number;
+  currency: string;
+  contributedOn: string;
+};
+
+type Project = {
+  id: string;
+  code: string;
+  fundId: string | null;
+};
 
 function isUniqueViolation(error: unknown): boolean {
   return (
