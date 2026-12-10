@@ -1,4 +1,3 @@
-import { and, count, eq, inArray, isNull } from 'drizzle-orm';
 import type { Ctx } from '@/platform/auth';
 import { getDb } from '@/platform/db/client';
 import { notFound } from '@/platform/errors';
@@ -10,20 +9,6 @@ import {
   listTranslationsForContents,
   promoteDueScheduledPastoral,
 } from '@/modules/pastoral/repository';
-import {
-  churchVenues,
-  memberSpiritualBookmarks,
-  pastoralContentComments,
-  pastoralContentReactions,
-} from '@/modules/pastoral/db-schema';
-import { getEnv } from '@/platform/config/env';
-import { events } from '@/modules/events/db-schema';
-import { organisationalUnits } from '@/modules/organisation/db-schema';
-import {
-  churchLogoContentUrl,
-  readLogoMediaId,
-} from '@/modules/churches/constants';
-import { churches, churchSettings } from '@/modules/churches/db-schema';
 import { resolvePastoralLocalizedFields } from '@/modules/pastoral/resolve-translation';
 import { listAnnouncements } from '@/modules/messaging';
 import type { MemberFeedItem, MemberFeedPage, MemberPostMedia } from './feed-types';
@@ -37,7 +22,6 @@ import {
   mapMemberPostToUnifiedPost,
   mapPastoralToUnifiedPost,
 } from './post-mappers';
-import { people } from '@/modules/people/db-schema';
 import {
   listPublishedMemberPostMedia,
   listPublishedMemberPostsForFeed,
@@ -106,241 +90,59 @@ async function loadPastoralEnrichment(
   }>,
 ) {
   const db = getDb();
-  if (contentIds.length === 0) {
-    const [churchRow, settingsRow] = await Promise.all([
-      db
-        .select({ name: churches.name })
-        .from(churches)
-        .where(and(eq(churches.id, ctx.churchId), isNull(churches.deletedAt)))
-        .limit(1),
-      db
-        .select({ settings: churchSettings.settings })
-        .from(churchSettings)
-        .where(eq(churchSettings.churchId, ctx.churchId))
-        .limit(1),
-    ]);
-    return {
-      mediaByContent: new Map<string, MemberPostMedia[]>(),
-      audiencesByContent: new Map<
-        string,
-        Array<{ audienceType: string; organisationalUnitId: string | null }>
-      >(),
-      reactionTotals: new Map<string, number>(),
-      commentTotals: new Map<string, number>(),
-      myReactions: new Map<string, string>(),
-      savedIds: new Set<string>(),
-      translationsByContent: new Map<
-        string,
-        {
-          language: string;
-          title: string;
-          summary: string | null;
-          body: string | null;
-          verseText: string | null;
-        }
-      >(),
-      unitNameById: new Map<string, string>(),
-      eventById: new Map<string, { id: string; title: string }>(),
-      venueById: new Map<
-        string,
-        { id: string; name: string; addressLine: string | null }
-      >(),
-      ministryTagsByContent: new Map<
-        string,
-        Array<{ id: string; name: string }>
-      >(),
-      churchName: churchRow[0]?.name ?? null,
-      churchLogoUrl: churchLogoContentUrl(
-        readLogoMediaId(
-          (settingsRow[0]?.settings as Record<string, unknown> | undefined) ??
-            {},
-        ),
-      ),
-    };
-  }
+  
+    return loadPastoralEnrichmentOnTwigga(ctx, contentIds, personId, rows, db);
+}
 
-  const unitIds = [
-    ...new Set(
-      rows
-        .map((r) => r.authoringUnitId)
-        .filter((id): id is string => Boolean(id)),
-    ),
-  ];
-  const eventIds = [
-    ...new Set(
-      rows.map((r) => r.eventId).filter((id): id is string => Boolean(id)),
-    ),
-  ];
-  const venueIds = [
-    ...new Set(
-      rows.map((r) => r.venueId).filter((id): id is string => Boolean(id)),
-    ),
-  ];
+async function loadPastoralEnrichmentOnTwigga(
+  ctx: Ctx,
+  contentIds: string[],
+  personId: string,
+  rows: Array<{
+    id: string;
+    authoringUnitId: string | null;
+    eventId: string | null;
+    venueId: string | null;
+  }>,
+  db: ReturnType<typeof getDb>,
+) {
+  const {
+    loadPastoralEnrichmentTwigga,
+  } = await import('./feed-twigga');
 
-  const useTwigga = getEnv().DB_PROVIDER === 'twigga';
-  const emptyEngagement = Promise.resolve(
-    [] as Array<{ contentId: string; total: number }>,
-  );
-  const emptyMine = Promise.resolve(
-    [] as Array<{ contentId: string; reactionCode: string }>,
-  );
-  const emptyBookmarks = Promise.resolve(
-    [] as Array<{ contentId: string }>,
-  );
-
-  const [
-    mediaRows,
-    audienceRows,
-    reactionRows,
-    commentRows,
-    mineRows,
-    bookmarkRows,
-    translationRows,
-    tagRows,
-    unitRows,
-    eventRows,
-    venueRows,
-    churchRow,
-    settingsRow,
-  ] = await Promise.all([
-      listMediaForContents(db, ctx, contentIds),
-      listAudiencesForContents(db, ctx, contentIds),
-      useTwigga
-        ? emptyEngagement
-        : db
-            .select({
-              contentId: pastoralContentReactions.contentId,
-              total: count(),
-            })
-            .from(pastoralContentReactions)
-            .where(
-              and(
-                eq(pastoralContentReactions.churchId, ctx.churchId),
-                inArray(pastoralContentReactions.contentId, contentIds),
-                isNull(pastoralContentReactions.deletedAt),
-              ),
-            )
-            .groupBy(pastoralContentReactions.contentId),
-      useTwigga
-        ? emptyEngagement
-        : db
-            .select({
-              contentId: pastoralContentComments.contentId,
-              total: count(),
-            })
-            .from(pastoralContentComments)
-            .where(
-              and(
-                eq(pastoralContentComments.churchId, ctx.churchId),
-                inArray(pastoralContentComments.contentId, contentIds),
-                eq(pastoralContentComments.status, 'visible'),
-                isNull(pastoralContentComments.deletedAt),
-              ),
-            )
-            .groupBy(pastoralContentComments.contentId),
-      useTwigga
-        ? emptyMine
-        : db
-            .select({
-              contentId: pastoralContentReactions.contentId,
-              reactionCode: pastoralContentReactions.reactionCode,
-            })
-            .from(pastoralContentReactions)
-            .where(
-              and(
-                eq(pastoralContentReactions.churchId, ctx.churchId),
-                inArray(pastoralContentReactions.contentId, contentIds),
-                eq(pastoralContentReactions.personId, personId),
-                isNull(pastoralContentReactions.deletedAt),
-              ),
-            ),
-      useTwigga
-        ? emptyBookmarks
-        : db
-            .select({ contentId: memberSpiritualBookmarks.contentId })
-            .from(memberSpiritualBookmarks)
-            .where(
-              and(
-                eq(memberSpiritualBookmarks.churchId, ctx.churchId),
-                eq(memberSpiritualBookmarks.personId, personId),
-                inArray(memberSpiritualBookmarks.contentId, contentIds),
-                isNull(memberSpiritualBookmarks.deletedAt),
-              ),
-            ),
-      listTranslationsForContents(db, ctx, contentIds),
-      listMinistryTagsForContents(db, ctx, contentIds).then((rows) =>
-        rows.map((r) => ({
+  const mediaRows =
+    contentIds.length === 0
+      ? []
+      : await listMediaForContents(db, ctx, contentIds);
+  const audienceRows =
+    contentIds.length === 0
+      ? []
+      : await listAudiencesForContents(db, ctx, contentIds);
+  const translationRows =
+    contentIds.length === 0
+      ? []
+      : await listTranslationsForContents(db, ctx, contentIds);
+  const tagRows =
+    contentIds.length === 0
+      ? []
+      : (await listMinistryTagsForContents(db, ctx, contentIds)).map((r) => ({
           contentId: r.contentId,
           unitId: r.organisationalUnitId,
-        })),
-      ),
-      unitIds.length
-        ? db
-            .select({
-              id: organisationalUnits.id,
-              name: organisationalUnits.name,
-            })
-            .from(organisationalUnits)
-            .where(
-              and(
-                eq(organisationalUnits.churchId, ctx.churchId),
-                inArray(organisationalUnits.id, unitIds),
-                isNull(organisationalUnits.deletedAt),
-              ),
-            )
-        : Promise.resolve([] as Array<{ id: string; name: string }>),
-      eventIds.length
-        ? db
-            .select({ id: events.id, title: events.title })
-            .from(events)
-            .where(
-              and(
-                eq(events.churchId, ctx.churchId),
-                inArray(events.id, eventIds),
-                isNull(events.deletedAt),
-              ),
-            )
-        : Promise.resolve([] as Array<{ id: string; title: string }>),
-      venueIds.length
-        ? db
-            .select({
-              id: churchVenues.id,
-              name: churchVenues.name,
-              addressLine: churchVenues.addressLine,
-            })
-            .from(churchVenues)
-            .where(
-              and(
-                eq(churchVenues.churchId, ctx.churchId),
-                inArray(churchVenues.id, venueIds),
-                isNull(churchVenues.deletedAt),
-              ),
-            )
-        : Promise.resolve(
-            [] as Array<{
-              id: string;
-              name: string;
-              addressLine: string | null;
-            }>,
-          ),
-      db
-        .select({ name: churches.name })
-        .from(churches)
-        .where(and(eq(churches.id, ctx.churchId), isNull(churches.deletedAt)))
-        .limit(1),
-      db
-        .select({ settings: churchSettings.settings })
-        .from(churchSettings)
-        .where(eq(churchSettings.churchId, ctx.churchId))
-        .limit(1),
-    ]);
+        }));
+
+  const docs = await loadPastoralEnrichmentTwigga(
+    ctx,
+    contentIds,
+    personId,
+    rows,
+    tagRows.map((t) => t.unitId).filter((id): id is string => Boolean(id)),
+  );
 
   const assets = await loadMediaAssetsById(
     db,
     ctx,
     collectAssetIds(mediaRows),
   );
-
   const mediaByContent = new Map<string, MemberPostMedia[]>();
   for (const link of mediaRows) {
     const mapped = mapLinkToMemberMedia(link, assets);
@@ -363,31 +165,7 @@ async function loadPastoralEnrichment(
     audiencesByContent.set(row.contentId, list);
   }
 
-  const unitNameById = new Map(unitRows.map((u) => [u.id, u.name]));
-  const tagUnitIds = [
-    ...new Set(
-      tagRows
-        .map((t) => t.unitId)
-        .filter((id) => id && !unitNameById.has(id)),
-    ),
-  ];
-  if (tagUnitIds.length > 0) {
-    const moreUnits = await db
-      .select({
-        id: organisationalUnits.id,
-        name: organisationalUnits.name,
-      })
-      .from(organisationalUnits)
-      .where(
-        and(
-          eq(organisationalUnits.churchId, ctx.churchId),
-          inArray(organisationalUnits.id, tagUnitIds),
-          isNull(organisationalUnits.deletedAt),
-        ),
-      );
-    for (const u of moreUnits) unitNameById.set(u.id, u.name);
-  }
-
+  const unitNameById = new Map(docs.unitRows.map((u) => [u.id, u.name]));
   const translationsByContent = new Map<
     string,
     {
@@ -426,27 +204,22 @@ async function loadPastoralEnrichment(
     mediaByContent,
     audiencesByContent,
     reactionTotals: new Map(
-      reactionRows.map((r) => [r.contentId, Number(r.total)]),
+      docs.reactionRows.map((r) => [r.contentId, Number(r.total)]),
     ),
     commentTotals: new Map(
-      commentRows.map((r) => [r.contentId, Number(r.total)]),
+      docs.commentRows.map((r) => [r.contentId, Number(r.total)]),
     ),
     myReactions: new Map(
-      mineRows.map((r) => [r.contentId, r.reactionCode]),
+      docs.mineRows.map((r) => [r.contentId, r.reactionCode]),
     ),
-    savedIds: new Set(bookmarkRows.map((r) => r.contentId)),
+    savedIds: new Set(docs.bookmarkRows.map((r) => r.contentId)),
     translationsByContent,
     unitNameById,
-    eventById: new Map(eventRows.map((e) => [e.id, e])),
-    venueById: new Map(venueRows.map((v) => [v.id, v])),
+    eventById: new Map(docs.eventRows.map((e) => [e.id, e])),
+    venueById: new Map(docs.venueRows.map((v) => [v.id, v])),
     ministryTagsByContent,
-    churchName: churchRow[0]?.name ?? null,
-    churchLogoUrl: churchLogoContentUrl(
-      readLogoMediaId(
-        (settingsRow[0]?.settings as Record<string, unknown> | undefined) ??
-          {},
-      ),
-    ),
+    churchName: docs.churchName,
+    churchLogoUrl: docs.churchLogoUrl,
   };
 }
 
@@ -618,15 +391,10 @@ export async function listMemberFeed(
       }
 
       const personIds = [...new Set(rows.map((r) => r.personId))];
-      const nameById = new Map<string, string>();
+      let nameById = new Map<string, string>();
       if (personIds.length > 0) {
-        const nameRows = await db
-          .select({ id: people.id, displayName: people.displayName })
-          .from(people)
-          .where(and(inArray(people.id, personIds), isNull(people.deletedAt)));
-        for (const p of nameRows) {
-          nameById.set(p.id, p.displayName);
-        }
+        const { loadPersonDisplayNamesTwigga } = await import('./feed-twigga');
+        nameById = await loadPersonDisplayNamesTwigga(ctx, personIds);
       }
 
       for (const row of rows) {
