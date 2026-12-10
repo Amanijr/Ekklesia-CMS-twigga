@@ -1,7 +1,7 @@
 import type { PlatformCtx } from '@/platform/auth';
 import type { Db } from '@/platform/db/client';
 import { newId } from '@/platform/db/ids';
-import { platformAuditEvents } from '@/modules/platform-ops/db-schema';
+import { setPlatformDoc } from '@/platform/twigga/platform-docs';
 
 export interface PlatformAuditInput {
   action: string;
@@ -20,17 +20,21 @@ export async function writePlatformAudit(
   ctx: PlatformCtx,
   input: PlatformAuditInput,
 ): Promise<void> {
-  await db.insert(platformAuditEvents).values({
-    id: newId(),
-    actorUserId: ctx.actor.userAccountId,
-    action: input.action,
-    outcome: input.outcome ?? 'success',
-    churchId: input.churchId ?? ctx.churchId,
-    entityType: input.entityType,
-    entityId: input.entityId,
-    requestId: ctx.requestId,
-    ipHash: input.ipHash,
-    reason: input.reason,
-    metadata: input.metadata ?? {},
-  });
+  
+    const id = newId();
+    await setPlatformDoc('platform/audit_events', id, {
+      id,
+      actorUserId: ctx.actor.userAccountId,
+      action: input.action,
+      outcome: input.outcome ?? 'success',
+      churchId: input.churchId ?? ctx.churchId ?? null,
+      entityType: input.entityType,
+      entityId: input.entityId ?? null,
+      requestId: ctx.requestId,
+      ipHash: input.ipHash ?? null,
+      reason: input.reason ?? null,
+      metadata: input.metadata ?? {},
+      createdAt: new Date().toISOString(),
+    });
+    return;
 }
