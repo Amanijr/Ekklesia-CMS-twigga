@@ -1,6 +1,28 @@
 import { getTwiggaConfig } from './config';
 import { getTwiggaAccessToken } from './token';
 
+function retryable(status: number): boolean {
+  return status === 429 || status === 502 || status === 503;
+}
+
+async function twiggaFetch(
+  url: string,
+  init: RequestInit,
+): Promise<Response> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    try {
+      const res = await fetch(url, init);
+      if (!retryable(res.status) || attempt === 4) return res;
+    } catch (error) {
+      lastError = error;
+      if (attempt === 4) throw error;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 300 * (attempt + 1)));
+  }
+  throw lastError instanceof Error ? lastError : new Error('Twigga request failed');
+}
+
 function objectUrl(path: string, contentType?: string): string {
   const cfg = getTwiggaConfig();
   const encoded = path
@@ -19,7 +41,7 @@ export async function twiggaPutObject(
   contentType: string,
 ): Promise<void> {
   const token = await getTwiggaAccessToken();
-  const res = await fetch(objectUrl(objectPath, contentType), {
+  const res = await twiggaFetch(objectUrl(objectPath, contentType), {
     method: 'PUT',
     headers: {
       Authorization: `Bearer ${token}`,
@@ -35,7 +57,7 @@ export async function twiggaPutObject(
 /** GET object bytes from Twigga Storage. */
 export async function twiggaGetObject(objectPath: string): Promise<Buffer> {
   const token = await getTwiggaAccessToken();
-  const res = await fetch(objectUrl(objectPath), {
+  const res = await twiggaFetch(objectUrl(objectPath), {
     method: 'GET',
     headers: { Authorization: `Bearer ${token}` },
   });
@@ -61,7 +83,7 @@ export async function twiggaDeleteObject(objectPath: string): Promise<void> {
     .split('/')
     .map((segment) => encodeURIComponent(segment))
     .join('/');
-  const res = await fetch(
+  const res = await twiggaFetch(
     `${cfg.endpoints.storage}/buckets/${cfg.bucketId}/objects/${encoded}`,
     {
       method: 'DELETE',
