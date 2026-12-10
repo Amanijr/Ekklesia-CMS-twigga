@@ -1,19 +1,55 @@
-import type {
-  announcementAudiences,
-  announcements,
-  communicationPreferences,
-  messageDeliveries,
-  messageJobs,
-  messageTemplates,
-} from './db-schema';
 import type { MessageDeliveryResponse, MessageJobResponse } from './schemas';
 
-type Template = typeof messageTemplates.$inferSelect;
-type Announcement = typeof announcements.$inferSelect;
-type AnnouncementAudience = typeof announcementAudiences.$inferSelect;
-type Prefs = typeof communicationPreferences.$inferSelect;
-type Job = typeof messageJobs.$inferSelect;
-type Delivery = typeof messageDeliveries.$inferSelect;
+type Template = {
+  id: string;
+  name: string;
+  code: string;
+  channel: string;
+  locale: string;
+  body: string;
+};
+type Announcement = {
+  id: string;
+  title: string;
+  body: string;
+  status: string;
+  publishedAt: Date | null;
+};
+type AnnouncementAudience = {
+  id: string;
+  audienceType: string;
+  organisationalUnitId: string | null;
+};
+type Prefs = {
+  id: string;
+  personId: string;
+  smsOptIn: boolean;
+  whatsappOptIn: boolean;
+  emailOptIn: boolean;
+  pastoralOptIn: boolean;
+};
+type Job = {
+  id: string;
+  channel: string;
+  title: string | null;
+  body: string | null;
+  audienceType: string | null;
+  organisationalUnitId: string | null;
+  templateId: string | null;
+  announcementId: string | null;
+  status: string;
+  scheduledFor: Date | null;
+  createdBy: string | null;
+  createdAt: Date;
+};
+type Delivery = {
+  id: string;
+  personId: string | null;
+  channel: string;
+  toAddress: string;
+  status: string;
+  sentAt: Date | null;
+};
 
 export function toTemplateResponse(row: Template) {
   return {
