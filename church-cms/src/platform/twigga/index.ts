@@ -5,3 +5,8 @@ export {
   twiggaGetObject,
   twiggaDeleteObject,
 } from './storage';
+export {
+  twiggaGetDocument,
+  twiggaSetDocument,
+  twiggaDeleteDocument,
+} from './document';
