@@ -38,8 +38,8 @@ Twigga Document DB is NoSQL; Better Auth’s Drizzle adapter and Neon RLS do not
 - Wave 1 ships `MediaStorage` + Twigga Object Storage behind `STORAGE_PROVIDER=twigga`.
 - Wave 2 ships `SessionBackend` + Twigga CMS login/MFA/active-church behind `AUTH_PROVIDER=twigga`.
 - Wave 3: social Document stranglers (`media_upload_sessions`, `member_posts`, `pastoral_contents`) + member-home feed repo helpers.
-- Wave 4 (in progress): ops Document stranglers — `audit_events` write/list, `domain_event_outbox`, `participations` / requests, `households` (children stay CMS-only; never social DTOs); feed/audience callers use `listActiveUnitIdsForPerson`.
-- Later: finish messaging/events/org/governance/imports/exports/member-services, then identity and finance waves.
+- Wave 4 (in progress): ops Document stranglers — audit/outbox, participations, households, announcements, organisational_units (+ Twigga code sequences), import_jobs.
+- Still in Wave 4: events, positions/appointments, governance, exports, member-services, message jobs/templates.
 - Operators must set `TWIGGA_APP_SECRET` and a service token/user; never ship secrets to the browser.
 - Set Twigga auth `allowSignups: false` so only CMS-provisioned users enroll (console/MCP).
 
