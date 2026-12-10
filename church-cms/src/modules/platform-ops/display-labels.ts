@@ -1,8 +1,4 @@
-import { inArray } from 'drizzle-orm';
-
 import type { Db } from '@/platform/db/client';
-import { churches } from '@/modules/churches/db-schema';
-import { userAccounts } from '@/modules/people/db-schema';
 
 /** Resolve church ids → names for platform UI (never show raw UUIDs). */
 export async function churchNameById(
@@ -12,12 +8,15 @@ export async function churchNameById(
   const unique = [...new Set(ids.filter((id): id is string => Boolean(id)))];
   const map = new Map<string, string>();
   if (unique.length === 0) return map;
-  const rows = await db
-    .select({ id: churches.id, name: churches.name })
-    .from(churches)
-    .where(inArray(churches.id, unique));
-  for (const row of rows) map.set(row.id, row.name);
-  return map;
+  
+    const { getChurchByIdTwigga } = await import(
+      '@/modules/churches/repository-twigga'
+    );
+    for (const id of unique) {
+      const church = await getChurchByIdTwigga(id);
+      if (church) map.set(id, church.name);
+    }
+    return map;
 }
 
 /** Resolve user account ids → email (fallback display name not available here). */
@@ -28,14 +27,15 @@ export async function emailByUserAccountId(
   const unique = [...new Set(ids.filter((id): id is string => Boolean(id)))];
   const map = new Map<string, string>();
   if (unique.length === 0) return map;
-  const rows = await db
-    .select({ id: userAccounts.id, email: userAccounts.email })
-    .from(userAccounts)
-    .where(inArray(userAccounts.id, unique));
-  for (const row of rows) {
-    if (row.email) map.set(row.id, row.email);
-  }
-  return map;
+  
+    const { findIdentityAccountById } = await import(
+      '@/platform/auth/identity-twigga'
+    );
+    for (const id of unique) {
+      const account = await findIdentityAccountById(id);
+      if (account?.email) map.set(id, account.email);
+    }
+    return map;
 }
 
 export function labelOrDash(

@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import type { PlatformCtx } from '@/platform/auth';
 import { getDb } from '@/platform/db/client';
 import { newId } from '@/platform/db/ids';
@@ -210,10 +211,10 @@ export async function listTenantConfigOverrides(
   const { churchNameById, labelOrDash } = await import('./display-labels');
   const names = await churchNameById(
     db,
-    rows.map((r) => r.churchId),
+    rows.map((r: any) => r.churchId),
   );
   return {
-    items: rows.map((r) => ({
+    items: rows.map((r: any) => ({
       id: r.id,
       churchName: labelOrDash(names, r.churchId),
       updatedAt: r.updatedAt.toISOString(),

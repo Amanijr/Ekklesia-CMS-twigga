@@ -1,13 +1,8 @@
-import { and, count, eq, gte } from 'drizzle-orm';
-import { verifyPassword } from 'better-auth/crypto';
-
 import type { PlatformCtx } from '@/platform/auth/ctx';
-import { account } from '@/platform/auth/db-schema';
 import { writePlatformAudit } from '@/platform/audit';
 import { sanitizeAuditMetadata } from '@/platform/audit/sanitize';
 import { getDb } from '@/platform/db/client';
 import { forbidden } from '@/platform/errors';
-import { platformAuditEvents } from './db-schema';
 import type { ReauthBody } from './schemas';
 
 const WINDOW_MINUTES = 15;
@@ -22,35 +17,31 @@ export async function confirmOperatorPin(ctx: PlatformCtx, body: ReauthBody) {
   const userId = ctx.actor.userAccountId;
   const since = new Date(Date.now() - WINDOW_MINUTES * 60_000);
 
-  const [failRow] = await db
-    .select({ n: count() })
-    .from(platformAuditEvents)
-    .where(
-      and(
-        eq(platformAuditEvents.actorUserId, userId),
-        eq(platformAuditEvents.action, 'platform.reauth_failed'),
-        gte(platformAuditEvents.createdAt, since),
-      ),
-    );
+  let failCount = 0;
+  const { listPlatformDocs } = await import('@/platform/twigga/platform-docs');
+    const rows = await listPlatformDocs('platform/audit_events', 500);
+    failCount = rows.filter((r) => {
+      if (String(r.fields.actorUserId ?? '') !== userId) return false;
+      if (String(r.fields.action ?? '') !== 'platform.reauth_failed') return false;
+      const created = new Date(String(r.fields.createdAt ?? 0));
+      return created.getTime() >= since.getTime();
+    }).length;
 
-  if (Number(failRow?.n ?? 0) >= MAX_FAILURES) {
+  if (failCount >= MAX_FAILURES) {
     throw forbidden(
       `Too many failed PIN confirmations. Wait ${WINDOW_MINUTES} minutes and try again.`,
     );
   }
 
-  const [cred] = await db
-    .select({ password: account.password })
-    .from(account)
-    .where(
-      and(eq(account.userId, userId), eq(account.providerId, 'credential')),
-    )
-    .limit(1);
-
-  const hash = cred?.password;
+  const { getCredentialTwigga } = await import(
+      '@/platform/auth/credentials-twigga'
+    );
+  const hash = (await getCredentialTwigga(userId))?.passwordHash;
   const ok =
     Boolean(hash) &&
-    (await verifyPassword({ hash: hash!, password: body.pin }));
+    (await (
+      await import('@/platform/auth/pin-hash')
+    ).verifyPinTwigga(hash!, body.pin));
 
   if (!ok) {
     await writePlatformAudit(db, ctx, {

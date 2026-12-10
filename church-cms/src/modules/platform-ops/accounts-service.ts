@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { createHash, randomBytes } from 'node:crypto';
 
 import type { PlatformCtx } from '@/platform/auth';
@@ -58,7 +59,7 @@ export async function listOperatorsDetailed(ctx: PlatformCtx) {
   const db = getDb();
   const rows = await churchRepo.listOperators(db);
   const items = await Promise.all(
-    rows.map(async (r) => {
+    rows.map(async (r: any) => {
       const security = await operatorSecurityBundle(db, r.userAccountId);
       return {
         id: r.id,
@@ -194,10 +195,10 @@ export async function listAccountSessions(
   const { churchNameById, labelOrDash } = await import('./display-labels');
   const churchNames = await churchNameById(
     db,
-    rows.map((r) => r.activeChurchId),
+    rows.map((r: any) => r.activeChurchId),
   );
   return {
-    items: rows.map((r) => ({
+    items: rows.map((r: any) => ({
       id: r.id,
       email: r.email,
       name: r.name,
@@ -225,7 +226,7 @@ export async function listTenantTechnicalAccounts(
 
   const rows = await accountsRepo.listTenantAccounts(db, churchId, query);
   const items = await Promise.all(
-    rows.map(async (r) => {
+    rows.map(async (r: any) => {
       const security = await operatorSecurityBundle(db, r.userAccountId);
       return {
         organisationUserId: r.organisationUserId,
@@ -334,7 +335,7 @@ export async function listServiceAccounts(ctx: PlatformCtx) {
   const db = getDb();
   const rows = await accountsRepo.listServiceAccounts(db);
   return {
-    items: rows.map((r) => ({
+    items: rows.map((r: any) => ({
       id: r.id,
       name: r.name,
       purpose: r.purpose,
@@ -463,7 +464,7 @@ export async function listChurchesForAccounts(ctx: PlatformCtx) {
   const db = getDb();
   const rows = await accountsRepo.listChurchesBrief(db);
   return {
-    items: rows.map((r) => ({
+    items: rows.map((r: any) => ({
       id: r.id,
       name: r.name,
       slug: r.slug,

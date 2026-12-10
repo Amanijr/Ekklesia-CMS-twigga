@@ -28,6 +28,13 @@ export const INTEGRATION_CATALOGUE: readonly IntegrationCatalogueEntry[] = [
     description: 'Development stub for SMS/WhatsApp (no external provider).',
   },
   {
+    code: 'notify.sendly',
+    name: 'Sendly',
+    category: 'messaging',
+    scope: 'global',
+    description: 'SMS, email, and MFA Verify via Sendly; inbound delivery webhooks.',
+  },
+  {
     code: 'notify.briq',
     name: 'Briq Karibu',
     category: 'messaging',
@@ -47,6 +54,13 @@ export const INTEGRATION_CATALOGUE: readonly IntegrationCatalogueEntry[] = [
     category: 'messaging',
     scope: 'global',
     description: 'Generic HTTP SMS/WhatsApp endpoints.',
+  },
+  {
+    code: 'email.resend',
+    name: 'Resend',
+    category: 'email',
+    scope: 'global',
+    description: 'Transactional email via Resend for OTP, invites, and registration.',
   },
   {
     code: 'auth.smtp',

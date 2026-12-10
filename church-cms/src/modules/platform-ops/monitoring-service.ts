@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import type { PlatformCtx } from '@/platform/auth';
 import { getDb } from '@/platform/db/client';
 import { writePlatformAudit } from '@/platform/audit';
@@ -97,7 +98,7 @@ export async function getMonitoringOverview(ctx: PlatformCtx) {
     provisioning: {
       failed24h: failedProvisioning,
     },
-    recentFailures: recentFailures.map((f) => ({
+    recentFailures: recentFailures.map((f: any) => ({
       id: f.id,
       kind: f.kind,
       status: f.status,
@@ -128,10 +129,10 @@ export async function listMonitoringJobs(
   const { churchNameById, labelOrDash } = await import('./display-labels');
   const churchNames = await churchNameById(
     db,
-    rows.map((r) => r.churchId),
+    rows.map((r: any) => r.churchId),
   );
   return {
-    items: rows.map((r) => ({
+    items: rows.map((r: any) => ({
       id: r.id,
       churchName: labelOrDash(churchNames, r.churchId),
       channel: r.channel,
@@ -175,7 +176,7 @@ export async function correlateMonitoring(
       items: [] as unknown[],
       detail: 'Application log store not configured — no log lines to attach.',
     },
-    auditEvents: audits.map((a) => ({
+    auditEvents: audits.map((a: any) => ({
       id: a.id,
       action: a.action,
       outcome: a.outcome,
@@ -187,7 +188,7 @@ export async function correlateMonitoring(
       reason: a.reason,
       createdAt: a.createdAt.toISOString(),
     })),
-    webhookEvents: webhooks.map((w) => ({
+    webhookEvents: webhooks.map((w: any) => ({
       id: w.id,
       integrationCode: w.integrationCode,
       eventType: w.eventType,

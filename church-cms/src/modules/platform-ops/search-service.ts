@@ -1,14 +1,4 @@
-import { and, desc, ilike, isNull, or } from 'drizzle-orm';
-
 import type { PlatformCtx } from '@/platform/auth/ctx';
-import { getDb } from '@/platform/db/client';
-import { churches } from '@/modules/churches/db-schema';
-import { userAccounts } from '@/modules/people/db-schema';
-import {
-  platformAuditEvents,
-  platformSupportCases,
-  securityFindings,
-} from './db-schema';
 import { assertPlatformRead } from './policies';
 import type { PlatformSearchQuery } from './schemas';
 
@@ -32,39 +22,56 @@ export async function searchPlatform(
   assertPlatformRead(ctx);
   const q = query.q.trim();
   const needle = `%${q}%`;
-  const db = getDb();
+  
+    return searchPlatformTwigga(ctx, q);
+}
+
+async function searchPlatformTwigga(ctx: PlatformCtx, q: string) {
+  const needle = q.toLowerCase();
   const perms = ctx.platformPermissions;
   const admin = perms.has('platform:admin');
-
   const results: SearchHit[] = [];
+  const { listChurchIds, listPlatformDocs } = await import(
+    '@/platform/twigga/platform-docs'
+  );
+  const { getChurchByIdTwigga } = await import(
+    '@/modules/churches/repository-twigga'
+  );
+  const { twiggaQueryDocuments } = await import('@/platform/twigga/document');
+
+  const includes = (value: unknown) =>
+    String(value ?? '')
+      .toLowerCase()
+      .includes(needle);
 
   if (admin || perms.has('platform:churches_read')) {
-    const rows = await db
-      .select({
-        id: churches.id,
-        name: churches.name,
-        slug: churches.slug,
-        lifecycleStatus: churches.lifecycleStatus,
-      })
-      .from(churches)
-      .where(
-        and(
-          isNull(churches.deletedAt),
-          or(ilike(churches.name, needle), ilike(churches.slug, needle)),
-        ),
-      )
-      .orderBy(desc(churches.createdAt))
-      .limit(10);
-    for (const row of rows) {
-      results.push({
-        id: row.id,
-        kind: 'church',
-        primary: row.name,
-        secondary: row.slug,
-        status: row.lifecycleStatus,
-        href: `/platform/churches/${row.id}`,
-      });
+    const ids = await listChurchIds();
+    const churches: Array<{
+      id: string;
+      name: string;
+      slug: string;
+      lifecycleStatus: string;
+      createdAt: Date;
+    }> = [];
+    for (const id of ids) {
+      const church = await getChurchByIdTwigga(id);
+      if (!church) continue;
+      if (!includes(church.name) && !includes(church.slug)) continue;
+      churches.push(church);
     }
+    churches
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+      .slice(0, 10)
+      .forEach((row) => {
+        results.push({
+          id: row.id,
+          kind: 'church',
+          primary: row.name,
+          secondary: row.slug,
+          status: row.lifecycleStatus,
+          href: `/platform/churches/${row.id}`,
+        });
+      });
   }
 
   if (
@@ -72,65 +79,55 @@ export async function searchPlatform(
     perms.has('platform:accounts_read') ||
     perms.has('platform:operators_manage')
   ) {
-    const rows = await db
-      .select({
-        id: userAccounts.id,
-        email: userAccounts.email,
-        phoneE164: userAccounts.phoneE164,
-        status: userAccounts.status,
-      })
-      .from(userAccounts)
-      .where(
-        and(
-          isNull(userAccounts.deletedAt),
-          or(
-            ilike(userAccounts.email, needle),
-            ilike(userAccounts.phoneE164, needle),
-          ),
-        ),
-      )
-      .limit(10);
-    for (const row of rows) {
-      results.push({
-        id: row.id,
-        kind: 'account',
-        primary: row.email || row.phoneE164 || row.id,
-        secondary: [row.email, row.phoneE164].filter(Boolean).join(' · '),
-        status: row.status ?? undefined,
-        href: `/platform/access`,
+    const rows = await twiggaQueryDocuments('identity/user_accounts', {
+      limit: 200,
+    });
+    rows
+      .filter((r) => !r.fields.deletedAt)
+      .filter((r) => includes(r.fields.email) || includes(r.fields.phoneE164))
+      .slice(0, 10)
+      .forEach((row) => {
+        const email = typeof row.fields.email === 'string' ? row.fields.email : null;
+        const phone =
+          typeof row.fields.phoneE164 === 'string' ? row.fields.phoneE164 : null;
+        const id = String(row.fields.id ?? row.id);
+        results.push({
+          id,
+          kind: 'account',
+          primary: email || phone || id,
+          secondary: [email, phone].filter(Boolean).join(' · '),
+          status:
+            typeof row.fields.status === 'string' ? row.fields.status : undefined,
+          href: `/platform/access`,
+        });
       });
-    }
   }
 
   if (admin || perms.has('platform:security_read')) {
-    const rows = await db
-      .select({
-        id: securityFindings.id,
-        title: securityFindings.title,
-        severity: securityFindings.severity,
-        status: securityFindings.status,
-        category: securityFindings.category,
-      })
-      .from(securityFindings)
-      .where(
-        or(
-          ilike(securityFindings.title, needle),
-          ilike(securityFindings.category, needle),
-          ilike(securityFindings.detectorKey, needle),
+    const rows = await listPlatformDocs('platform/security_findings', 200);
+    rows
+      .filter(
+        (r) =>
+          includes(r.fields.title) ||
+          includes(r.fields.category) ||
+          includes(r.fields.detectorKey),
+      )
+      .sort((a, b) =>
+        String(b.fields.lastSeenAt ?? '').localeCompare(
+          String(a.fields.lastSeenAt ?? ''),
         ),
       )
-      .orderBy(desc(securityFindings.lastSeenAt))
-      .limit(10);
-    for (const row of rows) {
-      results.push({
-        id: row.id,
-        kind: 'finding',
-        primary: row.title,
-        secondary: `${row.severity} · ${row.category}`,
-        status: row.status,
-        href: `/platform/security`,
+      .slice(0, 10)
+      .forEach((row) => {
+        results.push({
+          id: String(row.fields.id ?? row.id),
+          kind: 'finding',
+          primary: String(row.fields.title ?? ''),
+          secondary: `${String(row.fields.severity ?? '')} · ${String(row.fields.category ?? '')}`,
+          status: String(row.fields.status ?? ''),
+          href: `/platform/security`,
+        });
       });
-    }
   }
 
   if (
@@ -138,65 +135,55 @@ export async function searchPlatform(
     perms.has('platform:audit_read') ||
     perms.has('platform:security_read')
   ) {
-    const rows = await db
-      .select({
-        id: platformAuditEvents.id,
-        action: platformAuditEvents.action,
-        entityType: platformAuditEvents.entityType,
-        requestId: platformAuditEvents.requestId,
-      })
-      .from(platformAuditEvents)
-      .where(
-        or(
-          ilike(platformAuditEvents.action, needle),
-          ilike(platformAuditEvents.requestId, needle),
-          ilike(platformAuditEvents.entityId, needle),
+    const rows = await listPlatformDocs('platform/audit_events', 500);
+    rows
+      .filter(
+        (r) =>
+          includes(r.fields.action) ||
+          includes(r.fields.requestId) ||
+          includes(r.fields.entityId),
+      )
+      .sort((a, b) =>
+        String(b.fields.createdAt ?? '').localeCompare(
+          String(a.fields.createdAt ?? ''),
         ),
       )
-      .orderBy(desc(platformAuditEvents.createdAt))
-      .limit(10);
-    for (const row of rows) {
-      results.push({
-        id: row.id,
-        kind: 'audit',
-        primary: row.action,
-        secondary: `${row.entityType}${row.requestId ? ` · ${row.requestId}` : ''}`,
-        href: `/platform/audit?q=${encodeURIComponent(row.action)}`,
+      .slice(0, 10)
+      .forEach((row) => {
+        const action = String(row.fields.action ?? '');
+        results.push({
+          id: String(row.fields.id ?? row.id),
+          kind: 'audit',
+          primary: action,
+          secondary: `${String(row.fields.entityType ?? '')}${
+            row.fields.requestId ? ` · ${String(row.fields.requestId)}` : ''
+          }`,
+          href: `/platform/audit?q=${encodeURIComponent(action)}`,
+        });
       });
-    }
   }
 
   if (admin || perms.has('platform:support_cases')) {
-    const rows = await db
-      .select({
-        id: platformSupportCases.id,
-        caseNumber: platformSupportCases.caseNumber,
-        title: platformSupportCases.title,
-        status: platformSupportCases.status,
-        severity: platformSupportCases.severity,
-      })
-      .from(platformSupportCases)
-      .where(
-        and(
-          isNull(platformSupportCases.deletedAt),
-          or(
-            ilike(platformSupportCases.title, needle),
-            ilike(platformSupportCases.caseNumber, needle),
-          ),
+    const rows = await listPlatformDocs('platform/support_cases', 200);
+    rows
+      .filter((r) => !r.fields.deletedAt)
+      .filter((r) => includes(r.fields.title) || includes(r.fields.caseNumber))
+      .sort((a, b) =>
+        String(b.fields.createdAt ?? '').localeCompare(
+          String(a.fields.createdAt ?? ''),
         ),
       )
-      .orderBy(desc(platformSupportCases.createdAt))
-      .limit(10);
-    for (const row of rows) {
-      results.push({
-        id: row.id,
-        kind: 'support_case',
-        primary: `${row.caseNumber} · ${row.title}`,
-        secondary: `${row.severity} · ${row.status}`,
-        status: row.status,
-        href: `/platform/support`,
+      .slice(0, 10)
+      .forEach((row) => {
+        results.push({
+          id: String(row.fields.id ?? row.id),
+          kind: 'support_case',
+          primary: `${String(row.fields.caseNumber ?? '')} · ${String(row.fields.title ?? '')}`,
+          secondary: `${String(row.fields.severity ?? '')} · ${String(row.fields.status ?? '')}`,
+          status: String(row.fields.status ?? ''),
+          href: `/platform/support`,
+        });
       });
-    }
   }
 
   return { query: q, results };

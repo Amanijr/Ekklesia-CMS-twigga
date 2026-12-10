@@ -1,5 +1,5 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import type { PlatformCtx } from '@/platform/auth';
-import { getAuth } from '@/platform/auth';
 import { getDb } from '@/platform/db/client';
 import { newId } from '@/platform/db/ids';
 import { writePlatformAudit } from '@/platform/audit';
@@ -9,7 +9,6 @@ import {
   forbidden,
   notFound,
   unauthorized,
-  validationFailed,
 } from '@/platform/errors';
 import {
   assertPlatformAccessReviews,
@@ -108,10 +107,10 @@ export async function listSupportCases(
   const { churchNameById, labelOrDash } = await import('./display-labels');
   const names = await churchNameById(
     db,
-    rows.map((r) => r.churchId),
+    rows.map((r: any) => r.churchId),
   );
   return {
-    items: rows.map((r) => mapCase(r, labelOrDash(names, r.churchId))!),
+    items: rows.map((r: any) => mapCase(r, labelOrDash(names, r.churchId))!),
   };
 }
 
@@ -264,10 +263,10 @@ export async function listSupportSessions(
   const { churchNameById, labelOrDash } = await import('./display-labels');
   const names = await churchNameById(
     db,
-    rows.map((r) => r.churchId),
+    rows.map((r: any) => r.churchId),
   );
   return {
-    items: rows.map((r) => ({
+    items: rows.map((r: any) => ({
       id: r.id,
       caseNumber: null as string | null,
       churchName: labelOrDash(names, r.churchId),
@@ -351,37 +350,21 @@ export async function enterTenantWithSupport(
     approvedByUserId: ctx.actor.userAccountId,
   });
 
-  let setCookieHeaders: string[] = [];
+  const setCookieHeaders: string[] = [];
   const authMode =
-    request.headers.get('x-dev-platform-operator') === '1' ? 'dev' : 'better-auth';
+    request.headers.get('x-dev-platform-operator') === '1' ? 'dev' : 'twigga';
 
-  if (authMode === 'better-auth') {
+  if (authMode === 'twigga') {
     try {
-      const auth = getAuth();
-      const ba = await auth.api.getSession({ headers: request.headers });
-      if (!ba?.session?.token) throw unauthorized();
-      const updateResponse = await auth.api.updateSession({
-        body: { activeChurchId: churchId },
-        headers: request.headers,
-        asResponse: true,
-      });
-      if (!updateResponse.ok) {
-        const text = await updateResponse.text();
-        throw validationFailed(
-          [
-            {
-              field: 'churchId',
-              code: 'session_update_failed',
-              message: text.slice(0, 200),
-            },
-          ],
-          'Failed to pin active church on session',
-        );
+      const { readTwiggaCmsSessionId, loadTwiggaCmsSession, updateTwiggaCmsSessionChurch } =
+        await import('@/platform/auth/twigga-cms-session');
+      const cmsSessionId = readTwiggaCmsSessionId(request);
+      if (!cmsSessionId) throw unauthorized();
+      const cmsSession = await loadTwiggaCmsSession(cmsSessionId);
+      if (!cmsSession || cmsSession.userAccountId !== ctx.actor.userAccountId) {
+        throw unauthorized();
       }
-      setCookieHeaders =
-        typeof updateResponse.headers.getSetCookie === 'function'
-          ? updateResponse.headers.getSetCookie()
-          : [];
+      await updateTwiggaCmsSessionChurch(cmsSessionId, churchId);
     } catch (err) {
       if (err instanceof Error && 'status' in err) throw err;
       throw forbidden('Unable to enter tenant session');
@@ -441,7 +424,7 @@ export async function createAccessReview(
   if (body.scope === 'platform_operators') {
     const ops = await churchRepo.listOperators(db);
     snapshot = {
-      operators: ops.map((o) => ({
+      operators: ops.map((o: any) => ({
         id: o.id,
         userAccountId: o.userAccountId,
         email: o.email,
@@ -452,7 +435,7 @@ export async function createAccessReview(
   } else if (body.scope === 'break_glass') {
     const grants = await supportRepo.listBreakGlassGrants(db, 100);
     snapshot = {
-      grants: grants.map((g) => ({
+      grants: grants.map((g: any) => ({
         id: g.id,
         operatorUserId: g.operatorUserId,
         status: g.status,
@@ -467,7 +450,7 @@ export async function createAccessReview(
       limit: 100,
     });
     snapshot = {
-      sessions: sessions.map((s) => ({
+      sessions: sessions.map((s: any) => ({
         id: s.id,
         churchId: s.churchId,
         operatorUserId: s.operatorUserId,
@@ -502,7 +485,7 @@ export async function listAccessReviews(ctx: PlatformCtx) {
   const db = getDb();
   const rows = await supportRepo.listAccessReviews(db, 50);
   return {
-    items: rows.map((r) => ({
+    items: rows.map((r: any) => ({
       id: r.id,
       title: r.title,
       scope: r.scope,
@@ -578,7 +561,7 @@ export async function createBreakGlassGrant(
 
   const ops = await churchRepo.listOperators(db);
   const isOperator = ops.some(
-    (o) => o.userAccountId === account.id && o.status === 'active',
+    (o: any) => o.userAccountId === account.id && o.status === 'active',
   );
   if (!isOperator) {
     throw notFound('That email is not an active platform operator.');
@@ -629,10 +612,10 @@ export async function listBreakGlassGrants(ctx: PlatformCtx) {
   const { emailByUserAccountId, labelOrDash } = await import('./display-labels');
   const emails = await emailByUserAccountId(
     db,
-    rows.map((r) => r.operatorUserId),
+    rows.map((r: any) => r.operatorUserId),
   );
   return {
-    items: rows.map((r) => ({
+    items: rows.map((r: any) => ({
       id: r.id,
       operatorEmail: labelOrDash(emails, r.operatorUserId),
       reason: r.reason,

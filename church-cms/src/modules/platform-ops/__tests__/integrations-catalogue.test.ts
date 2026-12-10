@@ -11,6 +11,8 @@ describe('INTEGRATION_CATALOGUE', () => {
   it('includes messaging providers without secrets', () => {
     const codes = INTEGRATION_CATALOGUE.map((e) => e.code);
     assert.ok(codes.includes('notify.briq'));
+    assert.ok(codes.includes('notify.sendly'));
+    assert.ok(codes.includes('email.resend'));
     assert.ok(codes.includes('notify.stub'));
   });
 });

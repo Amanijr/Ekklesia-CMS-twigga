@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { randomUUID } from 'node:crypto';
 
 import type { PlatformCtx } from '@/platform/auth/ctx';
@@ -6,7 +7,10 @@ import { sanitizeAuditMetadata } from '@/platform/audit/sanitize';
 import { getDb } from '@/platform/db/client';
 import { getEnv } from '@/platform/config';
 import { forbidden } from '@/platform/errors';
-import { getNotifyAdapter } from '@/platform/notify';
+import { getNotifyAdapter, getSendlyBalance } from '@/platform/notify';
+import { sendTransactionalEmail } from '@/platform/notify/mail';
+import { sendlyConfigured } from '@/platform/notify/sendly-client';
+import { resendConfigured } from '@/platform/notify/resend-email';
 import {
   assertPlatformIntegrationsRead,
   assertPlatformIntegrationsWrite,
@@ -53,6 +57,10 @@ export async function getMessagingOpsOverview(ctx: PlatformCtx) {
       process.env.AUTH_SMTP_USER?.trim() &&
       process.env.AUTH_SMTP_PASS?.trim(),
   );
+  const sendlyBalance =
+    env.NOTIFY_PROVIDER === 'sendly' || sendlyConfigured()
+      ? await getSendlyBalance()
+      : null;
 
   return {
     providers: messagingProviders().map((p) => ({
@@ -65,18 +73,19 @@ export async function getMessagingOpsOverview(ctx: PlatformCtx) {
       provider: env.NOTIFY_PROVIDER ?? 'stub',
       configured: notifyConfigured,
       testRecipients: env.SMS_TEST_RECIPIENTS ?? null,
-      emailConfigured: smtpConfigured,
+      emailConfigured: smtpConfigured || sendlyConfigured() || resendConfigured(),
       emailTestRecipients: env.EMAIL_TEST_RECIPIENTS ?? null,
+      sendlyBalance,
     },
     last24h: {
       jobsByStatus: Object.fromEntries(
-        jobCounts.map((r) => [r.status, Number(r.n)]),
+        jobCounts.map((r: any) => [r.status, Number(r.n)]),
       ),
       deliveriesByStatus: Object.fromEntries(
-        deliveryCounts.map((r) => [r.status, Number(r.n)]),
+        deliveryCounts.map((r: any) => [r.status, Number(r.n)]),
       ),
     },
-    recentJobs: recentJobs.map((j) => ({
+    recentJobs: recentJobs.map((j: any) => ({
       id: j.id,
       churchId: j.churchId,
       channel: j.channel,
@@ -84,7 +93,7 @@ export async function getMessagingOpsOverview(ctx: PlatformCtx) {
       title: j.title,
       createdAt: j.createdAt.toISOString(),
     })),
-    failedJobs: failedJobs.map((j) => ({
+    failedJobs: failedJobs.map((j: any) => ({
       id: j.id,
       churchId: j.churchId,
       channel: j.channel,
@@ -117,7 +126,7 @@ export async function listMessagingDeliveries(
     limit: 200,
     since,
   });
-  const jobChurch = new Map(jobs.map((j) => [j.id, j.churchId]));
+  const jobChurch = new Map(jobs.map((j: any) => [j.id, j.churchId]));
   const names = await churchNameById(
     db,
     [...jobChurch.values()].filter(Boolean) as string[],
@@ -125,7 +134,7 @@ export async function listMessagingDeliveries(
 
   return {
     windowDays: 7,
-    items: rows.map((r) => {
+    items: rows.map((r: any) => {
       const churchId = jobChurch.get(r.jobId) ?? null;
       return {
         id: r.id,
@@ -136,7 +145,7 @@ export async function listMessagingDeliveries(
         status: r.status,
         providerRef: r.providerRef,
         error: r.error,
-        churchName: churchId ? labelOrDash(names, churchId) : '—',
+        churchName: churchId ? labelOrDash(names, String(churchId)) : '—',
         sentAt: r.sentAt?.toISOString() ?? null,
         createdAt: r.createdAt.toISOString(),
       };
@@ -186,12 +195,12 @@ export async function listInAppNotifications(
   const { churchNameById, labelOrDash } = await import('./display-labels');
   const names = await churchNameById(
     db,
-    jobs.map((j) => j.churchId),
+    jobs.map((j: any) => j.churchId),
   );
 
   return {
     windowDays: 30,
-    items: jobs.map((j) => ({
+    items: jobs.map((j: any) => ({
       id: j.id,
       channel: j.channel,
       status: j.status,
@@ -203,7 +212,7 @@ export async function listInAppNotifications(
       createdAt: j.createdAt.toISOString(),
       completedAt: j.completedAt?.toISOString() ?? null,
     })),
-    recentOutbound: recentDeliveries.slice(0, 20).map((r) => ({
+    recentOutbound: recentDeliveries.slice(0, 20).map((r: any) => ({
       id: r.id,
       channel: r.channel,
       status: r.status,
@@ -243,44 +252,12 @@ async function sendTestEmail(input: {
   to: string;
   text: string;
 }): Promise<{ ok: true; providerRef: string } | { ok: false; error: string }> {
-  const host = process.env.AUTH_SMTP_HOST?.trim();
-  const user = process.env.AUTH_SMTP_USER?.trim();
-  const pass = process.env.AUTH_SMTP_PASS?.trim();
-  const from =
-    process.env.AUTH_EMAIL_FROM?.trim() || user || 'noreply@localhost';
-
-  if (!host || !user || !pass) {
-    return { ok: false, error: 'smtp_not_configured' };
-  }
-
-  try {
-    const nodemailer = await import('nodemailer');
-    const port = Number(process.env.AUTH_SMTP_PORT || '587');
-    const secure =
-      process.env.AUTH_SMTP_SECURE === '1' ||
-      process.env.AUTH_SMTP_SECURE === 'true' ||
-      port === 465;
-    const transporter = nodemailer.createTransport({
-      host,
-      port,
-      secure,
-      auth: { user, pass },
-    });
-    const info = await transporter.sendMail({
-      from,
-      to: input.to,
-      subject: 'Ekklesia platform test email',
-      text: input.text,
-    });
-    return {
-      ok: true,
-      providerRef: String(info.messageId ?? `smtp:${randomUUID()}`),
-    };
-  } catch (error) {
-    const message =
-      error instanceof Error ? error.message : 'smtp_send_failed';
-    return { ok: false, error: message.slice(0, 200) };
-  }
+  return sendTransactionalEmail({
+    to: input.to,
+    subject: 'Ekklesia platform test email',
+    text: input.text,
+    idempotencyKey: `platform-test-email:${randomUUID()}`,
+  });
 }
 
 /**
