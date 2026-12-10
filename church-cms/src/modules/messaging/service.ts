@@ -48,7 +48,7 @@ async function announcementResponse(ctx: Ctx, id: string) {
   const db = getDb();
   const row = await repo.getAnnouncement(db, ctx, id);
   if (!row) throw notFound();
-  const audiences = await repo.listAudiencesForAnnouncement(db, id);
+  const audiences = await repo.listAudiencesForAnnouncement(db, id, ctx);
   return toAnnouncementResponse(row, audiences);
 }
 
@@ -170,6 +170,7 @@ export async function listAnnouncements(ctx: Ctx) {
   const audiences = await repo.listAudiencesForAnnouncements(
     db,
     rows.map((r) => r.id),
+    ctx,
   );
   const byAnnouncement = new Map<string, typeof audiences>();
   for (const a of audiences) {
@@ -230,7 +231,7 @@ export async function getAnnouncement(ctx: Ctx, id: string) {
     await repo.upsertAnnouncementRead(db, ctx, id, personId);
   } else {
     // Session without person link: only all_members published items.
-    const audiences = await repo.listAudiencesForAnnouncement(db, id);
+    const audiences = await repo.listAudiencesForAnnouncement(db, id, ctx);
     const openToAll = audiences.some((a) => a.audienceType === 'all_members');
     if (!openToAll) throw forbidden();
   }
@@ -308,7 +309,7 @@ export async function submitAnnouncement(ctx: Ctx, id: string) {
   if (row.status !== 'draft' && row.status !== 'rejected') {
     throw conflict('Only draft or rejected announcements can be submitted for approval.');
   }
-  const audiences = await repo.listAudiencesForAnnouncement(db, id);
+  const audiences = await repo.listAudiencesForAnnouncement(db, id, ctx);
   if (!isChurchWideAudience(audiences)) {
     throw conflict(
       'Unit-scoped announcements can be published directly; submit is for church-wide targeting.',
@@ -370,7 +371,7 @@ export async function publishAnnouncement(ctx: Ctx, id: string) {
       'Announcement is awaiting approval — decide via /approval-requests.',
     );
   }
-  const audiences = await repo.listAudiencesForAnnouncement(db, id);
+  const audiences = await repo.listAudiencesForAnnouncement(db, id, ctx);
   const churchWide = isChurchWideAudience(audiences);
   await repo.publishAnnouncement(db, ctx, id);
   await writeAudit(db, ctx, {

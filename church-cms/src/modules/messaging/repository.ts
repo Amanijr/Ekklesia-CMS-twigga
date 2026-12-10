@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import type { Ctx } from '@/platform/auth';
+import { getEnv } from '@/platform/config/env';
 import type { Db } from '@/platform/db/client';
 import { newId } from '@/platform/db/ids';
 import { listActiveUnitIdsForPerson } from '@/modules/ministries';
@@ -13,6 +14,7 @@ import {
   messageJobs,
   messageTemplates,
 } from './db-schema';
+import * as announcementsTwigga from './announcements-twigga';
 import type {
   CreateAnnouncementBody,
   CreateMessageJobBody,
@@ -20,6 +22,10 @@ import type {
   UpdatePreferencesBody,
   UpdateTemplateBody,
 } from './schemas';
+
+function useTwiggaDocs(): boolean {
+  return getEnv().DB_PROVIDER === 'twigga';
+}
 
 export async function listTemplates(db: Db, ctx: Ctx) {
   return db
@@ -137,6 +143,9 @@ export async function updateTemplate(
 }
 
 export async function listAnnouncements(db: Db, ctx: Ctx, publishedOnly: boolean) {
+  if (useTwiggaDocs()) {
+    return announcementsTwigga.listAnnouncementsTwigga(ctx, publishedOnly);
+  }
   const conditions = [
     eq(announcements.churchId, ctx.churchId),
     isNull(announcements.deletedAt),
@@ -152,6 +161,9 @@ export async function listAnnouncements(db: Db, ctx: Ctx, publishedOnly: boolean
 
 /** Published announcements targeted to all_members or the person's active units (DEC-032). */
 export async function listAnnouncementsForMember(db: Db, ctx: Ctx, personId: string) {
+  if (useTwiggaDocs()) {
+    return announcementsTwigga.listAnnouncementsForMemberTwigga(db, ctx, personId);
+  }
   const unitIds = await listActiveUnitIdsForPerson(db, ctx, personId);
 
   const audienceMatch =
@@ -188,6 +200,10 @@ export async function listAnnouncementsForMember(db: Db, ctx: Ctx, personId: str
     .limit(100);
 }
 export async function getAnnouncement(db: Db, ctx: Ctx, id: string) {
+  if (useTwiggaDocs()) {
+    const doc = await announcementsTwigga.getAnnouncementTwigga(ctx, id);
+    return doc ? announcementsTwigga.announcementRowFromDoc(doc) : null;
+  }
   const [row] = await db
     .select()
     .from(announcements)
@@ -209,6 +225,13 @@ export async function upsertAnnouncementRead(
   announcementId: string,
   personId: string,
 ) {
+  if (useTwiggaDocs()) {
+    return announcementsTwigga.upsertAnnouncementReadTwigga(
+      ctx,
+      announcementId,
+      personId,
+    );
+  }
   const existing = await db
     .select({ id: announcementReads.id })
     .from(announcementReads)
@@ -256,6 +279,17 @@ export async function countUnreadAnnouncementsForMember(
 ): Promise<number> {
   const visible = await listAnnouncementsForMember(db, ctx, personId);
   if (visible.length === 0) return 0;
+  if (useTwiggaDocs()) {
+    let unread = 0;
+    for (const row of visible) {
+      const doc = await announcementsTwigga.getAnnouncementTwigga(ctx, row.id);
+      if (!doc) continue;
+      if (!announcementsTwigga.readPersonIdsFromDoc(doc).has(personId)) {
+        unread += 1;
+      }
+    }
+    return unread;
+  }
   const ids = visible.map((a) => a.id);
   const readRows = await db
     .select({ announcementId: announcementReads.announcementId })
@@ -281,6 +315,18 @@ export async function listUnreadAnnouncementsForMember(
 ) {
   const visible = await listAnnouncementsForMember(db, ctx, personId);
   if (visible.length === 0) return [];
+  if (useTwiggaDocs()) {
+    const unread = [];
+    for (const row of visible) {
+      const doc = await announcementsTwigga.getAnnouncementTwigga(ctx, row.id);
+      if (!doc) continue;
+      if (!announcementsTwigga.readPersonIdsFromDoc(doc).has(personId)) {
+        unread.push(row);
+      }
+      if (unread.length >= limit) break;
+    }
+    return unread;
+  }
   const ids = visible.map((a) => a.id);
   const readRows = await db
     .select({ announcementId: announcementReads.announcementId })
@@ -297,15 +343,35 @@ export async function listUnreadAnnouncementsForMember(
   return visible.filter((a) => !readSet.has(a.id)).slice(0, limit);
 }
 
-export async function listAudiencesForAnnouncement(db: Db, announcementId: string) {
+export async function listAudiencesForAnnouncement(
+  db: Db,
+  announcementId: string,
+  ctx?: Ctx,
+) {
+  if (useTwiggaDocs()) {
+    if (!ctx) return [];
+    const doc = await announcementsTwigga.getAnnouncementTwigga(ctx, announcementId);
+    return doc ? announcementsTwigga.audienceRowsFromDoc(doc) : [];
+  }
   return db
     .select()
     .from(announcementAudiences)
     .where(eq(announcementAudiences.announcementId, announcementId))
     .orderBy(asc(announcementAudiences.audienceType));
 }
-export async function listAudiencesForAnnouncements(db: Db, announcementIds: string[]) {
+export async function listAudiencesForAnnouncements(
+  db: Db,
+  announcementIds: string[],
+  ctx?: Ctx,
+) {
   if (announcementIds.length === 0) return [];
+  if (useTwiggaDocs()) {
+    if (!ctx) return [];
+    return announcementsTwigga.listAudiencesForAnnouncementsTwigga(
+      ctx,
+      announcementIds,
+    );
+  }
   return db
     .select()
     .from(announcementAudiences)
@@ -313,6 +379,9 @@ export async function listAudiencesForAnnouncements(db: Db, announcementIds: str
     .orderBy(asc(announcementAudiences.audienceType));
 }
 export async function insertAnnouncement(db: Db, ctx: Ctx, body: CreateAnnouncementBody) {
+  if (useTwiggaDocs()) {
+    return announcementsTwigga.insertAnnouncementTwigga(ctx, body);
+  }
   const id = newId();
   const audiences =
     body.audiences && body.audiences.length > 0
@@ -345,6 +414,10 @@ export async function updateAnnouncement(
   id: string,
   body: UpdateAnnouncementBody,
 ) {
+  if (useTwiggaDocs()) {
+    await announcementsTwigga.updateAnnouncementTwigga(ctx, id, body);
+    return;
+  }
   await db
     .update(announcements)
     .set({
@@ -367,6 +440,10 @@ export async function setAnnouncementStatus(
   status: string,
   opts?: { publishedAt?: Date | null },
 ) {
+  if (useTwiggaDocs()) {
+    await announcementsTwigga.setAnnouncementStatusTwigga(ctx, id, status, opts);
+    return;
+  }
   await db
     .update(announcements)
     .set({
