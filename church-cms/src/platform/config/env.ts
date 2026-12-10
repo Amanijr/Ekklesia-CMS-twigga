@@ -32,6 +32,40 @@ const envSchema = z.object({
    */
   ALLOW_DEV_AUTH: z.enum(['0', '1']).default('1'),
 
+  /**
+   * Twigga platform (BongoCloud). Optional until STORAGE_PROVIDER/AUTH_PROVIDER/DB_PROVIDER
+   * flip off legacy Neon/Better Auth/local media. Secrets stay server-only.
+   */
+  TWIGGA_PROJECT_ID: z.string().min(1).default('ekklessia-cms'),
+  TWIGGA_APP_ID: z.string().min(1).default('3N9nR9KZ6Xb0oGt5CFWVCKwYVqy'),
+  TWIGGA_AUTH_ID: z.string().min(1).default('3N9nR6antVTWDtfWrC2oWftqXtO'),
+  TWIGGA_DATABASE_ID: z.string().min(1).default('3N9nRCcx9tpSJhpTIjEUXVwbebw'),
+  TWIGGA_BUCKET_ID: z.string().min(1).default('3N9nREvgbNZnFKS3VNjZHUpNt9d'),
+  TWIGGA_SITE_ID: z.string().min(1).default('3n9nrekx8dfleq6at6dffurojk3'),
+  TWIGGA_APP_SECRET: z.string().min(1).optional(),
+  TWIGGA_AUTH_ENDPOINT: z
+    .string()
+    .url()
+    .default('https://account.bongocloud.co.tz'),
+  TWIGGA_DATABASE_ENDPOINT: z
+    .string()
+    .url()
+    .default('https://database.bongocloud.co.tz'),
+  TWIGGA_STORAGE_ENDPOINT: z
+    .string()
+    .url()
+    .default('https://storage.bongocloud.co.tz'),
+  /** Optional pre-minted Bearer for server-side Twigga calls (prefer service sign-in). */
+  TWIGGA_ACCESS_TOKEN: z.string().min(1).optional(),
+  TWIGGA_SERVICE_EMAIL: z.string().email().optional(),
+  TWIGGA_SERVICE_PASSWORD: z.string().min(1).optional(),
+  /** Legacy local disk until Twigga Object Storage cutover. */
+  STORAGE_PROVIDER: z.enum(['local', 'twigga']).default('local'),
+  /** Legacy Better Auth until Twigga Auth bridge ships. */
+  AUTH_PROVIDER: z.enum(['better-auth', 'twigga']).default('better-auth'),
+  /** Legacy Neon/Postgres until Document DB repos ship. */
+  DB_PROVIDER: z.enum(['postgres', 'twigga']).default('postgres'),
+
   /** stub (default) | smsgate (testing) | briq (prod) | http (generic) */
   NOTIFY_PROVIDER: z.enum(['stub', 'smsgate', 'briq', 'http']).default('stub'),
   NOTIFY_SMS_URL: z.string().url().optional(),
