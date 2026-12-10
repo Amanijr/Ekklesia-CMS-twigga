@@ -43,6 +43,19 @@ import {
   pinSchema,
   type ChangePinBody,
 } from './pin-schemas';
+import {
+  createTwiggaCmsSession,
+  deleteTwiggaCmsSession,
+  loadTwiggaCmsSession,
+  readTwiggaCmsSessionId,
+  twiggaCmsSessionClearCookieHeader,
+  twiggaCmsSessionSetCookieHeader,
+  updateTwiggaCmsSessionChurch,
+} from './twigga-cms-session';
+import { user as baUser } from './db-schema';
+import { deliverAuthOtp } from './otp-delivery';
+import { twiggaSetDocument, twiggaGetDocument } from '@/platform/twigga/document';
+import { createHash, randomInt } from 'node:crypto';
 
 export { changePinBodySchema, type ChangePinBody } from './pin-schemas';
 
@@ -296,6 +309,10 @@ export async function loginWithPin(
     throw unauthorized('Invalid phone/email or PIN.');
   }
 
+  if (getEnv().AUTH_PROVIDER === 'twigga') {
+    return loginWithPinViaTwiggaCms(request, body, rateKey, accountRow?.id);
+  }
+
   const auth = getAuth();
   const response = body.email
     ? await auth.api.signInEmail({
@@ -324,8 +341,100 @@ export async function loginWithPin(
   return response;
 }
 
+async function loginWithPinViaTwiggaCms(
+  request: Request,
+  body: LoginBody,
+  rateKey: string,
+  knownAccountId: string | undefined,
+): Promise<Response> {
+  const db = getDb();
+  const userAccountId = knownAccountId;
+  if (!userAccountId) {
+    recordLoginFailure(rateKey);
+    throw unauthorized('Invalid phone/email or PIN.');
+  }
+
+  const [cred] = await db
+    .select({ password: account.password })
+    .from(account)
+    .where(
+      and(
+        eq(account.userId, userAccountId),
+        eq(account.providerId, 'credential'),
+      ),
+    )
+    .limit(1);
+  const hash = cred?.password;
+  const pinOk =
+    Boolean(hash) &&
+    (await verifyPassword({ hash: hash!, password: body.pin }));
+  if (!pinOk) {
+    recordLoginFailure(rateKey);
+    throw unauthorized('Invalid phone/email or PIN.');
+  }
+
+  const [baUserRow] = await db
+    .select({ twoFactorEnabled: baUser.twoFactorEnabled })
+    .from(baUser)
+    .where(eq(baUser.id, userAccountId))
+    .limit(1);
+  const twoFactorEnabled = Boolean(baUserRow?.twoFactorEnabled);
+
+  const [membership] = await db
+    .select({ churchId: organisationUsers.churchId })
+    .from(organisationUsers)
+    .where(
+      and(
+        eq(organisationUsers.userAccountId, userAccountId),
+        eq(organisationUsers.status, 'active'),
+        isNull(organisationUsers.deletedAt),
+      ),
+    )
+    .limit(1);
+
+  const { token, session } = await createTwiggaCmsSession({
+    userAccountId,
+    activeChurchId: membership?.churchId ?? null,
+    twoFactorEnabled,
+    mfaCompleted: !twoFactorEnabled,
+  });
+
+  clearLoginFailures(rateKey);
+
+  if (twoFactorEnabled) {
+    return new Response(
+      JSON.stringify({ twoFactorRedirect: true }),
+      {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/json',
+          'Set-Cookie': twiggaCmsSessionSetCookieHeader(token),
+        },
+      },
+    );
+  }
+
+  return new Response(
+    JSON.stringify({
+      ok: true,
+      userAccountId: session.userAccountId,
+      activeChurchId: session.activeChurchId,
+    }),
+    {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/json',
+        'Set-Cookie': twiggaCmsSessionSetCookieHeader(token),
+      },
+    },
+  );
+}
+
 /** Send MFA OTP after PIN challenge (admin). */
 export async function sendMfaOtp(request: Request): Promise<Response> {
+  if (getEnv().AUTH_PROVIDER === 'twigga') {
+    return sendMfaOtpViaTwiggaCms(request);
+  }
   const auth = getAuth();
   return auth.api.sendTwoFactorOTP({
     body: {},
@@ -334,11 +443,56 @@ export async function sendMfaOtp(request: Request): Promise<Response> {
   });
 }
 
+async function sendMfaOtpViaTwiggaCms(request: Request): Promise<Response> {
+  const sessionId = readTwiggaCmsSessionId(request);
+  if (!sessionId) throw unauthorized();
+  const session = await loadTwiggaCmsSession(sessionId);
+  if (!session || !session.twoFactorEnabled || session.mfaCompleted) {
+    throw unauthorized();
+  }
+
+  const db = getDb();
+  const [accountRow] = await db
+    .select({
+      email: userAccounts.email,
+      phoneE164: userAccounts.phoneE164,
+    })
+    .from(userAccounts)
+    .where(
+      and(
+        eq(userAccounts.id, session.userAccountId),
+        isNull(userAccounts.deletedAt),
+      ),
+    )
+    .limit(1);
+  if (!accountRow) throw unauthorized();
+
+  const code = String(randomInt(100000, 999999));
+  const codeHash = createHash('sha256').update(code).digest('hex');
+  await twiggaSetDocument('identity/mfa_challenges', sessionId, {
+    userAccountId: session.userAccountId,
+    codeHash,
+    expiresAtMs: Date.now() + 5 * 60 * 1000,
+  });
+
+  await deliverAuthOtp({
+    userId: session.userAccountId,
+    email: accountRow.email,
+    phoneNumber: accountRow.phoneE164,
+    otp: code,
+  });
+
+  return Response.json({ ok: true });
+}
+
 /** Verify MFA OTP and establish full session. */
 export async function verifyMfaOtp(
   request: Request,
   body: MfaVerifyBody,
 ): Promise<Response> {
+  if (getEnv().AUTH_PROVIDER === 'twigga') {
+    return verifyMfaOtpViaTwiggaCms(request, body);
+  }
   const auth = getAuth();
   return auth.api.verifyTwoFactorOTP({
     body: {
@@ -350,8 +504,60 @@ export async function verifyMfaOtp(
   });
 }
 
-/** Proxy sign-out to Better Auth; returns the raw Response (clears cookies). */
+async function verifyMfaOtpViaTwiggaCms(
+  request: Request,
+  body: MfaVerifyBody,
+): Promise<Response> {
+  const sessionId = readTwiggaCmsSessionId(request);
+  if (!sessionId) throw unauthorized();
+  const session = await loadTwiggaCmsSession(sessionId);
+  if (!session || !session.twoFactorEnabled) throw unauthorized();
+
+  const challenge = await twiggaGetDocument('identity/mfa_challenges', sessionId);
+  if (!challenge || typeof challenge.codeHash !== 'string') {
+    throw unauthorized('Invalid or expired code.');
+  }
+  if (
+    typeof challenge.expiresAtMs === 'number' &&
+    challenge.expiresAtMs <= Date.now()
+  ) {
+    throw unauthorized('Invalid or expired code.');
+  }
+  const codeHash = createHash('sha256').update(body.code).digest('hex');
+  if (codeHash !== challenge.codeHash) {
+    throw unauthorized('Invalid or expired code.');
+  }
+
+  const { token } = await createTwiggaCmsSession({
+    userAccountId: session.userAccountId,
+    activeChurchId: session.activeChurchId,
+    twoFactorEnabled: true,
+    mfaCompleted: true,
+  });
+  await deleteTwiggaCmsSession(sessionId);
+
+  return new Response(JSON.stringify({ ok: true }), {
+    status: 200,
+    headers: {
+      'Content-Type': 'application/json',
+      'Set-Cookie': twiggaCmsSessionSetCookieHeader(token),
+    },
+  });
+}
+
+/** Sign-out; clears Better Auth or Twigga CMS session cookie. */
 export async function logout(request: Request): Promise<Response> {
+  if (getEnv().AUTH_PROVIDER === 'twigga') {
+    const sessionId = readTwiggaCmsSessionId(request);
+    if (sessionId) await deleteTwiggaCmsSession(sessionId);
+    return new Response(JSON.stringify({ ok: true }), {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/json',
+        'Set-Cookie': twiggaCmsSessionClearCookieHeader(),
+      },
+    });
+  }
   const auth = getAuth();
   return auth.api.signOut({
     headers: request.headers,
@@ -421,34 +627,53 @@ export async function setActiveChurch(ctx: Ctx, request: Request, body: ActiveCh
     throw forbidden('Not a member of that church');
   }
 
-  const auth = getAuth();
-  const ba = await auth.api.getSession({ headers: request.headers });
   const allowDevAuth =
     env.ALLOW_DEV_AUTH === '1' && process.env.NODE_ENV !== 'production';
 
   let setCookieHeaders: string[] = [];
+  let via: 'session' | 'twigga_cms_session' | 'dev_headers' = 'dev_headers';
 
-  if (ba?.session?.token) {
-    const updateResponse = await auth.api.updateSession({
-      body: { activeChurchId: body.churchId },
-      headers: request.headers,
-      asResponse: true,
-    });
-
-    if (!updateResponse.ok) {
-      const text = await updateResponse.text();
-      throw validationFailed(
-        [{ field: 'churchId', code: 'session_update_failed', message: text.slice(0, 200) }],
-        'Failed to update active church on session',
-      );
+  if (env.AUTH_PROVIDER === 'twigga') {
+    const sessionId = readTwiggaCmsSessionId(request);
+    if (!sessionId) {
+      if (!allowDevAuth) throw unauthorized();
+    } else {
+      await updateTwiggaCmsSessionChurch(sessionId, body.churchId);
+      via = 'twigga_cms_session';
     }
+  } else {
+    const auth = getAuth();
+    const ba = await auth.api.getSession({ headers: request.headers });
 
-    setCookieHeaders =
-      typeof updateResponse.headers.getSetCookie === 'function'
-        ? updateResponse.headers.getSetCookie()
-        : [];
-  } else if (!allowDevAuth) {
-    throw unauthorized();
+    if (ba?.session?.token) {
+      const updateResponse = await auth.api.updateSession({
+        body: { activeChurchId: body.churchId },
+        headers: request.headers,
+        asResponse: true,
+      });
+
+      if (!updateResponse.ok) {
+        const text = await updateResponse.text();
+        throw validationFailed(
+          [
+            {
+              field: 'churchId',
+              code: 'session_update_failed',
+              message: text.slice(0, 200),
+            },
+          ],
+          'Failed to update active church on session',
+        );
+      }
+
+      setCookieHeaders =
+        typeof updateResponse.headers.getSetCookie === 'function'
+          ? updateResponse.headers.getSetCookie()
+          : [];
+      via = 'session';
+    } else if (!allowDevAuth) {
+      throw unauthorized();
+    }
   }
   // Dev headers: no cookie session to update — client switches via x-dev-church-id.
 
@@ -458,7 +683,7 @@ export async function setActiveChurch(ctx: Ctx, request: Request, body: ActiveCh
     entityId: body.churchId,
     metadata: {
       previousChurchId: ctx.churchId,
-      via: ba?.session?.token ? 'session' : 'dev_headers',
+      via,
     },
   });
 
