@@ -37,8 +37,8 @@ Twigga Document DB is NoSQL; Better Auth’s Drizzle adapter and Neon RLS do not
 
 - Wave 1 ships `MediaStorage` + Twigga Object Storage behind `STORAGE_PROVIDER=twigga`.
 - Wave 2 ships `SessionBackend` + Twigga CMS login/MFA/active-church behind `AUTH_PROVIDER=twigga`.
-- Wave 3 (in progress): `churchCollection` / `assertTenantDoc`, `twiggaQueryDocuments`, `media_upload_sessions` + `member_posts` repos behind `DB_PROVIDER=twigga` (nested `churches/{churchId}/…`; media embedded on member post docs).
-- Later waves finish pastoral/member-home and remaining modules, then remove Neon/Drizzle.
+- Wave 3 (in progress): `churchCollection` / `assertTenantDoc`, `twiggaQueryDocuments`, `media_upload_sessions` + `member_posts` + `pastoral_contents` (embedded audiences/media/translations/tags/versions) behind `DB_PROVIDER=twigga`; member-home feed uses pastoral batch helpers (engagement still Postgres until later).
+- Later waves finish pastoral engagement/templates/venues, tighten member-home, then remaining modules and Neon/Drizzle exit.
 - Operators must set `TWIGGA_APP_SECRET` and a service token/user; never ship secrets to the browser.
 - Set Twigga auth `allowSignups: false` so only CMS-provisioned users enroll (console/MCP).
 
