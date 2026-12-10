@@ -3,7 +3,7 @@
   "packages": {
     "church-cms": {
       "release-type": "node",
-      "package-name": "ekklesia-cms",
+      "package-name": "Ekklesia-CMS-twigga",
       "changelog-path": "CHANGELOG.md",
       "include-component-in-tag": false,
       "include-v-in-tag": true,

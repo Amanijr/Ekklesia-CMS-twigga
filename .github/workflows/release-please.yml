@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - master
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -17,10 +18,11 @@ jobs:
       - name: release-please
         uses: googleapis/release-please-action@v4
         with:
-          # Uses GITHUB_TOKEN by default. To run CI on Release PRs, set repo
-          # secret RELEASE_PLEASE_TOKEN (PAT) and add:
-          #   token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+          # Prefer RELEASE_PLEASE_TOKEN (PAT) so CI can run on Release PRs.
+          # Falls back to the default Actions token when the secret is unset.
+          # Create secret: Settings → Secrets → Actions → RELEASE_PLEASE_TOKEN
           # See docs/10-release-versioning.md §8.
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
           target-branch: master
