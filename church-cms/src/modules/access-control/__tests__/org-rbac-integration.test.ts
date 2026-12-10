@@ -21,14 +21,9 @@ describe('org leadership RBAC integration contracts', () => {
     assert.match(service, /listUnitAccessImpact/);
   });
 
-  it('persists optional source_appointment_id column', () => {
+  it('persists optional source appointment on role assignments', () => {
     const here = dirname(fileURLToPath(import.meta.url));
-    const schema = readFileSync(join(here, '../db-schema.ts'), 'utf8');
-    const migration = readFileSync(
-      join(here, '../../../../drizzle/0023_assignment_source_appointment.sql'),
-      'utf8',
-    );
-    assert.match(schema, /sourceAppointmentId/);
-    assert.match(migration, /source_appointment_id/);
+    const repo = readFileSync(join(here, '../repository-twigga.ts'), 'utf8');
+    assert.match(repo, /sourceAppointmentId/);
   });
 });

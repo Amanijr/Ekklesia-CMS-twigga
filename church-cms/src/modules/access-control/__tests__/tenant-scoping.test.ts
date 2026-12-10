@@ -11,9 +11,9 @@ import { fileURLToPath } from 'node:url';
 describe('access-control tenant scoping', () => {
   it('scopes roles and assignments by churchId from context', () => {
     const here = path.dirname(fileURLToPath(import.meta.url));
-    const repo = fs.readFileSync(path.join(here, '../repository.ts'), 'utf8');
-    assert.match(repo, /roles\.churchId/);
-    assert.match(repo, /userRoleAssignments\.churchId/);
+    const repo = fs.readFileSync(path.join(here, '../repository-twigga.ts'), 'utf8');
+    assert.match(repo, /rolesPath\(ctx\.churchId\)/);
+    assert.match(repo, /assignmentsPath\(ctx\.churchId\)/);
     assert.match(repo, /ctx\.churchId/);
     assert.doesNotMatch(repo, /body\.churchId/);
   });

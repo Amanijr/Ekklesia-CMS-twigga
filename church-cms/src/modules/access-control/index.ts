@@ -1,10 +1,4 @@
 export {
-  permissions,
-  roles,
-  rolePermissions,
-  userRoleAssignments,
-} from './db-schema';
-export {
   PERMISSIONS,
   ROLE_CODES,
   type PermissionCode,
