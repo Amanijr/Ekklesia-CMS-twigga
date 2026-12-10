@@ -1,4 +1,3 @@
-export { households, householdMembers, householdChildren } from './db-schema';
 export {
   HOUSEHOLD_RELATIONSHIPS,
   MAX_HOUSEHOLD_CHILD_AGE,
