@@ -1,44 +1,29 @@
 import { createHash } from 'node:crypto';
-import { and, desc, eq, isNull } from 'drizzle-orm';
-
 import type { Ctx } from '@/platform/auth';
 import { getDb } from '@/platform/db/client';
 import { getNotifyAdapter } from '@/platform/notify';
 import { fillOutbound, outboundMessages } from '@/i18n/outbound-messages';
-import { communicationPreferences } from '@/modules/messaging/db-schema';
-import { personContacts } from '@/modules/people/db-schema';
 
 async function smsOptedIn(ctx: Ctx, personId: string): Promise<boolean> {
-  const db = getDb();
-  const [pref] = await db
-    .select({ smsOptIn: communicationPreferences.smsOptIn })
-    .from(communicationPreferences)
-    .where(
-      and(
-        eq(communicationPreferences.churchId, ctx.churchId),
-        eq(communicationPreferences.personId, personId),
-        isNull(communicationPreferences.deletedAt),
-      ),
-    )
-    .limit(1);
-  return pref?.smsOptIn !== false;
+  
+    const { getPreferenceTwigga } = await import(
+      '@/modules/pastoral/leftovers-twigga'
+    );
+    const pref = await getPreferenceTwigga(ctx, personId);
+    return pref?.smsOptIn !== false;
 }
 
-async function personPhone(personId: string): Promise<string | null> {
-  const db = getDb();
-  const [row] = await db
-    .select({ value: personContacts.value })
-    .from(personContacts)
-    .where(
-      and(
-        eq(personContacts.personId, personId),
-        eq(personContacts.channel, 'phone'),
-        isNull(personContacts.deletedAt),
-      ),
-    )
-    .orderBy(desc(personContacts.isPrimary))
-    .limit(1);
-  return row?.value ?? null;
+async function personPhone(
+  personId: string,
+  ctx?: Ctx,
+): Promise<string | null> {
+  if (!ctx) return null;
+  const { listContactsForPerson } = await import('@/modules/people/repository');
+  const contacts = await listContactsForPerson(getDb(), personId, ctx);
+  const phones = contacts
+    .filter((c) => c.channel === 'phone')
+    .sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary));
+  return phones[0]?.value ?? null;
 }
 
 /**
@@ -51,7 +36,7 @@ export async function notifyTithePublished(input: {
   offeringId: string;
 }): Promise<'sent' | 'skipped' | 'failed'> {
   try {
-    const phone = await personPhone(input.personId);
+    const phone = await personPhone(input.personId, input.ctx);
     if (!phone) return 'skipped';
     if (!(await smsOptedIn(input.ctx, input.personId))) return 'skipped';
 
@@ -88,7 +73,7 @@ export async function notifyFinancialQueryDecided(input: {
   outcome: 'resolved' | 'rejected';
 }): Promise<'sent' | 'skipped' | 'failed'> {
   try {
-    const phone = await personPhone(input.personId);
+    const phone = await personPhone(input.personId, input.ctx);
     if (!phone) return 'skipped';
     if (!(await smsOptedIn(input.ctx, input.personId))) return 'skipped';
 

@@ -88,8 +88,13 @@ describe('giving privacy invariants', () => {
       join(here, '../statements-repository.ts'),
       'utf8',
     );
-    assert.match(statementsRepo, /eq\(memberGivingStatements\.personId, personId\)/);
-    assert.match(statementsRepo, /eq\(memberGivingStatements\.churchId, ctx\.churchId\)/);
+    assert.match(statementsRepo, /listGivingStatementsForPersonTwigga\(ctx, personId/);
+    const statementsTwigga = readFileSync(
+      join(here, '../repository-twigga.ts'),
+      'utf8',
+    );
+    assert.match(statementsTwigga, /statementsPath\(ctx\.churchId\)/);
+    assert.match(statementsTwigga, /personId/);
   });
 
   it('finance decide does not mutate offerings or journals', () => {
