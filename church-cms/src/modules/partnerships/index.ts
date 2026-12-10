@@ -1,9 +1,4 @@
 export {
-  ministryPartnerships,
-  partnershipDueItems,
-  partnershipContributions,
-} from './db-schema';
-export {
   PARTNERSHIP_FREQUENCIES,
   PARTNERSHIP_STATUSES,
   CONTRIBUTION_STATUSES,

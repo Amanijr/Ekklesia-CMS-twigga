@@ -3,11 +3,27 @@ import type { Db } from '@/platform/db/client';
 import { conflict, notFound, validationFailed } from '@/platform/errors';
 import * as financeRepo from '@/modules/finance/repository';
 import { dueItemStatusFromApplied } from './allocation';
-import type { partnershipContributions, ministryPartnerships } from './db-schema';
 import * as repo from './repository';
 
-type Contribution = typeof partnershipContributions.$inferSelect;
-type Partnership = typeof ministryPartnerships.$inferSelect;
+type Contribution = {
+  id: string;
+  partnershipId: string;
+  journalId: string | null;
+  paymentMethod: string | null;
+  amountMinor: number;
+  currency: string;
+  paidOn: string;
+  note?: string | null;
+  personId?: string | null;
+  dueItemId?: string | null;
+};
+
+type Partnership = {
+  id: string;
+  code?: string;
+  fundId?: string | null;
+  name?: string;
+};
 
 function isUniqueViolation(error: unknown): boolean {
   return (
