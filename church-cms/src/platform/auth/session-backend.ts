@@ -1,5 +1,3 @@
-import { getEnv } from '@/platform/config/env';
-import { getAuth } from './better-auth';
 import {
   clearTwiggaCmsSessionCookie,
   readTwiggaCmsSessionId,
@@ -20,23 +18,6 @@ export type RawAuthSession = {
  */
 export interface SessionBackend {
   getRawSession(request: Request): Promise<RawAuthSession | null>;
-}
-
-class BetterAuthSessionBackend implements SessionBackend {
-  async getRawSession(request: Request): Promise<RawAuthSession | null> {
-    const auth = getAuth();
-    const ba = await auth.api.getSession({ headers: request.headers });
-    if (!ba?.user?.id || !ba.session) return null;
-    return {
-      userAccountId: ba.user.id,
-      activeChurchId:
-        (ba.session as { activeChurchId?: string | null }).activeChurchId ??
-        null,
-      twoFactorEnabled: Boolean(
-        (ba.user as { twoFactorEnabled?: boolean }).twoFactorEnabled,
-      ),
-    };
-  }
 }
 
 class TwiggaCmsSessionBackend implements SessionBackend {
@@ -67,12 +48,10 @@ function toRaw(session: TwiggaCmsSession): RawAuthSession {
 
 let override: SessionBackend | null = null;
 
-/** Resolve session backend from AUTH_PROVIDER (or test override). */
+/** Resolve the Twigga CMS session backend (or a test override). */
 export function getSessionBackend(): SessionBackend {
   if (override) return override;
-  const provider = getEnv().AUTH_PROVIDER;
-  if (provider === 'twigga') return new TwiggaCmsSessionBackend();
-  return new BetterAuthSessionBackend();
+  return new TwiggaCmsSessionBackend();
 }
 
 /** Test helper. */

@@ -11,8 +11,12 @@ describe('inactive unit scopes in effective grants', () => {
       join(here, '../permissions-for-user.ts'),
       'utf8',
     );
-    assert.match(source, /organisationalUnits/);
+    assert.match(source, /listActiveUnitIdsTwigga/);
     assert.match(source, /activeUnitIds/);
-    assert.match(source, /status === 'active'/);
+    const units = readFileSync(
+      join(here, '../../../modules/access-control/repository-twigga.ts'),
+      'utf8',
+    );
+    assert.match(units, /String\(fields\.status\) === 'active'/);
   });
 });

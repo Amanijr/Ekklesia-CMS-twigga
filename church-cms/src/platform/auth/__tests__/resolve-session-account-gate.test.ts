@@ -11,7 +11,8 @@ describe('resolveSessionClaims account gate', () => {
       path.join(here, '../resolve-session.ts'),
       'utf8',
     );
-    assert.match(source, /userAccounts\.status/);
+    assert.match(source, /identity\/user_accounts/);
+    assert.match(source, /fields\.status/);
     assert.match(source, /isUsableUserAccountStatus/);
     assert.match(source, /return null/);
   });

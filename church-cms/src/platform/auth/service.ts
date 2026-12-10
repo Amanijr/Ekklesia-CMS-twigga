@@ -1,7 +1,4 @@
-import { and, eq, isNull } from 'drizzle-orm';
-import { verifyPassword } from 'better-auth/crypto';
 import { z } from 'zod';
-
 import type { Ctx } from '@/platform/auth/ctx';
 import { getDb } from '@/platform/db/client';
 import { writeAudit } from '@/platform/audit';
@@ -11,21 +8,17 @@ import {
   unauthorized,
   validationFailed,
 } from '@/platform/errors';
-import { account } from './db-schema';
 import { updateCredentialPin } from './provision-credentials';
 import {
   churchLogoContentUrl,
   readLogoMediaId,
 } from '@/modules/churches/constants';
-import { churches, churchSettings } from '@/modules/churches/db-schema';
 import { resolveChurchSettings } from '@/modules/churches/settings-schema';
 import { listActiveAssignmentsForUser } from '@/modules/access-control/repository';
-import { organisationUsers, people, userAccounts } from '@/modules/people/db-schema';
 import { optionalTanzaniaPhoneE164Schema } from '@/platform/phone';
 import { getEnv } from '@/platform/config';
 import { parseAppLocale } from '@/i18n/config';
 import { isUsableUserAccountStatus } from './account-status';
-import { getAuth } from './better-auth';
 import { userHasAdminDashboardAccess } from './admin-access';
 import {
   assertLoginNotRateLimited,
@@ -39,7 +32,6 @@ import {
   listEffectiveGrants,
 } from './permissions-for-user';
 import {
-  changePinBodySchema,
   pinSchema,
   type ChangePinBody,
 } from './pin-schemas';
@@ -52,7 +44,6 @@ import {
   twiggaCmsSessionSetCookieHeader,
   updateTwiggaCmsSessionChurch,
 } from './twigga-cms-session';
-import { user as baUser } from './db-schema';
 import { deliverAuthOtp } from './otp-delivery';
 import { twiggaSetDocument, twiggaGetDocument } from '@/platform/twigga/document';
 import { createHash, randomInt } from 'node:crypto';
@@ -103,76 +94,105 @@ export async function getAuthMe(ctx: Ctx) {
   const db = getDb();
   const env = getEnv();
 
-  const [account] = await db
-    .select({
-      id: userAccounts.id,
-      email: userAccounts.email,
-      phoneE164: userAccounts.phoneE164,
-      status: userAccounts.status,
-    })
-    .from(userAccounts)
-    .where(
-      and(eq(userAccounts.id, ctx.actor.userAccountId), isNull(userAccounts.deletedAt)),
-    )
-    .limit(1);
+  let church:
+    | {
+        id: string;
+        name: string;
+        shortName: string | null;
+        displayName: string | null;
+        slug: string;
+        timezone: string;
+        defaultLocale: string;
+      }
+    | undefined;
+  let settingsRaw: Record<string, unknown> = {};
+  let orgUser:
+    | {
+        id: string;
+        personId: string | null;
+        status: string;
+        onboardingCompletedAt: Date | null;
+      }
+    | undefined;
+  let personLocaleRow: { preferredLocale: string } | undefined;
 
-  const [church] = await db
-    .select({
-      id: churches.id,
-      name: churches.name,
-      shortName: churches.shortName,
-      displayName: churches.displayName,
-      slug: churches.slug,
-      timezone: churches.timezone,
-      defaultLocale: churches.defaultLocale,
-    })
-    .from(churches)
-    .where(and(eq(churches.id, ctx.churchId), isNull(churches.deletedAt)))
-    .limit(1);
-
-  const [settingsRow] = church
-    ? await db
-        .select({ settings: churchSettings.settings })
-        .from(churchSettings)
-        .where(
-          and(
-            eq(churchSettings.churchId, ctx.churchId),
-            isNull(churchSettings.deletedAt),
-          ),
-        )
-        .limit(1)
-    : [];
-  const settingsRaw =
-    (settingsRow?.settings as Record<string, unknown> | undefined) ?? {};
+  const { findIdentityAccountById } = await import('./identity-twigga');
+    const { twiggaGetDocument, twiggaQueryDocuments } = await import(
+      '@/platform/twigga/document'
+    );
+    const { churchCollection } = await import('@/platform/db/tenant-docs');
+    const account =
+      (await findIdentityAccountById(ctx.actor.userAccountId)) ?? undefined;
+    const profile = await twiggaGetDocument(
+      churchCollection(ctx.churchId, 'church_profile'),
+      'self',
+    );
+    if (profile && !profile.deletedAt) {
+      church = {
+        id: ctx.churchId,
+        name: String(profile.name ?? ''),
+        shortName: typeof profile.shortName === 'string' ? profile.shortName : null,
+        displayName:
+          typeof profile.displayName === 'string' ? profile.displayName : null,
+        slug: String(profile.slug ?? ''),
+        timezone: String(profile.timezone ?? 'Africa/Dar_es_Salaam'),
+        defaultLocale: String(profile.defaultLocale ?? 'sw'),
+      };
+    }
+    const settingsDoc = await twiggaGetDocument(
+      churchCollection(ctx.churchId, 'church_settings'),
+      'self',
+    );
+    if (
+      settingsDoc &&
+      !settingsDoc.deletedAt &&
+      settingsDoc.settings &&
+      typeof settingsDoc.settings === 'object' &&
+      !Array.isArray(settingsDoc.settings)
+    ) {
+      settingsRaw = settingsDoc.settings as Record<string, unknown>;
+    }
+    const orgRows = await twiggaQueryDocuments(
+      churchCollection(ctx.churchId, 'organisation_users'),
+      { limit: 200 },
+    );
+    const orgMatch = orgRows.find(
+      (r) =>
+        !r.fields.deletedAt &&
+        String(r.fields.userAccountId) === ctx.actor.userAccountId &&
+        String(r.fields.churchId) === ctx.churchId,
+    );
+    if (orgMatch) {
+      orgUser = {
+        id: String(orgMatch.fields.id ?? orgMatch.id),
+        personId:
+          typeof orgMatch.fields.personId === 'string'
+            ? orgMatch.fields.personId
+            : null,
+        status: String(orgMatch.fields.status ?? 'active'),
+        onboardingCompletedAt:
+          typeof orgMatch.fields.onboardingCompletedAt === 'string'
+            ? new Date(orgMatch.fields.onboardingCompletedAt)
+            : null,
+      };
+    }
+    const personIdLookup = ctx.actor.personId ?? orgUser?.personId ?? null;
+    if (personIdLookup) {
+      const person = await twiggaGetDocument(
+        churchCollection(ctx.churchId, 'people'),
+        personIdLookup,
+      );
+      if (person && !person.deletedAt) {
+        personLocaleRow = {
+          preferredLocale: String(person.preferredLocale ?? 'sw'),
+        };
+      }
+    }
   const logoMediaId = readLogoMediaId(settingsRaw);
   const config = resolveChurchSettings(settingsRaw);
   const coverMediaId = config.branding.coverMediaId;
 
-  const [orgUser] = await db
-    .select({
-      id: organisationUsers.id,
-      personId: organisationUsers.personId,
-      status: organisationUsers.status,
-      onboardingCompletedAt: organisationUsers.onboardingCompletedAt,
-    })
-    .from(organisationUsers)
-    .where(
-      and(
-        eq(organisationUsers.churchId, ctx.churchId),
-        eq(organisationUsers.userAccountId, ctx.actor.userAccountId),
-        isNull(organisationUsers.deletedAt),
-      ),
-    )
-    .limit(1);
-
   const personId = ctx.actor.personId ?? orgUser?.personId ?? null;
-  const [personLocaleRow] = personId
-    ? await db
-        .select({ preferredLocale: people.preferredLocale })
-        .from(people)
-        .where(and(eq(people.id, personId), isNull(people.deletedAt)))
-        .limit(1)
-    : [];
 
   const assignments = await listActiveAssignmentsForUser(
     db,
@@ -276,69 +296,21 @@ export async function loginWithPin(
   assertLoginNotRateLimited(rateKey);
 
   const db = getDb();
-  const [accountRow] = body.email
-    ? await db
-        .select({
-          id: userAccounts.id,
-          status: userAccounts.status,
-        })
-        .from(userAccounts)
-        .where(
-          and(
-            eq(userAccounts.email, body.email),
-            isNull(userAccounts.deletedAt),
-          ),
-        )
-        .limit(1)
-    : await db
-        .select({
-          id: userAccounts.id,
-          status: userAccounts.status,
-        })
-        .from(userAccounts)
-        .where(
-          and(
-            eq(userAccounts.phoneE164, body.phoneE164!),
-            isNull(userAccounts.deletedAt),
-          ),
-        )
-        .limit(1);
+  const { findIdentityAccountByEmailOrPhone } = await import(
+      './identity-twigga'
+    );
+    const accountRow =
+      (await findIdentityAccountByEmailOrPhone({
+        email: body.email,
+        phoneE164: body.phoneE164,
+      })) ?? undefined;
 
   if (accountRow && !isUsableUserAccountStatus(accountRow.status)) {
     recordLoginFailure(rateKey);
     throw unauthorized('Invalid phone/email or PIN.');
   }
 
-  if (getEnv().AUTH_PROVIDER === 'twigga') {
-    return loginWithPinViaTwiggaCms(request, body, rateKey, accountRow?.id);
-  }
-
-  const auth = getAuth();
-  const response = body.email
-    ? await auth.api.signInEmail({
-        body: {
-          email: body.email,
-          password: body.pin,
-        },
-        headers: request.headers,
-        asResponse: true,
-      })
-    : await auth.api.signInPhoneNumber({
-        body: {
-          phoneNumber: body.phoneE164!,
-          password: body.pin,
-        },
-        headers: request.headers,
-        asResponse: true,
-      });
-
-  if (!response.ok) {
-    recordLoginFailure(rateKey);
-    return response;
-  }
-
-  clearLoginFailures(rateKey);
-  return response;
+  return loginWithPinViaTwiggaCms(request, body, rateKey, accountRow?.id);
 }
 
 async function loginWithPinViaTwiggaCms(
@@ -354,47 +326,31 @@ async function loginWithPinViaTwiggaCms(
     throw unauthorized('Invalid phone/email or PIN.');
   }
 
-  const [cred] = await db
-    .select({ password: account.password })
-    .from(account)
-    .where(
-      and(
-        eq(account.userId, userAccountId),
-        eq(account.providerId, 'credential'),
-      ),
-    )
-    .limit(1);
-  const hash = cred?.password;
+  let membershipChurchId: string | null = null;
+
+  const { getCredentialTwigga } = await import('./credentials-twigga');
+    const { findFirstActiveOrganisationForUserTwigga } = await import(
+      '@/modules/people/organisation-users-twigga'
+    );
+    const cred = await getCredentialTwigga(userAccountId);
+    const hash = cred?.passwordHash;
+    const twoFactorEnabled = Boolean(cred?.twoFactorEnabled);
+    const membership = await findFirstActiveOrganisationForUserTwigga(
+      userAccountId,
+    );
+    membershipChurchId = membership?.churchId ?? null;
+
   const pinOk =
     Boolean(hash) &&
-    (await verifyPassword({ hash: hash!, password: body.pin }));
+    (await (await import('./pin-hash')).verifyPinTwigga(hash!, body.pin));
   if (!pinOk) {
     recordLoginFailure(rateKey);
     throw unauthorized('Invalid phone/email or PIN.');
   }
 
-  const [baUserRow] = await db
-    .select({ twoFactorEnabled: baUser.twoFactorEnabled })
-    .from(baUser)
-    .where(eq(baUser.id, userAccountId))
-    .limit(1);
-  const twoFactorEnabled = Boolean(baUserRow?.twoFactorEnabled);
-
-  const [membership] = await db
-    .select({ churchId: organisationUsers.churchId })
-    .from(organisationUsers)
-    .where(
-      and(
-        eq(organisationUsers.userAccountId, userAccountId),
-        eq(organisationUsers.status, 'active'),
-        isNull(organisationUsers.deletedAt),
-      ),
-    )
-    .limit(1);
-
   const { token, session } = await createTwiggaCmsSession({
     userAccountId,
-    activeChurchId: membership?.churchId ?? null,
+    activeChurchId: membershipChurchId,
     twoFactorEnabled,
     mfaCompleted: !twoFactorEnabled,
   });
@@ -432,15 +388,7 @@ async function loginWithPinViaTwiggaCms(
 
 /** Send MFA OTP after PIN challenge (admin). */
 export async function sendMfaOtp(request: Request): Promise<Response> {
-  if (getEnv().AUTH_PROVIDER === 'twigga') {
-    return sendMfaOtpViaTwiggaCms(request);
-  }
-  const auth = getAuth();
-  return auth.api.sendTwoFactorOTP({
-    body: {},
-    headers: request.headers,
-    asResponse: true,
-  });
+  return sendMfaOtpViaTwiggaCms(request);
 }
 
 async function sendMfaOtpViaTwiggaCms(request: Request): Promise<Response> {
@@ -452,19 +400,12 @@ async function sendMfaOtpViaTwiggaCms(request: Request): Promise<Response> {
   }
 
   const db = getDb();
-  const [accountRow] = await db
-    .select({
-      email: userAccounts.email,
-      phoneE164: userAccounts.phoneE164,
-    })
-    .from(userAccounts)
-    .where(
-      and(
-        eq(userAccounts.id, session.userAccountId),
-        isNull(userAccounts.deletedAt),
-      ),
-    )
-    .limit(1);
+  let accountRow: { email: string | null; phoneE164: string | null } | undefined;
+  const { findIdentityAccountById } = await import('./identity-twigga');
+    const found = await findIdentityAccountById(session.userAccountId);
+    if (found) {
+      accountRow = { email: found.email, phoneE164: found.phoneE164 };
+    }
   if (!accountRow) throw unauthorized();
 
   const code = String(randomInt(100000, 999999));
@@ -475,12 +416,20 @@ async function sendMfaOtpViaTwiggaCms(request: Request): Promise<Response> {
     expiresAtMs: Date.now() + 5 * 60 * 1000,
   });
 
-  await deliverAuthOtp({
+  const delivered = await deliverAuthOtp({
     userId: session.userAccountId,
     email: accountRow.email,
     phoneNumber: accountRow.phoneE164,
     otp: code,
   });
+  if (delivered.ok && delivered.sendlyVerificationId) {
+    await twiggaSetDocument('identity/mfa_challenges', sessionId, {
+      userAccountId: session.userAccountId,
+      codeHash,
+      expiresAtMs: Date.now() + 5 * 60 * 1000,
+      sendlyVerificationId: delivered.sendlyVerificationId,
+    });
+  }
 
   return Response.json({ ok: true });
 }
@@ -490,18 +439,7 @@ export async function verifyMfaOtp(
   request: Request,
   body: MfaVerifyBody,
 ): Promise<Response> {
-  if (getEnv().AUTH_PROVIDER === 'twigga') {
-    return verifyMfaOtpViaTwiggaCms(request, body);
-  }
-  const auth = getAuth();
-  return auth.api.verifyTwoFactorOTP({
-    body: {
-      code: body.code,
-      trustDevice: body.trustDevice,
-    },
-    headers: request.headers,
-    asResponse: true,
-  });
+  return verifyMfaOtpViaTwiggaCms(request, body);
 }
 
 async function verifyMfaOtpViaTwiggaCms(
@@ -527,6 +465,14 @@ async function verifyMfaOtpViaTwiggaCms(
   if (codeHash !== challenge.codeHash) {
     throw unauthorized('Invalid or expired code.');
   }
+  if (typeof challenge.sendlyVerificationId === 'string') {
+    const { confirmSendlyVerification } = await import(
+      '@/platform/notify/sendly-verify'
+    );
+    await confirmSendlyVerification(challenge.sendlyVerificationId).catch(
+      () => undefined,
+    );
+  }
 
   const { token } = await createTwiggaCmsSession({
     userAccountId: session.userAccountId,
@@ -547,21 +493,14 @@ async function verifyMfaOtpViaTwiggaCms(
 
 /** Sign-out; clears Better Auth or Twigga CMS session cookie. */
 export async function logout(request: Request): Promise<Response> {
-  if (getEnv().AUTH_PROVIDER === 'twigga') {
-    const sessionId = readTwiggaCmsSessionId(request);
-    if (sessionId) await deleteTwiggaCmsSession(sessionId);
-    return new Response(JSON.stringify({ ok: true }), {
-      status: 200,
-      headers: {
-        'Content-Type': 'application/json',
-        'Set-Cookie': twiggaCmsSessionClearCookieHeader(),
-      },
-    });
-  }
-  const auth = getAuth();
-  return auth.api.signOut({
-    headers: request.headers,
-    asResponse: true,
+  const sessionId = readTwiggaCmsSessionId(request);
+  if (sessionId) await deleteTwiggaCmsSession(sessionId);
+  return new Response(JSON.stringify({ ok: true }), {
+    status: 200,
+    headers: {
+      'Content-Type': 'application/json',
+      'Set-Cookie': twiggaCmsSessionClearCookieHeader(),
+    },
   });
 }
 
@@ -573,18 +512,14 @@ export async function changePin(ctx: Ctx, body: ChangePinBody) {
   const db = getDb();
   const userId = ctx.actor.userAccountId;
 
-  const [cred] = await db
-    .select({ password: account.password })
-    .from(account)
-    .where(
-      and(eq(account.userId, userId), eq(account.providerId, 'credential')),
-    )
-    .limit(1);
-
-  const hash = cred?.password;
+  const { getCredentialTwigga } = await import('./credentials-twigga');
+  const hash = (await getCredentialTwigga(userId))?.passwordHash;
   const ok =
     Boolean(hash) &&
-    (await verifyPassword({ hash: hash!, password: body.currentPin }));
+    (await (await import('./pin-hash')).verifyPinTwigga(
+      hash!,
+      body.currentPin,
+    ));
 
   if (!ok) {
     throw unauthorized('Current PIN is incorrect.');
@@ -630,51 +565,16 @@ export async function setActiveChurch(ctx: Ctx, request: Request, body: ActiveCh
   const allowDevAuth =
     env.ALLOW_DEV_AUTH === '1' && process.env.NODE_ENV !== 'production';
 
-  let setCookieHeaders: string[] = [];
+  const setCookieHeaders: string[] = [];
   let via: 'session' | 'twigga_cms_session' | 'dev_headers' = 'dev_headers';
 
-  if (env.AUTH_PROVIDER === 'twigga') {
-    const sessionId = readTwiggaCmsSessionId(request);
+  const sessionId = readTwiggaCmsSessionId(request);
     if (!sessionId) {
       if (!allowDevAuth) throw unauthorized();
     } else {
       await updateTwiggaCmsSessionChurch(sessionId, body.churchId);
       via = 'twigga_cms_session';
     }
-  } else {
-    const auth = getAuth();
-    const ba = await auth.api.getSession({ headers: request.headers });
-
-    if (ba?.session?.token) {
-      const updateResponse = await auth.api.updateSession({
-        body: { activeChurchId: body.churchId },
-        headers: request.headers,
-        asResponse: true,
-      });
-
-      if (!updateResponse.ok) {
-        const text = await updateResponse.text();
-        throw validationFailed(
-          [
-            {
-              field: 'churchId',
-              code: 'session_update_failed',
-              message: text.slice(0, 200),
-            },
-          ],
-          'Failed to update active church on session',
-        );
-      }
-
-      setCookieHeaders =
-        typeof updateResponse.headers.getSetCookie === 'function'
-          ? updateResponse.headers.getSetCookie()
-          : [];
-      via = 'session';
-    } else if (!allowDevAuth) {
-      throw unauthorized();
-    }
-  }
   // Dev headers: no cookie session to update — client switches via x-dev-church-id.
 
   await writeAudit(db, ctx, {

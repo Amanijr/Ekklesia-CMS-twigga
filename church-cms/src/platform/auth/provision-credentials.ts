@@ -1,11 +1,9 @@
 import { randomInt } from 'node:crypto';
-
-import { hashPassword } from 'better-auth/crypto';
-import { and, eq } from 'drizzle-orm';
-
 import type { Db } from '@/platform/db/client';
-import { newId } from '@/platform/db/ids';
-import { account, session, user as authUser } from './db-schema';
+import {
+  provisionCredentialTwigga,
+  updateCredentialPinTwigga,
+} from './credentials-twigga';
 
 export type ProvisionCredentialInput = {
   userAccountId: string;
@@ -41,25 +39,9 @@ export async function provisionCredentialAccount(
 ): Promise<void> {
   assertValidMemberPin(input.pin);
 
-  const passwordHash = await hashPassword(input.pin);
-
-  await db.insert(authUser).values({
-    id: input.userAccountId,
-    name: input.displayName,
-    email: input.email,
-    emailVerified: true,
-    phoneNumber: input.phoneE164 ?? null,
-    phoneNumberVerified: Boolean(input.phoneE164),
-    twoFactorEnabled: input.twoFactorEnabled,
-  });
-
-  await db.insert(account).values({
-    id: newId(),
-    accountId: input.userAccountId,
-    providerId: 'credential',
-    userId: input.userAccountId,
-    password: passwordHash,
-  });
+  
+    await provisionCredentialTwigga(input);
+    return;
 }
 
 /**
@@ -74,22 +56,6 @@ export async function updateCredentialPin(
 ): Promise<boolean> {
   assertValidMemberPin(pin);
 
-  const passwordHash = await hashPassword(pin);
-  const updated = await db
-    .update(account)
-    .set({
-      password: passwordHash,
-      updatedAt: new Date(),
-    })
-    .where(
-      and(eq(account.userId, userAccountId), eq(account.providerId, 'credential')),
-    )
-    .returning();
-
-  if (updated.length === 0) {
-    return false;
-  }
-
-  await db.delete(session).where(eq(session.userId, userAccountId));
-  return true;
+  
+    return updateCredentialPinTwigga(userAccountId, pin);
 }

@@ -1,11 +1,14 @@
-import { and, desc, eq, gt, ne, sql } from 'drizzle-orm';
-
 import type { Ctx } from '@/platform/auth/ctx';
 import { writeAudit } from '@/platform/audit';
 import { getDb } from '@/platform/db/client';
 import { forbidden, notFound } from '@/platform/errors';
-import { getAuth } from './better-auth';
-import { session as authSession } from './db-schema';
+import { readTwiggaCmsSessionId } from './twigga-cms-session';
+import {
+  deleteOtherSessionsTwigga,
+  deleteSessionTwigga,
+  getSessionOwnerTwigga,
+  listSessionsForUserTwigga,
+} from './credentials-twigga';
 
 export type MemberSessionView = {
   id: string;
@@ -18,46 +21,25 @@ export type MemberSessionView = {
 };
 
 async function currentSessionId(request: Request): Promise<string | null> {
-  const auth = getAuth();
-  const ba = await auth.api.getSession({ headers: request.headers });
-  return ba?.session?.id ?? null;
+  return readTwiggaCmsSessionId(request);
 }
 
-/** List the authenticated user's non-expired Better Auth sessions. */
+/** List the authenticated user's non-expired sessions. */
 export async function listMySessions(
   ctx: Ctx,
   request: Request,
 ): Promise<{ data: MemberSessionView[] }> {
-  const db = getDb();
   const currentId = await currentSessionId(request);
-  const rows = await db
-    .select({
-      id: authSession.id,
-      createdAt: authSession.createdAt,
-      expiresAt: authSession.expiresAt,
-      ipAddress: authSession.ipAddress,
-      userAgent: authSession.userAgent,
-      activeChurchId: authSession.activeChurchId,
-    })
-    .from(authSession)
-    .where(
-      and(
-        eq(authSession.userId, ctx.actor.userAccountId),
-        gt(authSession.expiresAt, sql`now()`),
-      ),
-    )
-    .orderBy(desc(authSession.createdAt))
-    .limit(50);
-
+  const rows = await listSessionsForUserTwigga(ctx.actor.userAccountId);
   return {
     data: rows.map((r) => ({
       id: r.id,
       current: currentId != null && r.id === currentId,
-      createdAt: r.createdAt.toISOString(),
-      expiresAt: r.expiresAt.toISOString(),
-      ipAddress: r.ipAddress ?? null,
-      userAgent: r.userAgent ?? null,
-      activeChurchId: r.activeChurchId ?? null,
+      createdAt: new Date(r.createdAt).toISOString(),
+      expiresAt: new Date(r.expiresAtMs).toISOString(),
+      ipAddress: null,
+      userAgent: null,
+      activeChurchId: r.activeChurchId,
     })),
   };
 }
@@ -73,25 +55,16 @@ export async function revokeMySession(
 ): Promise<{ revoked: true; signedOut: boolean }> {
   const db = getDb();
   const currentId = await currentSessionId(request);
-
-  const [row] = await db
-    .select({ id: authSession.id, userId: authSession.userId })
-    .from(authSession)
-    .where(eq(authSession.id, sessionId))
-    .limit(1);
-
+  const row = await getSessionOwnerTwigga(sessionId);
   if (!row) throw notFound();
-  if (row.userId !== ctx.actor.userAccountId) throw forbidden();
-
-  await db.delete(authSession).where(eq(authSession.id, sessionId));
-
+  if (row.userAccountId !== ctx.actor.userAccountId) throw forbidden();
+  await deleteSessionTwigga(sessionId);
   await writeAudit(db, ctx, {
     action: 'auth.session.revoked',
     entityType: 'session',
     entityId: sessionId,
     metadata: { self: true, wasCurrent: currentId === sessionId },
   });
-
   return { revoked: true as const, signedOut: currentId === sessionId };
 }
 
@@ -102,37 +75,15 @@ export async function revokeOtherSessions(
 ): Promise<{ revokedCount: number }> {
   const db = getDb();
   const currentId = await currentSessionId(request);
-  if (!currentId) {
-    // No cookie session — revoke everything for this user.
-    const deleted = await db
-      .delete(authSession)
-      .where(eq(authSession.userId, ctx.actor.userAccountId))
-      .returning();
-    await writeAudit(db, ctx, {
-      action: 'auth.session.revoked_others',
-      entityType: 'user_account',
-      entityId: ctx.actor.userAccountId,
-      metadata: { revokedCount: deleted.length },
-    });
-    return { revokedCount: deleted.length };
-  }
-
-  const deleted = await db
-    .delete(authSession)
-    .where(
-      and(
-        eq(authSession.userId, ctx.actor.userAccountId),
-        ne(authSession.id, currentId),
-      ),
-    )
-    .returning();
-
+  const revokedCount = await deleteOtherSessionsTwigga(
+    ctx.actor.userAccountId,
+    currentId,
+  );
   await writeAudit(db, ctx, {
     action: 'auth.session.revoked_others',
     entityType: 'user_account',
     entityId: ctx.actor.userAccountId,
-    metadata: { revokedCount: deleted.length },
+    metadata: { revokedCount },
   });
-
-  return { revokedCount: deleted.length };
+  return { revokedCount };
 }

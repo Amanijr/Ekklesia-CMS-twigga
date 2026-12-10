@@ -1,7 +1,7 @@
-import { and, eq, isNull, ne } from 'drizzle-orm';
-
 import type { Db } from '@/platform/db/client';
-import { roles, userRoleAssignments } from '@/modules/access-control/db-schema';
+import { churchCollection } from '@/platform/db/tenant-docs';
+import { twiggaGetDocument, twiggaQueryDocuments } from '@/platform/twigga/document';
+import { listChurchIds } from '@/platform/twigga/platform-docs';
 
 /**
  * Admin-dashboard access = any active role assignment whose role code is not `member`.
@@ -12,30 +12,30 @@ export async function userHasAdminDashboardAccess(
   userAccountId: string,
   churchId?: string,
 ): Promise<boolean> {
-  const now = new Date();
-  const conditions = [
-    eq(userRoleAssignments.userAccountId, userAccountId),
-    isNull(userRoleAssignments.deletedAt),
-    isNull(roles.deletedAt),
-    ne(roles.code, 'member'),
-  ];
-  if (churchId) {
-    conditions.push(eq(userRoleAssignments.churchId, churchId));
-  }
-
-  const rows = await db
-    .select({
-      roleCode: roles.code,
-      effectiveFrom: userRoleAssignments.effectiveFrom,
-      effectiveTo: userRoleAssignments.effectiveTo,
-    })
-    .from(userRoleAssignments)
-    .innerJoin(roles, eq(roles.id, userRoleAssignments.roleId))
-    .where(and(...conditions));
-
-  return rows.some(
-    (r) =>
-      r.effectiveFrom <= now &&
-      (r.effectiveTo === null || r.effectiveTo > now),
-  );
+  
+    const churchIds = churchId ? [churchId] : await listChurchIds();
+    const now = new Date();
+    for (const id of churchIds) {
+      const assignments = await twiggaQueryDocuments(
+        churchCollection(id, 'role_assignments'),
+        { limit: 500 },
+      );
+      for (const row of assignments) {
+        if (row.fields.deletedAt) continue;
+        if (String(row.fields.userAccountId) !== userAccountId) continue;
+        if (String(row.fields.churchId) !== id) continue;
+        const from = new Date(String(row.fields.effectiveFrom ?? 0));
+        const to = row.fields.effectiveTo
+          ? new Date(String(row.fields.effectiveTo))
+          : null;
+        if (from > now || (to !== null && to <= now)) continue;
+        const role = await twiggaGetDocument(
+          churchCollection(id, 'roles'),
+          String(row.fields.roleId),
+        );
+        if (!role || role.deletedAt) continue;
+        if (String(role.code) !== 'member') return true;
+      }
+    }
+    return false;
 }

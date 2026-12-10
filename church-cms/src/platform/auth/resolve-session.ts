@@ -1,6 +1,3 @@
-import { and, eq, isNull } from 'drizzle-orm';
-
-import { userAccounts } from '@/modules/people/db-schema';
 import { getDb } from '@/platform/db/client';
 import { getEnv } from '@/platform/config';
 import { isUsableUserAccountStatus } from './account-status';
@@ -37,19 +34,18 @@ export async function resolveSessionClaims(
       const twoFactorEnabled = raw.twoFactorEnabled;
 
       const db = getDb();
-      const [accountRow] = await db
-        .select({
-          status: userAccounts.status,
-          email: userAccounts.email,
-        })
-        .from(userAccounts)
-        .where(
-          and(
-            eq(userAccounts.id, userAccountId),
-            isNull(userAccounts.deletedAt),
-          ),
-        )
-        .limit(1);
+      let accountRow: { status: string; email: string | null } | undefined;
+      const { twiggaGetDocument } = await import('@/platform/twigga/document');
+      const fields = await twiggaGetDocument(
+        'identity/user_accounts',
+        userAccountId,
+      );
+      if (fields && !fields.deletedAt) {
+        accountRow = {
+          status: String(fields.status ?? 'active'),
+          email: typeof fields.email === 'string' ? fields.email : null,
+        };
+      }
       if (!accountRow || !isUsableUserAccountStatus(accountRow.status)) {
         return null;
       }

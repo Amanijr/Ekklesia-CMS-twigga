@@ -34,10 +34,12 @@ describe('getSessionBackend', () => {
     assert.deepEqual(raw, expected);
   });
 
-  it('defaults to better-auth provider when AUTH_PROVIDER unset', () => {
+  it('defaults to the Twigga session backend when AUTH_PROVIDER unset', async () => {
     delete process.env.AUTH_PROVIDER;
     resetEnvCache();
-    // Construction must not throw; live BA session still needs secret/DB.
-    assert.ok(getSessionBackend());
+    const raw = await getSessionBackend().getRawSession(
+      new Request('http://localhost/'),
+    );
+    assert.equal(raw, null);
   });
 });

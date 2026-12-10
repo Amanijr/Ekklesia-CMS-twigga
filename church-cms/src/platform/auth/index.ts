@@ -36,9 +36,7 @@ export {
   type ActiveChurchBody,
   type ChangePinBody,
 } from './service';
-export { getAuth, resetAuthForTests } from './better-auth';
 export { userHasAdminDashboardAccess } from './admin-access';
-export { user, session, account, verification, twoFactor } from './db-schema';
 export {
   provisionCredentialAccount,
   updateCredentialPin,
