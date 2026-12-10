@@ -116,7 +116,7 @@ export async function validateImport(ctx: Ctx, jobId: string) {
     });
   }
 
-  await repo.replaceRowResults(db, jobId, results);
+  await repo.replaceRowResults(db, jobId, results, ctx);
   await repo.setJobStatus(db, ctx, jobId, 'validated');
   await writeAudit(db, ctx, {
     action: 'imports.members.validated',
@@ -139,7 +139,7 @@ export async function previewImport(ctx: Ctx, jobId: string) {
     throw conflict('Validate the import before preview.');
   }
 
-  const rows = await repo.listRowResults(db, jobId);
+  const rows = await repo.listRowResults(db, jobId, ctx);
   if (job.status === 'validated') {
     await repo.setJobStatus(db, ctx, jobId, 'previewed');
   }
@@ -167,7 +167,7 @@ export async function commitImport(ctx: Ctx, jobId: string, body: CommitImportBo
     throw conflict('Import must be validated/previewed before commit.');
   }
 
-  const rows = await repo.listRowResults(db, jobId);
+  const rows = await repo.listRowResults(db, jobId, ctx);
   let created = 0;
   let updated = 0;
   let skipped = 0;
@@ -233,7 +233,7 @@ export async function getImport(ctx: Ctx, jobId: string) {
   assertCanRunImports(ctx);
   const job = await repo.getJob(getDb(), ctx, jobId);
   if (!job) throw notFound();
-  const rows = await repo.listRowResults(getDb(), jobId);
+  const rows = await repo.listRowResults(getDb(), jobId, ctx);
   return {
     job: toImportJobResponse(job, { summary: rows.length ? summarize(rows) : undefined }),
     rows: rows.map(toImportRowResponse),

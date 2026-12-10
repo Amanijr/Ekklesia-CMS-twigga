@@ -1,13 +1,23 @@
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 
 import type { Ctx } from '@/platform/auth';
+import { getEnv } from '@/platform/config/env';
 import type { Db } from '@/platform/db/client';
 import { newId } from '@/platform/db/ids';
 import { memberships } from '@/modules/membership/db-schema';
 import { personContacts } from '@/modules/people/db-schema';
 import { importJobs, importRowResults, mediaAssets } from '@/modules/platform/db-schema';
+import * as twigga from './repository-twigga';
+
+function useTwiggaDocs(): boolean {
+  return getEnv().DB_PROVIDER === 'twigga';
+}
 
 export async function getJob(db: Db, ctx: Ctx, jobId: string) {
+  if (useTwiggaDocs()) {
+    const doc = await twigga.getImportJobTwigga(ctx, jobId);
+    return doc ? twigga.importJobRowFromDoc(doc) : null;
+  }
   const [row] = await db
     .select()
     .from(importJobs)
@@ -27,6 +37,9 @@ export async function insertMembersImportJob(
   ctx: Ctx,
   rows: Record<string, string>[],
 ) {
+  if (useTwiggaDocs()) {
+    return twigga.insertMembersImportJobTwigga(ctx, rows);
+  }
   const mediaId = newId();
   const jobId = newId();
   const storageKey = `imports/${ctx.churchId}/${jobId}.json`;
@@ -66,7 +79,13 @@ export async function replaceRowResults(
     payload: unknown;
     errorCode: string | null;
   }>,
+  ctx?: Ctx,
 ) {
+  if (useTwiggaDocs()) {
+    if (!ctx) return;
+    await twigga.replaceRowResultsTwigga(ctx, jobId, rows);
+    return;
+  }
   await db.delete(importRowResults).where(eq(importRowResults.jobId, jobId));
   for (const row of rows) {
     await db.insert(importRowResults).values({
@@ -80,7 +99,23 @@ export async function replaceRowResults(
   }
 }
 
-export async function listRowResults(db: Db, jobId: string) {
+export async function listRowResults(db: Db, jobId: string, ctx?: Ctx) {
+  if (useTwiggaDocs()) {
+    if (!ctx) return [];
+    const doc = await twigga.getImportJobTwigga(ctx, jobId);
+    if (!doc) return [];
+    return doc.rowResults
+      .slice()
+      .sort((a, b) => a.rowNumber - b.rowNumber)
+      .map((r) => ({
+        id: r.id,
+        jobId,
+        rowNumber: r.rowNumber,
+        status: r.status,
+        payload: r.payload,
+        errorCode: r.errorCode,
+      }));
+  }
   return db
     .select()
     .from(importRowResults)
@@ -95,6 +130,10 @@ export async function setJobStatus(
   status: string,
   finished = false,
 ) {
+  if (useTwiggaDocs()) {
+    await twigga.setImportJobStatusTwigga(ctx, jobId, status, finished);
+    return;
+  }
   await db
     .update(importJobs)
     .set({
