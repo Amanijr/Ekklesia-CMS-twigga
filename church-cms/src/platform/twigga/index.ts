@@ -9,4 +9,6 @@ export {
   twiggaGetDocument,
   twiggaSetDocument,
   twiggaDeleteDocument,
+  twiggaQueryDocuments,
+  type TwiggaQueryFilter,
 } from './document';

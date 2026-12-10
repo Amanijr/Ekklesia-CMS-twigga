@@ -76,3 +76,45 @@ export async function twiggaDeleteDocument(
     throw new Error(`Twigga document DELETE failed: HTTP ${res.status}`);
   }
 }
+
+export type TwiggaQueryFilter = {
+  fieldPath: string;
+  op: '==' | '!=' | '<' | '<=' | '>' | '>=' | 'in' | 'array-contains';
+  value: unknown;
+};
+
+/** Run structured filters on a collection path. */
+export async function twiggaQueryDocuments(
+  collectionPath: string,
+  input: {
+    filters?: TwiggaQueryFilter[];
+    limit?: number;
+    orderBy?: Array<{ fieldPath: string; direction: 'ASCENDING' | 'DESCENDING' }>;
+  },
+): Promise<Array<{ id: string; fields: Record<string, unknown> }>> {
+  const token = await getTwiggaAccessToken();
+  const res = await fetch(`${docsBase(collectionPath)}:runQuery`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      filters: input.filters ?? [],
+      limit: input.limit ?? 50,
+      orderBy: input.orderBy ?? [],
+    }),
+  });
+  if (!res.ok) {
+    throw new Error(`Twigga document query failed: HTTP ${res.status}`);
+  }
+  const body = (await res.json()) as {
+    documents?: Array<{ id?: string; documentId?: string; fields?: Record<string, unknown> }>;
+    results?: Array<{ id?: string; documentId?: string; fields?: Record<string, unknown> }>;
+  };
+  const rows = body.documents ?? body.results ?? [];
+  return rows.map((row) => ({
+    id: String(row.id ?? row.documentId ?? ''),
+    fields: row.fields ?? {},
+  }));
+}
