@@ -20,10 +20,10 @@ describe('member-posts Twigga paths', () => {
     );
   });
 
-  it('defaults DB_PROVIDER away from twigga', async () => {
+  it('defaults DB_PROVIDER to twigga', async () => {
     resetEnvCache();
     delete process.env.DB_PROVIDER;
     const { getEnv } = await import('../../../platform/config/env.ts');
-    assert.equal(getEnv().DB_PROVIDER, 'postgres');
+    assert.equal(getEnv().DB_PROVIDER, 'twigga');
   });
 });

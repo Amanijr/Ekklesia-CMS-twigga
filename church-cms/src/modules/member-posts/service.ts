@@ -1,9 +1,6 @@
-import { and, desc, eq, isNull } from 'drizzle-orm';
 import type { Ctx } from '@/platform/auth';
 import { getDb } from '@/platform/db/client';
 import { newId } from '@/platform/db/ids';
-import { withTenantTx } from '@/platform/db/with-tenant';
-import { getEnv } from '@/platform/config/env';
 import { writeAudit } from '@/platform/audit';
 import { forbidden, notFound, validationFailed } from '@/platform/errors';
 import {
@@ -12,14 +9,12 @@ import {
 } from '@/modules/churches/settings-schema';
 import * as churchRepo from '@/modules/churches/repository';
 import { getMediaAsset } from '@/modules/media/repository';
-import { people } from '@/modules/people/db-schema';
 import { getMyMembership } from '@/modules/membership';
 import { listActiveUnitIdsForPerson } from '@/modules/ministries';
 import {
   MEMBER_POST_MAX_MEDIA,
   type MemberPostStatus,
 } from './constants';
-import { memberPostNotices, memberPostReports } from './db-schema';
 import {
   detectMemberPostHolds,
   evaluateMemberPostEligibility,
@@ -34,10 +29,6 @@ import type {
   UpdateMemberPostBody,
   UpdateMemberPostsSettingsBody,
 } from './schemas';
-
-function useTwiggaDocs(): boolean {
-  return getEnv().DB_PROVIDER === 'twigga';
-}
 
 function startOfUtcDay(d = new Date()): Date {
   return new Date(
@@ -143,11 +134,12 @@ export async function getMemberPostEligibility(ctx: Ctx) {
   const settings = await resolvedMemberPostsSettings(ctx);
   const membership = await getMyMembership(ctx);
   const db = getDb();
-  const [person] = await db
-    .select({ dateOfBirth: people.dateOfBirth })
-    .from(people)
-    .where(and(eq(people.id, personId), isNull(people.deletedAt)))
-    .limit(1);
+  let dateOfBirth: string | Date | null = null;
+  const { getPersonInChurchTwigga } = await import(
+      '@/modules/people/repository-twigga'
+    );
+    const person = await getPersonInChurchTwigga(ctx, personId);
+    dateOfBirth = person?.dateOfBirth ?? null;
 
   const since = startOfUtcDay();
   const postsCreatedToday = await postsRepo.countMemberPostsSince(
@@ -160,7 +152,7 @@ export async function getMemberPostEligibility(ctx: Ctx) {
   const eligibility = evaluateMemberPostEligibility({
     settings,
     membershipStatus: membership?.status ?? null,
-    dateOfBirth: person?.dateOfBirth ?? null,
+    dateOfBirth,
     postsCreatedToday,
   });
 
@@ -207,8 +199,7 @@ export async function createMemberPost(ctx: Ctx, body: CreateMemberPostBody) {
     sortOrder: item.sortOrder ?? i,
     altText: item.altText ?? null,
   }));
-  if (useTwiggaDocs()) {
-    await postsRepo.insertMemberPostWithMedia(getDb(), ctx, {
+  await postsRepo.insertMemberPostWithMedia(getDb(), ctx, {
       id,
       personId,
       body: body.body.trim(),
@@ -217,19 +208,6 @@ export async function createMemberPost(ctx: Ctx, body: CreateMemberPostBody) {
       holdReason,
       media: mediaInput,
     });
-  } else {
-    await withTenantTx(ctx.churchId, async (tx) => {
-      await postsRepo.insertMemberPostWithMedia(tx, ctx, {
-        id,
-        personId,
-        body: body.body.trim(),
-        audienceType,
-        organisationalUnitId: body.organisationalUnitId ?? null,
-        holdReason,
-        media: mediaInput,
-      });
-    });
-  }
 
   await writeAudit(getDb(), ctx, {
     action: 'member_post.created',
@@ -337,13 +315,7 @@ export async function updateMemberPost(
     }
   };
 
-  if (useTwiggaDocs()) {
-    await applyUpdate(db);
-  } else {
-    await withTenantTx(ctx.churchId, async (tx) => {
-      await applyUpdate(tx);
-    });
-  }
+  await applyUpdate(db);
 
   await writeAudit(db, ctx, {
     action: 'member_post.resubmitted',
@@ -430,13 +402,7 @@ export async function declineMemberPost(
     });
   };
 
-  if (useTwiggaDocs()) {
-    await apply(db);
-  } else {
-    await withTenantTx(ctx.churchId, async (tx) => {
-      await apply(tx);
-    });
-  }
+  await apply(db);
 
   await writeAudit(db, ctx, {
     action: 'member_post.declined',
@@ -467,13 +433,7 @@ export async function removeMemberPost(ctx: Ctx, id: string) {
     });
   };
 
-  if (useTwiggaDocs()) {
-    await apply(db);
-  } else {
-    await withTenantTx(ctx.churchId, async (tx) => {
-      await apply(tx);
-    });
-  }
+  await apply(db);
 
   await writeAudit(db, ctx, {
     action: 'member_post.removed',
@@ -489,77 +449,45 @@ export async function listMemberPostReports(
   query: ListMemberPostReportsQuery,
 ) {
   assertCanModerateMemberPosts(ctx);
-  const db = getDb();
-  const conditions = [
-    eq(memberPostReports.churchId, ctx.churchId),
-    isNull(memberPostReports.deletedAt),
-  ];
-  if (query.status) conditions.push(eq(memberPostReports.status, query.status));
-
-  const rows = await db
-    .select()
-    .from(memberPostReports)
-    .where(and(...conditions))
-    .orderBy(desc(memberPostReports.createdAt))
-    .limit(query.limit);
-
+  const { listMemberPostReportsTwigga } = await import('./engagement-twigga');
+  const rows = await listMemberPostReportsTwigga(ctx, query.status);
   return {
-    data: rows.map((r) => ({
-      id: r.id,
-      postId: r.postId,
-      reason: r.reason,
-      status: r.status,
-      createdAt: r.createdAt.toISOString(),
-      resolvedAt: r.resolvedAt?.toISOString() ?? null,
+    data: rows.slice(0, query.limit).map((r) => ({
+      id: String(r.id),
+      postId: String(r.postId),
+      reason: String(r.reason ?? ''),
+      status: String(r.status ?? ''),
+      createdAt: new Date(String(r.createdAt)).toISOString(),
+      resolvedAt: r.resolvedAt
+        ? new Date(String(r.resolvedAt)).toISOString()
+        : null,
     })),
   };
 }
 
 export async function listUnreadMemberPostNotices(ctx: Ctx) {
   const personId = requirePersonId(ctx);
-  const db = getDb();
-  const rows = await db
-    .select()
-    .from(memberPostNotices)
-    .where(
-      and(
-        eq(memberPostNotices.churchId, ctx.churchId),
-        eq(memberPostNotices.personId, personId),
-        isNull(memberPostNotices.readAt),
-        isNull(memberPostNotices.deletedAt),
-      ),
-    )
-    .orderBy(desc(memberPostNotices.createdAt))
-    .limit(50);
-
+  const { listUnreadMemberPostNoticesTwigga } = await import(
+    './engagement-twigga'
+  );
+  const rows = await listUnreadMemberPostNoticesTwigga(ctx, personId);
   return {
     data: rows.map((r) => ({
-      id: r.id,
-      postId: r.postId,
-      kind: r.kind,
-      body: r.body,
-      createdAt: r.createdAt.toISOString(),
+      id: String(r.id),
+      postId: String(r.postId),
+      kind: String(r.kind ?? ''),
+      body: String(r.body ?? ''),
+      createdAt: new Date(String(r.createdAt)).toISOString(),
     })),
   };
 }
 
 export async function markMemberPostNoticeRead(ctx: Ctx, id: string) {
   const personId = requirePersonId(ctx);
-  const db = getDb();
-  await db
-    .update(memberPostNotices)
-    .set({
-      readAt: new Date(),
-      updatedBy: ctx.actor.userAccountId,
-      updatedAt: new Date(),
-    })
-    .where(
-      and(
-        eq(memberPostNotices.id, id),
-        eq(memberPostNotices.churchId, ctx.churchId),
-        eq(memberPostNotices.personId, personId),
-      ),
-    );
+  const { markMemberPostNoticeReadTwigga } = await import(
+    './engagement-twigga'
+  );
+  await markMemberPostNoticeReadTwigga(ctx, id, personId);
   return { ok: true as const };
 }
 
@@ -598,54 +526,33 @@ export async function resolveMemberPostReport(
   body: { action: 'resolve' | 'dismiss'; removePost?: boolean },
 ) {
   assertCanModerateMemberPosts(ctx);
-  const db = getDb();
-  const [report] = await db
-    .select()
-    .from(memberPostReports)
-    .where(
-      and(
-        eq(memberPostReports.id, reportId),
-        eq(memberPostReports.churchId, ctx.churchId),
-        isNull(memberPostReports.deletedAt),
-      ),
-    )
-    .limit(1);
+  const tw = await import('./engagement-twigga');
+  const report = await tw.getMemberPostReportTwigga(ctx, reportId);
   if (!report) throw notFound();
   if (report.status !== 'open') {
     throw forbidden('Report is already closed.');
   }
-
   if (body.removePost) {
-    await removeMemberPost(ctx, report.postId);
+    await removeMemberPost(ctx, String(report.postId));
   }
-
-  await db
-    .update(memberPostReports)
-    .set({
-      status: body.action === 'dismiss' ? 'dismissed' : 'resolved',
-      resolvedAt: new Date(),
-      resolvedBy: ctx.actor.userAccountId,
-      updatedBy: ctx.actor.userAccountId,
-      updatedAt: new Date(),
-    })
-    .where(
-      and(
-        eq(memberPostReports.id, reportId),
-        eq(memberPostReports.churchId, ctx.churchId),
-      ),
-    );
-
-  await writeAudit(db, ctx, {
+  await tw.saveMemberPostReportTwigga(ctx, {
+    ...report,
+    status: body.action === 'dismiss' ? 'dismissed' : 'resolved',
+    resolvedAt: new Date().toISOString(),
+    resolvedBy: ctx.actor.userAccountId,
+    updatedBy: ctx.actor.userAccountId,
+    updatedAt: new Date().toISOString(),
+  });
+  await writeAudit(getDb(), ctx, {
     action: 'member_post.report_resolved',
     entityType: 'member_post_report',
     entityId: reportId,
     metadata: {
       action: body.action,
       removePost: Boolean(body.removePost),
-      postId: report.postId,
+      postId: String(report.postId),
     },
   });
-
   return { ok: true as const };
 }
 

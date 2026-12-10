@@ -1,10 +1,6 @@
-import { and, asc, count, desc, eq, gte, inArray, isNull } from 'drizzle-orm';
-
 import type { Ctx } from '@/platform/auth';
-import { getEnv } from '@/platform/config/env';
 import type { Db } from '@/platform/db/client';
 import { newId } from '@/platform/db/ids';
-import { memberPostMedia, memberPostNotices, memberPosts } from './db-schema';
 import * as twigga from './repository-twigga';
 
 export type MemberPostRow = {
@@ -44,10 +40,6 @@ export type MemberPostWithMedia = {
   post: MemberPostRow;
   media: MemberPostMediaRow[];
 };
-
-function useTwiggaDocs(): boolean {
-  return getEnv().DB_PROVIDER === 'twigga';
-}
 
 function fromTwiggaDoc(doc: twigga.MemberPostDoc): MemberPostWithMedia {
   return {
@@ -93,37 +85,9 @@ export async function getMemberPostRow(
   ctx: Ctx,
   id: string,
 ): Promise<MemberPostWithMedia | null> {
-  if (useTwiggaDocs()) {
+  
     const doc = await twigga.getMemberPostTwigga(ctx, id);
     return doc ? fromTwiggaDoc(doc) : null;
-  }
-  const [row] = await db
-    .select()
-    .from(memberPosts)
-    .where(
-      and(
-        eq(memberPosts.id, id),
-        eq(memberPosts.churchId, ctx.churchId),
-        isNull(memberPosts.deletedAt),
-      ),
-    )
-    .limit(1);
-  if (!row) return null;
-  const media = await db
-    .select()
-    .from(memberPostMedia)
-    .where(
-      and(
-        eq(memberPostMedia.churchId, ctx.churchId),
-        eq(memberPostMedia.postId, id),
-        isNull(memberPostMedia.deletedAt),
-      ),
-    )
-    .orderBy(memberPostMedia.sortOrder);
-  return {
-    post: row as MemberPostRow,
-    media: media as MemberPostMediaRow[],
-  };
 }
 
 export async function insertMemberPostWithMedia(
@@ -143,34 +107,9 @@ export async function insertMemberPostWithMedia(
     }>;
   },
 ): Promise<void> {
-  if (useTwiggaDocs()) {
+  
     await twigga.insertMemberPostTwigga(ctx, input);
     return;
-  }
-  await db.insert(memberPosts).values({
-    id: input.id,
-    churchId: ctx.churchId,
-    personId: input.personId,
-    body: input.body,
-    audienceType: input.audienceType,
-    organisationalUnitId: input.organisationalUnitId,
-    status: 'pending',
-    holdReason: input.holdReason,
-    createdBy: ctx.actor.userAccountId,
-    updatedBy: ctx.actor.userAccountId,
-  });
-  for (const item of input.media) {
-    await db.insert(memberPostMedia).values({
-      id: newId(),
-      churchId: ctx.churchId,
-      postId: input.id,
-      mediaAssetId: item.mediaAssetId,
-      sortOrder: item.sortOrder,
-      altText: item.altText,
-      createdBy: ctx.actor.userAccountId,
-      updatedBy: ctx.actor.userAccountId,
-    });
-  }
 }
 
 export async function listMemberPostsByPerson(
@@ -179,41 +118,9 @@ export async function listMemberPostsByPerson(
   personId: string,
   opts: { status?: string; limit: number },
 ): Promise<MemberPostWithMedia[]> {
-  if (useTwiggaDocs()) {
+  
     const docs = await twigga.listMemberPostsByPersonTwigga(ctx, personId, opts);
     return docs.map(fromTwiggaDoc);
-  }
-  const conditions = [
-    eq(memberPosts.churchId, ctx.churchId),
-    eq(memberPosts.personId, personId),
-    isNull(memberPosts.deletedAt),
-  ];
-  if (opts.status) conditions.push(eq(memberPosts.status, opts.status));
-  const rows = await db
-    .select()
-    .from(memberPosts)
-    .where(and(...conditions))
-    .orderBy(desc(memberPosts.createdAt))
-    .limit(opts.limit);
-  const out: MemberPostWithMedia[] = [];
-  for (const row of rows) {
-    const media = await db
-      .select()
-      .from(memberPostMedia)
-      .where(
-        and(
-          eq(memberPostMedia.churchId, ctx.churchId),
-          eq(memberPostMedia.postId, row.id),
-          isNull(memberPostMedia.deletedAt),
-        ),
-      )
-      .orderBy(memberPostMedia.sortOrder);
-    out.push({
-      post: row as MemberPostRow,
-      media: media as MemberPostMediaRow[],
-    });
-  }
-  return out;
 }
 
 export async function listPendingMemberPostRows(
@@ -221,41 +128,9 @@ export async function listPendingMemberPostRows(
   ctx: Ctx,
   limit: number,
 ): Promise<MemberPostWithMedia[]> {
-  if (useTwiggaDocs()) {
+  
     const docs = await twigga.listPendingMemberPostsTwigga(ctx, limit);
     return docs.map(fromTwiggaDoc);
-  }
-  const rows = await db
-    .select()
-    .from(memberPosts)
-    .where(
-      and(
-        eq(memberPosts.churchId, ctx.churchId),
-        eq(memberPosts.status, 'pending'),
-        isNull(memberPosts.deletedAt),
-      ),
-    )
-    .orderBy(asc(memberPosts.createdAt))
-    .limit(limit);
-  const out: MemberPostWithMedia[] = [];
-  for (const row of rows) {
-    const media = await db
-      .select()
-      .from(memberPostMedia)
-      .where(
-        and(
-          eq(memberPostMedia.churchId, ctx.churchId),
-          eq(memberPostMedia.postId, row.id),
-          isNull(memberPostMedia.deletedAt),
-        ),
-      )
-      .orderBy(memberPostMedia.sortOrder);
-    out.push({
-      post: row as MemberPostRow,
-      media: media as MemberPostMediaRow[],
-    });
-  }
-  return out;
 }
 
 export async function listPublishedMemberPostRows(
@@ -263,22 +138,9 @@ export async function listPublishedMemberPostRows(
   ctx: Ctx,
   limit: number,
 ): Promise<MemberPostRow[]> {
-  if (useTwiggaDocs()) {
+  
     const docs = await twigga.listPublishedMemberPostsTwigga(ctx, limit);
     return docs.map((d) => fromTwiggaDoc(d).post);
-  }
-  return (await db
-    .select()
-    .from(memberPosts)
-    .where(
-      and(
-        eq(memberPosts.churchId, ctx.churchId),
-        eq(memberPosts.status, 'published'),
-        isNull(memberPosts.deletedAt),
-      ),
-    )
-    .orderBy(desc(memberPosts.publishedAt), desc(memberPosts.id))
-    .limit(limit)) as MemberPostRow[];
 }
 
 export async function countMemberPostsSince(
@@ -287,21 +149,8 @@ export async function countMemberPostsSince(
   personId: string,
   since: Date,
 ): Promise<number> {
-  if (useTwiggaDocs()) {
+  
     return twigga.countMemberPostsSinceTwigga(ctx, personId, since);
-  }
-  const [today] = await db
-    .select({ total: count() })
-    .from(memberPosts)
-    .where(
-      and(
-        eq(memberPosts.churchId, ctx.churchId),
-        eq(memberPosts.personId, personId),
-        gte(memberPosts.createdAt, since),
-        isNull(memberPosts.deletedAt),
-      ),
-    );
-  return Number(today?.total ?? 0);
 }
 
 export async function patchMemberPostRow(
@@ -320,7 +169,7 @@ export async function patchMemberPostRow(
     deletedAt?: Date | null;
   },
 ): Promise<void> {
-  if (useTwiggaDocs()) {
+  
     await twigga.patchMemberPostTwigga(ctx, id, {
       body: patch.body,
       audienceType: patch.audienceType,
@@ -345,17 +194,6 @@ export async function patchMemberPostRow(
           : undefined,
     });
     return;
-  }
-  await db
-    .update(memberPosts)
-    .set({
-      ...patch,
-      updatedBy: ctx.actor.userAccountId,
-      updatedAt: new Date(),
-    })
-    .where(
-      and(eq(memberPosts.id, id), eq(memberPosts.churchId, ctx.churchId)),
-    );
 }
 
 export async function replaceMemberPostMedia(
@@ -368,7 +206,7 @@ export async function replaceMemberPostMedia(
     altText: string | null;
   }>,
 ): Promise<void> {
-  if (useTwiggaDocs()) {
+  
     const current = await twigga.getMemberPostTwigga(ctx, postId);
     if (!current) return;
     const now = new Date().toISOString();
@@ -400,33 +238,6 @@ export async function replaceMemberPostMedia(
     ];
     await twigga.patchMemberPostTwigga(ctx, postId, { media: nextMedia });
     return;
-  }
-  await db
-    .update(memberPostMedia)
-    .set({
-      deletedAt: new Date(),
-      updatedBy: ctx.actor.userAccountId,
-      updatedAt: new Date(),
-    })
-    .where(
-      and(
-        eq(memberPostMedia.postId, postId),
-        eq(memberPostMedia.churchId, ctx.churchId),
-        isNull(memberPostMedia.deletedAt),
-      ),
-    );
-  for (const item of media) {
-    await db.insert(memberPostMedia).values({
-      id: newId(),
-      churchId: ctx.churchId,
-      postId,
-      mediaAssetId: item.mediaAssetId,
-      sortOrder: item.sortOrder,
-      altText: item.altText,
-      createdBy: ctx.actor.userAccountId,
-      updatedBy: ctx.actor.userAccountId,
-    });
-  }
 }
 
 export async function insertMemberPostNotice(
@@ -439,20 +250,9 @@ export async function insertMemberPostNotice(
     body: string;
   },
 ): Promise<void> {
-  if (useTwiggaDocs()) {
+  
     await twigga.insertMemberPostNoticeTwigga(ctx, input);
     return;
-  }
-  await db.insert(memberPostNotices).values({
-    id: newId(),
-    churchId: ctx.churchId,
-    personId: input.personId,
-    postId: input.postId,
-    kind: input.kind,
-    body: input.body,
-    createdBy: ctx.actor.userAccountId,
-    updatedBy: ctx.actor.userAccountId,
-  });
 }
 
 export async function listMediaForPosts(
@@ -461,7 +261,7 @@ export async function listMediaForPosts(
   postIds: string[],
 ): Promise<MemberPostMediaRow[]> {
   if (postIds.length === 0) return [];
-  if (useTwiggaDocs()) {
+  
     const out: MemberPostMediaRow[] = [];
     for (const id of postIds) {
       const doc = await twigga.getMemberPostTwigga(ctx, id);
@@ -469,15 +269,4 @@ export async function listMediaForPosts(
       out.push(...fromTwiggaDoc(doc).media);
     }
     return out;
-  }
-  return (await db
-    .select()
-    .from(memberPostMedia)
-    .where(
-      and(
-        eq(memberPostMedia.churchId, ctx.churchId),
-        inArray(memberPostMedia.postId, postIds),
-        isNull(memberPostMedia.deletedAt),
-      ),
-    )) as MemberPostMediaRow[];
 }
