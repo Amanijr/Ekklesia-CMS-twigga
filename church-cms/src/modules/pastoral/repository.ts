@@ -17,6 +17,7 @@ import { getEnv } from '@/platform/config/env';
 import type { Db } from '@/platform/db/client';
 import { newId } from '@/platform/db/ids';
 import { validationFailed } from '@/platform/errors';
+import { listActiveUnitIdsForPerson } from '@/modules/ministries';
 import { participations } from '@/modules/ministries/db-schema';
 import { updateMediaAsset } from '@/modules/media/repository';
 import type {
@@ -892,18 +893,9 @@ export async function listPublishedPastoralForMember(
     limit?: number;
   } = {},
 ) {
-  const unitRows = await db
-    .select({ organisationalUnitId: participations.organisationalUnitId })
-    .from(participations)
-    .where(
-      and(
-        eq(participations.churchId, ctx.churchId),
-        eq(participations.personId, personId),
-        eq(participations.status, 'active'),
-        isNull(participations.deletedAt),
-      ),
-    );
-  const unitIdSet = new Set(unitRows.map((r) => r.organisationalUnitId));
+  const unitIdSet = new Set(
+    await listActiveUnitIdsForPerson(db, ctx, personId),
+  );
 
   if (useTwiggaDocs()) {
     const docs = await twigga.listPublishedPastoralDocsTwigga(ctx, opts);
@@ -981,18 +973,9 @@ export async function isPastoralVisibleToMember(
   if (useTwiggaDocs()) {
     const doc = await twigga.getPastoralContentTwigga(ctx, contentId);
     if (!doc || doc.status !== 'published') return false;
-    const unitRows = await db
-      .select({ organisationalUnitId: participations.organisationalUnitId })
-      .from(participations)
-      .where(
-        and(
-          eq(participations.churchId, ctx.churchId),
-          eq(participations.personId, personId),
-          eq(participations.status, 'active'),
-          isNull(participations.deletedAt),
-        ),
-      );
-    const unitIdSet = new Set(unitRows.map((r) => r.organisationalUnitId));
+    const unitIdSet = new Set(
+      await listActiveUnitIdsForPerson(db, ctx, personId),
+    );
     return isAudienceVisibleToMember(
       twigga.audienceRowsFromDoc(doc).map((a) => ({
         audienceType: a.audienceType,

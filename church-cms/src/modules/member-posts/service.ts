@@ -14,7 +14,7 @@ import * as churchRepo from '@/modules/churches/repository';
 import { getMediaAsset } from '@/modules/media/repository';
 import { people } from '@/modules/people/db-schema';
 import { getMyMembership } from '@/modules/membership';
-import { participations } from '@/modules/ministries/db-schema';
+import { listActiveUnitIdsForPerson } from '@/modules/ministries';
 import {
   MEMBER_POST_MAX_MEDIA,
   type MemberPostStatus,
@@ -577,18 +577,9 @@ export async function listPublishedMemberPostsForFeed(
   const personId = requirePersonId(ctx);
   const db = getDb();
 
-  const unitRows = await db
-    .select({ organisationalUnitId: participations.organisationalUnitId })
-    .from(participations)
-    .where(
-      and(
-        eq(participations.churchId, ctx.churchId),
-        eq(participations.personId, personId),
-        eq(participations.status, 'active'),
-        isNull(participations.deletedAt),
-      ),
-    );
-  const unitIds = new Set(unitRows.map((r) => r.organisationalUnitId));
+  const unitIds = new Set(
+    await listActiveUnitIdsForPerson(db, ctx, personId),
+  );
   const inAnyMinistry = unitIds.size > 0;
 
   const rows = await postsRepo.listPublishedMemberPostRows(db, ctx, limit * 2);

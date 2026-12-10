@@ -37,3 +37,4 @@ export {
   createParticipationRequest,
   decideParticipationRequest,
 } from './service';
+export { listActiveUnitIdsForPerson } from './repository';

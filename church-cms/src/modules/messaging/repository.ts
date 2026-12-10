@@ -2,7 +2,7 @@ import { and, asc, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import type { Ctx } from '@/platform/auth';
 import type { Db } from '@/platform/db/client';
 import { newId } from '@/platform/db/ids';
-import { participations } from '@/modules/ministries/db-schema';
+import { listActiveUnitIdsForPerson } from '@/modules/ministries';
 import { people } from '@/modules/people/db-schema';
 import {
   announcementAudiences,
@@ -152,18 +152,7 @@ export async function listAnnouncements(db: Db, ctx: Ctx, publishedOnly: boolean
 
 /** Published announcements targeted to all_members or the person's active units (DEC-032). */
 export async function listAnnouncementsForMember(db: Db, ctx: Ctx, personId: string) {
-  const unitRows = await db
-    .select({ organisationalUnitId: participations.organisationalUnitId })
-    .from(participations)
-    .where(
-      and(
-        eq(participations.churchId, ctx.churchId),
-        eq(participations.personId, personId),
-        eq(participations.status, 'active'),
-        isNull(participations.deletedAt),
-      ),
-    );
-  const unitIds = unitRows.map((r) => r.organisationalUnitId);
+  const unitIds = await listActiveUnitIdsForPerson(db, ctx, personId);
 
   const audienceMatch =
     unitIds.length > 0
