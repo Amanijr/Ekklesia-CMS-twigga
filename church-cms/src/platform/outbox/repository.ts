@@ -1,11 +1,7 @@
-import { and, eq, isNull } from 'drizzle-orm';
-
 import type { Ctx } from '@/platform/auth';
-import { getEnv } from '@/platform/config/env';
 import type { Db } from '@/platform/db/client';
 import { churchCollection, assertTenantDoc } from '@/platform/db/tenant-docs';
 import { newId } from '@/platform/db/ids';
-import { domainEventOutbox } from '@/modules/platform/db-schema';
 import {
   twiggaGetDocument,
   twiggaQueryDocuments,
@@ -31,10 +27,6 @@ export type DomainEventRow = {
   publishedAt: Date | null;
 };
 
-function useTwiggaDocs(): boolean {
-  return getEnv().DB_PROVIDER === 'twigga';
-}
-
 function collectionFor(churchId: string): string {
   return churchCollection(churchId, COLLECTION);
 }
@@ -47,7 +39,7 @@ export async function enqueueDomainEvent(
 ): Promise<string> {
   const id = newId();
   const churchId = input.churchId === undefined ? ctx.churchId : input.churchId;
-  if (useTwiggaDocs()) {
+  
     if (!churchId) {
       throw new Error('Twigga outbox requires a churchId');
     }
@@ -62,15 +54,6 @@ export async function enqueueDomainEvent(
       publishedAt: null,
     });
     return id;
-  }
-  await db.insert(domainEventOutbox).values({
-    id,
-    churchId,
-    eventName: input.eventName,
-    payload: input.payload ?? {},
-    status: 'pending',
-  });
-  return id;
 }
 
 export async function listPendingDomainEvents(
@@ -78,7 +61,7 @@ export async function listPendingDomainEvents(
   ctx: Ctx,
   limit = 50,
 ): Promise<DomainEventRow[]> {
-  if (useTwiggaDocs()) {
+  
     const rows = await twiggaQueryDocuments(collectionFor(ctx.churchId), {
       filters: [{ fieldPath: 'status', op: '==', value: 'pending' }],
       limit,
@@ -102,26 +85,6 @@ export async function listPendingDomainEvents(
           : null,
       };
     });
-  }
-  const rows = await db
-    .select()
-    .from(domainEventOutbox)
-    .where(
-      and(
-        eq(domainEventOutbox.churchId, ctx.churchId),
-        eq(domainEventOutbox.status, 'pending'),
-      ),
-    )
-    .limit(limit);
-  return rows.map((r) => ({
-    id: r.id,
-    churchId: r.churchId,
-    eventName: r.eventName,
-    payload: (r.payload as Record<string, unknown>) ?? {},
-    status: r.status,
-    createdAt: r.createdAt,
-    publishedAt: r.publishedAt,
-  }));
 }
 
 export async function markDomainEventPublished(
@@ -130,7 +93,7 @@ export async function markDomainEventPublished(
   id: string,
 ): Promise<void> {
   const now = new Date();
-  if (useTwiggaDocs()) {
+  
     const fields = await twiggaGetDocument(collectionFor(ctx.churchId), id);
     if (!fields) return;
     assertTenantDoc(ctx, fields);
@@ -140,15 +103,4 @@ export async function markDomainEventPublished(
       publishedAt: now.toISOString(),
     });
     return;
-  }
-  await db
-    .update(domainEventOutbox)
-    .set({ status: 'published', publishedAt: now })
-    .where(
-      and(
-        eq(domainEventOutbox.id, id),
-        eq(domainEventOutbox.churchId, ctx.churchId),
-        isNull(domainEventOutbox.publishedAt),
-      ),
-    );
 }
