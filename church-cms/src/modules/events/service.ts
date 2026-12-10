@@ -274,7 +274,7 @@ export async function listEventRegistrations(ctx: Ctx, eventId: string) {
   const db = getDb();
   const event = await repo.getEventById(db, ctx, eventId);
   if (!event) throw notFound();
-  const rows = await repo.listRegistrationsForEvent(db, eventId);
+  const rows = await repo.listRegistrationsForEvent(db, eventId, ctx);
   return { data: rows.map(toEventRegistrationResponse) };
 }
 
@@ -308,19 +308,30 @@ export async function registerForEvent(
   const person = await getPersonInChurch(db, ctx, personId);
   if (!person) throw notFound();
 
-  const existing = await repo.getRegistrationForPerson(db, eventId, personId);
+  const existing = await repo.getRegistrationForPerson(db, eventId, personId, ctx);
   if (existing?.status === 'registered') {
     return toEventRegistrationResponse(existing);
   }
   if (existing) {
-    await repo.setRegistrationStatus(db, ctx, existing.id, 'registered');
+    await repo.setRegistrationStatus(
+      db,
+      ctx,
+      existing.id,
+      'registered',
+      eventId,
+    );
     await writeAudit(db, ctx, {
       action: 'events.registration.reactivated',
       entityType: 'event_registration',
       entityId: existing.id,
       metadata: { eventId, personId },
     });
-    const updated = await repo.getRegistrationForPerson(db, eventId, personId);
+    const updated = await repo.getRegistrationForPerson(
+      db,
+      eventId,
+      personId,
+      ctx,
+    );
     if (!updated) throw notFound();
     return toEventRegistrationResponse(updated);
   }
@@ -333,12 +344,17 @@ export async function registerForEvent(
       entityId: id,
       metadata: { eventId, personId },
     });
-    const row = await repo.getRegistrationForPerson(db, eventId, personId);
+    const row = await repo.getRegistrationForPerson(db, eventId, personId, ctx);
     if (!row) throw notFound();
     return toEventRegistrationResponse(row);
   } catch (error) {
     if (isUniqueViolation(error)) {
-      const row = await repo.getRegistrationForPerson(db, eventId, personId);
+      const row = await repo.getRegistrationForPerson(
+        db,
+        eventId,
+        personId,
+        ctx,
+      );
       if (row) return toEventRegistrationResponse(row);
       throw conflict('Already registered for this event.');
     }
@@ -357,18 +373,34 @@ export async function cancelMyEventRegistration(ctx: Ctx, eventId: string) {
   const db = getDb();
   const event = await repo.getEventById(db, ctx, eventId);
   if (!event) throw notFound();
-  const existing = await repo.getRegistrationForPerson(db, eventId, personId);
+  const existing = await repo.getRegistrationForPerson(
+    db,
+    eventId,
+    personId,
+    ctx,
+  );
   if (!existing || existing.status !== 'registered') {
     throw notFound();
   }
-  await repo.setRegistrationStatus(db, ctx, existing.id, 'cancelled');
+  await repo.setRegistrationStatus(
+    db,
+    ctx,
+    existing.id,
+    'cancelled',
+    eventId,
+  );
   await writeAudit(db, ctx, {
     action: 'events.registration.cancelled',
     entityType: 'event_registration',
     entityId: existing.id,
     metadata: { eventId, personId },
   });
-  const updated = await repo.getRegistrationForPerson(db, eventId, personId);
+  const updated = await repo.getRegistrationForPerson(
+    db,
+    eventId,
+    personId,
+    ctx,
+  );
   if (!updated) throw notFound();
   return toEventRegistrationResponse(updated);
 }
@@ -527,7 +559,7 @@ export async function finalizeAttendanceSession(ctx: Ctx, sessionId: string) {
   }
 
   if (session.mode === 'headcount') {
-    const summary = await repo.getAttendanceSummary(db, sessionId);
+    const summary = await repo.getAttendanceSummary(db, sessionId, ctx);
     if (!summary) {
       throw conflict('Headcount summary is required before finalizing.');
     }
@@ -551,8 +583,8 @@ export async function listAttendanceSessions(ctx: Ctx, eventId: string) {
   const rows = await repo.listAttendanceSessionsForEvent(db, ctx, eventId);
   const data = await Promise.all(
     rows.map(async (row) => {
-      const summary = await repo.getAttendanceSummary(db, row.id);
-      const recordCount = await repo.countAttendanceRecords(db, row.id);
+      const summary = await repo.getAttendanceSummary(db, row.id, ctx);
+      const recordCount = await repo.countAttendanceRecords(db, row.id, ctx);
       return toAttendanceSessionResponse(row, { summary, recordCount });
     }),
   );
@@ -564,7 +596,7 @@ export async function listSessionRecords(ctx: Ctx, sessionId: string) {
   const db = getDb();
   const session = await repo.getAttendanceSessionById(db, ctx, sessionId);
   if (!session) throw notFound();
-  const rows = await repo.listAttendanceRecords(db, sessionId);
+  const rows = await repo.listAttendanceRecords(db, sessionId, ctx);
   return {
     data: rows.map((r) => ({
       id: r.id,
@@ -632,7 +664,8 @@ async function performQrCheckIn(ctx: Ctx, body: QrCheckInBody) {
     const person = await getPersonInChurch(db, ctx, personId);
     if (!person) throw notFound();
   } else if (body.phone) {
-    personId = (await repo.findPersonIdByPhone(db, body.phone)) ?? undefined;
+    personId =
+      (await repo.findPersonIdByPhone(db, body.phone, ctx)) ?? undefined;
   }
   if (!personId) {
     const name = body.name ?? body.phone ?? 'QR Guest';
@@ -751,6 +784,7 @@ export async function createCorrectionRequest(
     db,
     body.personId,
     body.sessionId,
+    ctx,
   );
   if (existing) {
     throw conflict('A pending correction already exists for this person and session.');
@@ -829,8 +863,8 @@ export async function resolveCorrectionRequest(
 async function loadSessionResponse(db: ReturnType<typeof getDb>, ctx: Ctx, sessionId: string) {
   const session = await repo.getAttendanceSessionById(db, ctx, sessionId);
   if (!session) throw notFound();
-  const summary = await repo.getAttendanceSummary(db, sessionId);
-  const recordCount = await repo.countAttendanceRecords(db, sessionId);
+  const summary = await repo.getAttendanceSummary(db, sessionId, ctx);
+  const recordCount = await repo.countAttendanceRecords(db, sessionId, ctx);
   return toAttendanceSessionResponse(session, { summary, recordCount });
 }
 
