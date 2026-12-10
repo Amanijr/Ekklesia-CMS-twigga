@@ -1,8 +1,9 @@
-import { and, asc, count, desc, eq, gte, inArray, isNull, or } from 'drizzle-orm';
+import { and, desc, eq, isNull } from 'drizzle-orm';
 import type { Ctx } from '@/platform/auth';
 import { getDb } from '@/platform/db/client';
 import { newId } from '@/platform/db/ids';
 import { withTenantTx } from '@/platform/db/with-tenant';
+import { getEnv } from '@/platform/config/env';
 import { writeAudit } from '@/platform/audit';
 import { forbidden, notFound, validationFailed } from '@/platform/errors';
 import {
@@ -18,17 +19,13 @@ import {
   MEMBER_POST_MAX_MEDIA,
   type MemberPostStatus,
 } from './constants';
-import {
-  memberPostMedia,
-  memberPostNotices,
-  memberPosts,
-  memberPostReports,
-} from './db-schema';
+import { memberPostNotices, memberPostReports } from './db-schema';
 import {
   detectMemberPostHolds,
   evaluateMemberPostEligibility,
 } from './eligibility';
 import { assertCanModerateMemberPosts, requirePersonId } from './policies';
+import * as postsRepo from './repository';
 import type {
   CreateMemberPostBody,
   DeclineMemberPostBody,
@@ -38,6 +35,10 @@ import type {
   UpdateMemberPostsSettingsBody,
 } from './schemas';
 
+function useTwiggaDocs(): boolean {
+  return getEnv().DB_PROVIDER === 'twigga';
+}
+
 function startOfUtcDay(d = new Date()): Date {
   return new Date(
     Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()),
@@ -45,8 +46,8 @@ function startOfUtcDay(d = new Date()): Date {
 }
 
 function toPostDto(
-  row: typeof memberPosts.$inferSelect,
-  media: Array<typeof memberPostMedia.$inferSelect> = [],
+  row: postsRepo.MemberPostRow,
+  media: postsRepo.MemberPostMediaRow[] = [],
 ) {
   return {
     id: row.id,
@@ -68,20 +69,6 @@ function toPostDto(
       altText: m.altText,
     })),
   };
-}
-
-async function loadMedia(db: ReturnType<typeof getDb>, ctx: Ctx, postId: string) {
-  return db
-    .select()
-    .from(memberPostMedia)
-    .where(
-      and(
-        eq(memberPostMedia.churchId, ctx.churchId),
-        eq(memberPostMedia.postId, postId),
-        isNull(memberPostMedia.deletedAt),
-      ),
-    )
-    .orderBy(memberPostMedia.sortOrder);
 }
 
 async function resolvedMemberPostsSettings(ctx: Ctx) {
@@ -163,29 +150,24 @@ export async function getMemberPostEligibility(ctx: Ctx) {
     .limit(1);
 
   const since = startOfUtcDay();
-  const [today] = await db
-    .select({ total: count() })
-    .from(memberPosts)
-    .where(
-      and(
-        eq(memberPosts.churchId, ctx.churchId),
-        eq(memberPosts.personId, personId),
-        gte(memberPosts.createdAt, since),
-        isNull(memberPosts.deletedAt),
-      ),
-    );
+  const postsCreatedToday = await postsRepo.countMemberPostsSince(
+    db,
+    ctx,
+    personId,
+    since,
+  );
 
   const eligibility = evaluateMemberPostEligibility({
     settings,
     membershipStatus: membership?.status ?? null,
     dateOfBirth: person?.dateOfBirth ?? null,
-    postsCreatedToday: Number(today?.total ?? 0),
+    postsCreatedToday,
   });
 
   return {
     settings,
     eligibility,
-    postsCreatedToday: Number(today?.total ?? 0),
+    postsCreatedToday,
   };
 }
 
@@ -220,32 +202,34 @@ export async function createMemberPost(ctx: Ctx, body: CreateMemberPostBody) {
   await assertMemberPostMediaAssets(ctx, media.map((m) => m.mediaAssetId));
 
   const id = newId();
-  await withTenantTx(ctx.churchId, async (tx) => {
-    await tx.insert(memberPosts).values({
+  const mediaInput = media.map((item, i) => ({
+    mediaAssetId: item.mediaAssetId,
+    sortOrder: item.sortOrder ?? i,
+    altText: item.altText ?? null,
+  }));
+  if (useTwiggaDocs()) {
+    await postsRepo.insertMemberPostWithMedia(getDb(), ctx, {
       id,
-      churchId: ctx.churchId,
       personId,
       body: body.body.trim(),
       audienceType,
       organisationalUnitId: body.organisationalUnitId ?? null,
-      status: 'pending',
       holdReason,
-      createdBy: ctx.actor.userAccountId,
-      updatedBy: ctx.actor.userAccountId,
+      media: mediaInput,
     });
-    for (const [i, item] of media.entries()) {
-      await tx.insert(memberPostMedia).values({
-        id: newId(),
-        churchId: ctx.churchId,
-        postId: id,
-        mediaAssetId: item.mediaAssetId,
-        sortOrder: item.sortOrder ?? i,
-        altText: item.altText ?? null,
-        createdBy: ctx.actor.userAccountId,
-        updatedBy: ctx.actor.userAccountId,
+  } else {
+    await withTenantTx(ctx.churchId, async (tx) => {
+      await postsRepo.insertMemberPostWithMedia(tx, ctx, {
+        id,
+        personId,
+        body: body.body.trim(),
+        audienceType,
+        organisationalUnitId: body.organisationalUnitId ?? null,
+        holdReason,
+        media: mediaInput,
       });
-    }
-  });
+    });
+  }
 
   await writeAudit(getDb(), ctx, {
     action: 'member_post.created',
@@ -262,52 +246,26 @@ export async function getMemberPost(
   id: string,
   opts?: { asOwner?: boolean },
 ) {
-  const db = getDb();
-  const [row] = await db
-    .select()
-    .from(memberPosts)
-    .where(
-      and(
-        eq(memberPosts.id, id),
-        eq(memberPosts.churchId, ctx.churchId),
-        isNull(memberPosts.deletedAt),
-      ),
-    )
-    .limit(1);
-  if (!row) throw notFound();
+  const loaded = await postsRepo.getMemberPostRow(getDb(), ctx, id);
+  if (!loaded) throw notFound();
 
   if (opts?.asOwner) {
     const personId = requirePersonId(ctx);
-    if (row.personId !== personId) throw notFound();
+    if (loaded.post.personId !== personId) throw notFound();
   }
 
-  const media = await loadMedia(db, ctx, id);
-  return toPostDto(row, media);
+  return toPostDto(loaded.post, loaded.media);
 }
 
 export async function listMyMemberPosts(ctx: Ctx, query: ListMemberPostsQuery) {
   const personId = requirePersonId(ctx);
-  const db = getDb();
-  const conditions = [
-    eq(memberPosts.churchId, ctx.churchId),
-    eq(memberPosts.personId, personId),
-    isNull(memberPosts.deletedAt),
-  ];
-  if (query.status) conditions.push(eq(memberPosts.status, query.status));
-
-  const rows = await db
-    .select()
-    .from(memberPosts)
-    .where(and(...conditions))
-    .orderBy(desc(memberPosts.createdAt))
-    .limit(query.limit);
-
-  const data = [];
-  for (const row of rows) {
-    const media = await loadMedia(db, ctx, row.id);
-    data.push(toPostDto(row, media));
-  }
-  return { data };
+  const rows = await postsRepo.listMemberPostsByPerson(getDb(), ctx, personId, {
+    status: query.status,
+    limit: query.limit,
+  });
+  return {
+    data: rows.map((row) => toPostDto(row.post, row.media)),
+  };
 }
 
 export async function updateMemberPost(
@@ -322,19 +280,9 @@ export async function updateMemberPost(
   }
 
   const db = getDb();
-  const [row] = await db
-    .select()
-    .from(memberPosts)
-    .where(
-      and(
-        eq(memberPosts.id, id),
-        eq(memberPosts.churchId, ctx.churchId),
-        eq(memberPosts.personId, personId),
-        isNull(memberPosts.deletedAt),
-      ),
-    )
-    .limit(1);
-  if (!row) throw notFound();
+  const loaded = await postsRepo.getMemberPostRow(db, ctx, id);
+  if (!loaded || loaded.post.personId !== personId) throw notFound();
+  const row = loaded.post;
   if (row.status !== 'declined') {
     throw forbidden('Only declined posts can be edited and resubmitted.');
   }
@@ -362,54 +310,40 @@ export async function updateMemberPost(
     );
   }
 
-  await withTenantTx(ctx.churchId, async (tx) => {
-    await tx
-      .update(memberPosts)
-      .set({
-        body: nextBody,
-        audienceType: gate.settings.audience,
-        organisationalUnitId:
-          body.organisationalUnitId === undefined
-            ? row.organisationalUnitId
-            : body.organisationalUnitId,
-        status: 'pending',
-        declineReason: null,
-        holdReason: holds.length ? holds.join(',') : null,
-        editedAt: new Date(),
-        updatedBy: ctx.actor.userAccountId,
-        updatedAt: new Date(),
-      })
-      .where(and(eq(memberPosts.id, id), eq(memberPosts.churchId, ctx.churchId)));
-
+  const applyUpdate = async (client: typeof db) => {
+    await postsRepo.patchMemberPostRow(client, ctx, id, {
+      body: nextBody,
+      audienceType: gate.settings.audience,
+      organisationalUnitId:
+        body.organisationalUnitId === undefined
+          ? row.organisationalUnitId
+          : body.organisationalUnitId,
+      status: 'pending',
+      declineReason: null,
+      holdReason: holds.length ? holds.join(',') : null,
+      editedAt: new Date(),
+    });
     if (body.media) {
-      await tx
-        .update(memberPostMedia)
-        .set({
-          deletedAt: new Date(),
-          updatedBy: ctx.actor.userAccountId,
-          updatedAt: new Date(),
-        })
-        .where(
-          and(
-            eq(memberPostMedia.postId, id),
-            eq(memberPostMedia.churchId, ctx.churchId),
-            isNull(memberPostMedia.deletedAt),
-          ),
-        );
-      for (const [i, item] of body.media.entries()) {
-        await tx.insert(memberPostMedia).values({
-          id: newId(),
-          churchId: ctx.churchId,
-          postId: id,
+      await postsRepo.replaceMemberPostMedia(
+        client,
+        ctx,
+        id,
+        body.media.map((item, i) => ({
           mediaAssetId: item.mediaAssetId,
           sortOrder: item.sortOrder ?? i,
           altText: item.altText ?? null,
-          createdBy: ctx.actor.userAccountId,
-          updatedBy: ctx.actor.userAccountId,
-        });
-      }
+        })),
+      );
     }
-  });
+  };
+
+  if (useTwiggaDocs()) {
+    await applyUpdate(db);
+  } else {
+    await withTenantTx(ctx.churchId, async (tx) => {
+      await applyUpdate(tx);
+    });
+  }
 
   await writeAudit(db, ctx, {
     action: 'member_post.resubmitted',
@@ -423,86 +357,40 @@ export async function updateMemberPost(
 export async function deleteMemberPost(ctx: Ctx, id: string) {
   const personId = requirePersonId(ctx);
   const db = getDb();
-  const [row] = await db
-    .select()
-    .from(memberPosts)
-    .where(
-      and(
-        eq(memberPosts.id, id),
-        eq(memberPosts.churchId, ctx.churchId),
-        eq(memberPosts.personId, personId),
-        isNull(memberPosts.deletedAt),
-      ),
-    )
-    .limit(1);
-  if (!row) throw notFound();
+  const loaded = await postsRepo.getMemberPostRow(db, ctx, id);
+  if (!loaded || loaded.post.personId !== personId) throw notFound();
 
-  await db
-    .update(memberPosts)
-    .set({
-      deletedAt: new Date(),
-      updatedBy: ctx.actor.userAccountId,
-      updatedAt: new Date(),
-    })
-    .where(and(eq(memberPosts.id, id), eq(memberPosts.churchId, ctx.churchId)));
+  await postsRepo.patchMemberPostRow(db, ctx, id, {
+    deletedAt: new Date(),
+  });
 
   return { ok: true as const };
 }
 
 export async function listPendingMemberPosts(ctx: Ctx, limit = 50) {
   assertCanModerateMemberPosts(ctx);
-  const db = getDb();
-  const rows = await db
-    .select()
-    .from(memberPosts)
-    .where(
-      and(
-        eq(memberPosts.churchId, ctx.churchId),
-        eq(memberPosts.status, 'pending'),
-        isNull(memberPosts.deletedAt),
-      ),
-    )
-    .orderBy(asc(memberPosts.createdAt))
-    .limit(limit);
-
-  const oldestPendingAt = rows[0]?.createdAt.toISOString() ?? null;
-  const data = [];
-  for (const row of rows) {
-    const media = await loadMedia(db, ctx, row.id);
-    data.push(toPostDto(row, media));
-  }
-  return { data, meta: { oldestPendingAt, pendingCount: data.length } };
+  const rows = await postsRepo.listPendingMemberPostRows(getDb(), ctx, limit);
+  const oldestPendingAt = rows[0]?.post.createdAt.toISOString() ?? null;
+  return {
+    data: rows.map((row) => toPostDto(row.post, row.media)),
+    meta: { oldestPendingAt, pendingCount: rows.length },
+  };
 }
 
 export async function approveMemberPost(ctx: Ctx, id: string) {
   assertCanModerateMemberPosts(ctx);
   const db = getDb();
-  const [row] = await db
-    .select()
-    .from(memberPosts)
-    .where(
-      and(
-        eq(memberPosts.id, id),
-        eq(memberPosts.churchId, ctx.churchId),
-        isNull(memberPosts.deletedAt),
-      ),
-    )
-    .limit(1);
-  if (!row) throw notFound();
-  if (row.status !== 'pending') {
+  const loaded = await postsRepo.getMemberPostRow(db, ctx, id);
+  if (!loaded) throw notFound();
+  if (loaded.post.status !== 'pending') {
     throw forbidden('Only pending posts can be approved.');
   }
 
-  await db
-    .update(memberPosts)
-    .set({
-      status: 'published',
-      publishedAt: new Date(),
-      holdReason: null,
-      updatedBy: ctx.actor.userAccountId,
-      updatedAt: new Date(),
-    })
-    .where(and(eq(memberPosts.id, id), eq(memberPosts.churchId, ctx.churchId)));
+  await postsRepo.patchMemberPostRow(db, ctx, id, {
+    status: 'published',
+    publishedAt: new Date(),
+    holdReason: null,
+  });
 
   await writeAudit(db, ctx, {
     action: 'member_post.approved',
@@ -520,46 +408,35 @@ export async function declineMemberPost(
 ) {
   assertCanModerateMemberPosts(ctx);
   const db = getDb();
-  const [row] = await db
-    .select()
-    .from(memberPosts)
-    .where(
-      and(
-        eq(memberPosts.id, id),
-        eq(memberPosts.churchId, ctx.churchId),
-        isNull(memberPosts.deletedAt),
-      ),
-    )
-    .limit(1);
-  if (!row) throw notFound();
-  if (row.status !== 'pending') {
+  const loaded = await postsRepo.getMemberPostRow(db, ctx, id);
+  if (!loaded) throw notFound();
+  if (loaded.post.status !== 'pending') {
     throw forbidden('Only pending posts can be declined.');
   }
 
   const reason = [body.reasonCode, body.note?.trim()].filter(Boolean).join(': ');
+  const personId = loaded.post.personId;
 
-  await withTenantTx(ctx.churchId, async (tx) => {
-    await tx
-      .update(memberPosts)
-      .set({
-        status: 'declined',
-        declineReason: reason,
-        updatedBy: ctx.actor.userAccountId,
-        updatedAt: new Date(),
-      })
-      .where(and(eq(memberPosts.id, id), eq(memberPosts.churchId, ctx.churchId)));
-
-    await tx.insert(memberPostNotices).values({
-      id: newId(),
-      churchId: ctx.churchId,
-      personId: row.personId,
+  const apply = async (client: typeof db) => {
+    await postsRepo.patchMemberPostRow(client, ctx, id, {
+      status: 'declined',
+      declineReason: reason,
+    });
+    await postsRepo.insertMemberPostNotice(client, ctx, {
+      personId,
       postId: id,
       kind: 'declined',
       body: reason,
-      createdBy: ctx.actor.userAccountId,
-      updatedBy: ctx.actor.userAccountId,
     });
-  });
+  };
+
+  if (useTwiggaDocs()) {
+    await apply(db);
+  } else {
+    await withTenantTx(ctx.churchId, async (tx) => {
+      await apply(tx);
+    });
+  }
 
   await writeAudit(db, ctx, {
     action: 'member_post.declined',
@@ -574,40 +451,29 @@ export async function declineMemberPost(
 export async function removeMemberPost(ctx: Ctx, id: string) {
   assertCanModerateMemberPosts(ctx);
   const db = getDb();
-  const [row] = await db
-    .select()
-    .from(memberPosts)
-    .where(
-      and(
-        eq(memberPosts.id, id),
-        eq(memberPosts.churchId, ctx.churchId),
-        isNull(memberPosts.deletedAt),
-      ),
-    )
-    .limit(1);
-  if (!row) throw notFound();
+  const loaded = await postsRepo.getMemberPostRow(db, ctx, id);
+  if (!loaded) throw notFound();
+  const personId = loaded.post.personId;
 
-  await withTenantTx(ctx.churchId, async (tx) => {
-    await tx
-      .update(memberPosts)
-      .set({
-        status: 'removed',
-        updatedBy: ctx.actor.userAccountId,
-        updatedAt: new Date(),
-      })
-      .where(and(eq(memberPosts.id, id), eq(memberPosts.churchId, ctx.churchId)));
-
-    await tx.insert(memberPostNotices).values({
-      id: newId(),
-      churchId: ctx.churchId,
-      personId: row.personId,
+  const apply = async (client: typeof db) => {
+    await postsRepo.patchMemberPostRow(client, ctx, id, {
+      status: 'removed',
+    });
+    await postsRepo.insertMemberPostNotice(client, ctx, {
+      personId,
       postId: id,
       kind: 'removed',
       body: 'Your post was removed by church leadership.',
-      createdBy: ctx.actor.userAccountId,
-      updatedBy: ctx.actor.userAccountId,
     });
-  });
+  };
+
+  if (useTwiggaDocs()) {
+    await apply(db);
+  } else {
+    await withTenantTx(ctx.churchId, async (tx) => {
+      await apply(tx);
+    });
+  }
 
   await writeAudit(db, ctx, {
     action: 'member_post.removed',
@@ -722,41 +588,17 @@ export async function listPublishedMemberPostsForFeed(
         isNull(participations.deletedAt),
       ),
     );
-  const unitIds = unitRows.map((r) => r.organisationalUnitId);
-  const inAnyMinistry = unitIds.length > 0;
+  const unitIds = new Set(unitRows.map((r) => r.organisationalUnitId));
+  const inAnyMinistry = unitIds.size > 0;
 
-  const audienceFilter = inAnyMinistry
-    ? or(
-        eq(memberPosts.audienceType, 'church'),
-        and(
-          eq(memberPosts.audienceType, 'my_ministries'),
-          or(
-            isNull(memberPosts.organisationalUnitId),
-            inArray(memberPosts.organisationalUnitId, unitIds),
-          ),
-        ),
-      )
-    : or(
-        eq(memberPosts.audienceType, 'church'),
-        and(
-          eq(memberPosts.audienceType, 'my_ministries'),
-          isNull(memberPosts.organisationalUnitId),
-        ),
-      );
-
-  return db
-    .select()
-    .from(memberPosts)
-    .where(
-      and(
-        eq(memberPosts.churchId, ctx.churchId),
-        eq(memberPosts.status, 'published'),
-        isNull(memberPosts.deletedAt),
-        audienceFilter,
-      ),
-    )
-    .orderBy(desc(memberPosts.publishedAt), desc(memberPosts.id))
-    .limit(limit);
+  const rows = await postsRepo.listPublishedMemberPostRows(db, ctx, limit * 2);
+  const visible = rows.filter((row) => {
+    if (row.audienceType === 'church') return true;
+    if (row.audienceType !== 'my_ministries') return false;
+    if (!row.organisationalUnitId) return inAnyMinistry;
+    return unitIds.has(row.organisationalUnitId);
+  });
+  return visible.slice(0, limit);
 }
 
 export async function resolveMemberPostReport(
@@ -820,16 +662,5 @@ export async function listPublishedMemberPostMedia(
   ctx: Ctx,
   postIds: string[],
 ) {
-  if (postIds.length === 0) return [];
-  const db = getDb();
-  return db
-    .select()
-    .from(memberPostMedia)
-    .where(
-      and(
-        eq(memberPostMedia.churchId, ctx.churchId),
-        inArray(memberPostMedia.postId, postIds),
-        isNull(memberPostMedia.deletedAt),
-      ),
-    );
+  return postsRepo.listMediaForPosts(getDb(), ctx, postIds);
 }
