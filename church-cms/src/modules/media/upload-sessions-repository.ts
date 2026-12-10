@@ -1,9 +1,58 @@
 import { and, eq, inArray, isNull, lt } from 'drizzle-orm';
 
 import type { Ctx } from '@/platform/auth';
+import { getEnv } from '@/platform/config/env';
 import type { Db } from '@/platform/db/client';
 import { newId } from '@/platform/db/ids';
 import { mediaUploadSessions } from './db-schema';
+import * as twiggaSessions from './upload-sessions-twigga';
+
+/** Shape shared by Postgres rows and Twigga-mapped sessions. */
+export type UploadSessionRow = {
+  id: string;
+  churchId: string;
+  createdBy: string;
+  fileName: string;
+  declaredContentType: string;
+  totalBytes: number;
+  chunkBytes: number;
+  chunksTotal: number;
+  chunksReceived: number[];
+  status: string;
+  mediaAssetId: string | null;
+  expiresAt: Date;
+  createdAt: Date;
+  updatedAt: Date;
+  updatedBy: string | null;
+  deletedAt: Date | null;
+};
+
+function useTwiggaDocs(): boolean {
+  return getEnv().DB_PROVIDER === 'twigga';
+}
+
+function fromTwiggaDoc(
+  doc: twiggaSessions.UploadSessionDoc,
+): UploadSessionRow {
+  return {
+    id: doc.id,
+    churchId: doc.churchId,
+    createdBy: doc.createdBy,
+    fileName: doc.fileName,
+    declaredContentType: doc.declaredContentType,
+    totalBytes: doc.totalBytes,
+    chunkBytes: doc.chunkBytes,
+    chunksTotal: doc.chunksTotal,
+    chunksReceived: doc.chunksReceived,
+    status: doc.status,
+    mediaAssetId: doc.mediaAssetId,
+    expiresAt: new Date(doc.expiresAt),
+    createdAt: new Date(doc.createdAt),
+    updatedAt: new Date(doc.updatedAt),
+    updatedBy: doc.updatedBy,
+    deletedAt: doc.deletedAt ? new Date(doc.deletedAt) : null,
+  };
+}
 
 export async function insertUploadSession(
   db: Db,
@@ -17,6 +66,9 @@ export async function insertUploadSession(
     expiresAt: Date;
   },
 ) {
+  if (useTwiggaDocs()) {
+    return twiggaSessions.insertUploadSessionTwigga(ctx, input);
+  }
   const id = newId();
   await db.insert(mediaUploadSessions).values({
     id,
@@ -35,7 +87,15 @@ export async function insertUploadSession(
   return id;
 }
 
-export async function getUploadSession(db: Db, ctx: Ctx, id: string) {
+export async function getUploadSession(
+  db: Db,
+  ctx: Ctx,
+  id: string,
+): Promise<UploadSessionRow | null> {
+  if (useTwiggaDocs()) {
+    const doc = await twiggaSessions.getUploadSessionTwigga(ctx, id);
+    return doc ? fromTwiggaDoc(doc) : null;
+  }
   const [row] = await db
     .select()
     .from(mediaUploadSessions)
@@ -47,7 +107,7 @@ export async function getUploadSession(db: Db, ctx: Ctx, id: string) {
       ),
     )
     .limit(1);
-  return row ?? null;
+  return (row as UploadSessionRow | undefined) ?? null;
 }
 
 export async function markChunkReceived(
@@ -57,6 +117,9 @@ export async function markChunkReceived(
   index: number,
   existing: number[],
 ) {
+  if (useTwiggaDocs()) {
+    return twiggaSessions.markChunkReceivedTwigga(ctx, id, index, existing);
+  }
   const next = Array.from(new Set([...existing, index])).sort((a, b) => a - b);
   await db
     .update(mediaUploadSessions)
@@ -81,6 +144,10 @@ export async function completeUploadSession(
   id: string,
   mediaAssetId: string,
 ) {
+  if (useTwiggaDocs()) {
+    await twiggaSessions.completeUploadSessionTwigga(ctx, id, mediaAssetId);
+    return;
+  }
   await db
     .update(mediaUploadSessions)
     .set({
@@ -98,6 +165,10 @@ export async function completeUploadSession(
 }
 
 export async function failUploadSession(db: Db, ctx: Ctx, id: string) {
+  if (useTwiggaDocs()) {
+    await twiggaSessions.failUploadSessionTwigga(ctx, id);
+    return;
+  }
   await db
     .update(mediaUploadSessions)
     .set({
@@ -114,6 +185,9 @@ export async function failUploadSession(db: Db, ctx: Ctx, id: string) {
 }
 
 export async function expireOpenSessions(db: Db, ctx: Ctx, now = new Date()) {
+  if (useTwiggaDocs()) {
+    return twiggaSessions.expireOpenSessionsTwigga(ctx, now);
+  }
   const expired = await db
     .update(mediaUploadSessions)
     .set({
@@ -137,6 +211,9 @@ export async function listExpiredSessionIds(
   ctx: Ctx,
   ids: string[],
 ) {
+  if (useTwiggaDocs()) {
+    return twiggaSessions.listExpiredSessionIdsTwigga(ctx, ids);
+  }
   if (ids.length === 0) return [] as string[];
   const rows = await db
     .select({ id: mediaUploadSessions.id })
