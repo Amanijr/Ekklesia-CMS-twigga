@@ -1,6 +1,7 @@
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 
 import type { Ctx } from '@/platform/auth';
+import { getEnv } from '@/platform/config/env';
 import type { Db } from '@/platform/db/client';
 import { newId } from '@/platform/db/ids';
 import {
@@ -14,6 +15,7 @@ import {
   positions,
   programmes,
 } from './db-schema';
+import * as unitsTwigga from './units-twigga';
 import type {
   CreateAppointmentBody,
   CreatePositionBody,
@@ -26,7 +28,14 @@ import type {
   UpdateUnitBody,
 } from './schemas';
 
+function useTwiggaDocs(): boolean {
+  return getEnv().DB_PROVIDER === 'twigga';
+}
+
 export async function listUnits(db: Db, ctx: Ctx, query: ListUnitsQuery) {
+  if (useTwiggaDocs()) {
+    return unitsTwigga.listUnitsTwigga(ctx, query);
+  }
   const conditions = [
     eq(organisationalUnits.churchId, ctx.churchId),
     isNull(organisationalUnits.deletedAt),
@@ -43,6 +52,9 @@ export async function listUnits(db: Db, ctx: Ctx, query: ListUnitsQuery) {
 }
 
 export async function listAllUnitParentEdges(db: Db, ctx: Ctx) {
+  if (useTwiggaDocs()) {
+    return unitsTwigga.listAllUnitParentEdgesTwigga(ctx);
+  }
   return db
     .select({
       id: organisationalUnits.id,
@@ -58,6 +70,10 @@ export async function listAllUnitParentEdges(db: Db, ctx: Ctx) {
 }
 
 export async function getUnitById(db: Db, ctx: Ctx, unitId: string) {
+  if (useTwiggaDocs()) {
+    const doc = await unitsTwigga.getUnitTwigga(ctx, unitId);
+    return doc ? unitsTwigga.unitRowFromDoc(doc) : null;
+  }
   const [row] = await db
     .select()
     .from(organisationalUnits)
@@ -73,6 +89,9 @@ export async function getUnitById(db: Db, ctx: Ctx, unitId: string) {
 }
 
 export async function insertUnit(db: Db, ctx: Ctx, body: CreateUnitBody) {
+  if (useTwiggaDocs()) {
+    return unitsTwigga.insertUnitTwigga(ctx, body);
+  }
   const id = newId();
   const code = await allocateChurchCode(
     db,
@@ -101,6 +120,10 @@ export async function updateUnit(
   unitId: string,
   body: UpdateUnitBody,
 ) {
+  if (useTwiggaDocs()) {
+    await unitsTwigga.updateUnitTwigga(ctx, unitId, body);
+    return;
+  }
   await db
     .update(organisationalUnits)
     .set({
