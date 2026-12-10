@@ -1,23 +1,15 @@
-import { and, desc, eq, gte, lte, sql } from 'drizzle-orm';
-
 import type { Ctx } from '@/platform/auth';
-import { getEnv } from '@/platform/config/env';
 import type { Db } from '@/platform/db/client';
 import { churchCollection, assertTenantDoc } from '@/platform/db/tenant-docs';
-import { auditEvents } from '@/modules/platform/db-schema';
 import { twiggaQueryDocuments } from '@/platform/twigga/document';
 import type { ListAuditEventsQuery } from './schemas';
-
-function useTwiggaDocs(): boolean {
-  return getEnv().DB_PROVIDER === 'twigga';
-}
 
 export async function listAuditEvents(
   db: Db,
   ctx: Ctx,
   query: ListAuditEventsQuery,
 ) {
-  if (useTwiggaDocs()) {
+  
     const filters: Array<{
       fieldPath: string;
       op: '==';
@@ -76,46 +68,14 @@ export async function listAuditEvents(
       mapped = mapped.filter((r) => r.createdAt.getTime() <= toMs);
     }
     return mapped.slice(0, query.limit);
-  }
-
-  const conditions = [eq(auditEvents.churchId, ctx.churchId)];
-  if (query.from) conditions.push(gte(auditEvents.createdAt, new Date(query.from)));
-  if (query.to) conditions.push(lte(auditEvents.createdAt, new Date(query.to)));
-  if (query.action) conditions.push(eq(auditEvents.action, query.action));
-  if (query.entityType) conditions.push(eq(auditEvents.entityType, query.entityType));
-  if (query.entityId) conditions.push(eq(auditEvents.entityId, query.entityId));
-  if (query.actorUserId) {
-    conditions.push(eq(auditEvents.actorUserId, query.actorUserId));
-  }
-
-  return db
-    .select({
-      id: auditEvents.id,
-      actorUserId: auditEvents.actorUserId,
-      action: auditEvents.action,
-      entityType: auditEvents.entityType,
-      entityId: auditEvents.entityId,
-      metadata: auditEvents.metadata,
-      createdAt: auditEvents.createdAt,
-    })
-    .from(auditEvents)
-    .where(and(...conditions))
-    .orderBy(desc(auditEvents.createdAt))
-    .limit(query.limit);
 }
 
 export async function countAuditEvents(db: Db, ctx: Ctx) {
-  if (useTwiggaDocs()) {
+  
     const rows = await twiggaQueryDocuments(
       churchCollection(ctx.churchId, 'audit_events'),
       { limit: 500 },
     );
     for (const row of rows) assertTenantDoc(ctx, row.fields);
     return rows.length;
-  }
-  const [row] = await db
-    .select({ count: sql<number>`count(*)::int` })
-    .from(auditEvents)
-    .where(eq(auditEvents.churchId, ctx.churchId));
-  return Number(row?.count ?? 0);
 }
