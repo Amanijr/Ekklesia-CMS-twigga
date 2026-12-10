@@ -20,7 +20,7 @@ Context that shapes every decision: users are in **Tanzania**. Assume **phones f
 
 ## 2. The architecture in one paragraph
 
-A **modular monolith**: one **Next.js + TypeScript** app on **Vercel**, with **Neon PostgreSQL** as the database. Inside it we keep a real backend: thin REST route handlers (`/api/v1/...`) call **services** in `src/modules/*`, which use **repositories** (Drizzle ORM) to reach the database. Business code does not depend on Next.js, so we can **move it into a dedicated NestJS/Node backend later without rewriting it** (see `docs/07-backend-extraction.md`).
+A **modular monolith**: one **Next.js 16 + TypeScript** app on a **Node.js 22** process, with **Twigga Document DB** as the database, **Twigga CMS sessions** for login, and **Twigga Object Storage** for media. Inside it we keep a real backend: thin REST route handlers (`/api/v1/...`) call **services** in `src/modules/*`, which use **repositories** to reach Document DB. Business code does not depend on Next.js, so we can **move it into a dedicated NestJS/Node backend later without rewriting it** (see `docs/07-backend-extraction.md`). Current stack: `docs/02-technology-stack.md` and ADR-0005.
 
 ## 3. Read this first
 
@@ -29,14 +29,14 @@ Read this whole file before ANY task. Then read the documents that match the tas
 | If your task touches…                          | Read                                   |
 | ---------------------------------------------- | -------------------------------------- |
 | Folders, modules, layers, request flow         | `docs/01-system-architecture.md`       |
-| Libraries, versions, Vercel/Neon setup         | `docs/02-technology-stack.md`          |
+| Libraries, versions, Twigga setup              | `docs/02-technology-stack.md`          |
 | Any endpoint, request, response, error         | `docs/03-api-architecture.md`          |
 | Login, roles, permissions, tenants, uploads    | `docs/04-security.md`                  |
 | Writing/reviewing any code, tests, naming, Google standards | `docs/05-code-quality.md` |
 | Committing, branching, history                 | `docs/06-git-discipline.md`            |
 | Structuring code for future extraction         | `docs/07-backend-extraction.md`        |
 | CI/CD, migrations, deploys, logs, monitoring   | `docs/08-delivery-and-observability.md`|
-| Why a major decision was made                  | `docs/09-adr-0001-initial-architecture.md` (+ 0002–0004) |
+| Why a major decision was made                  | `docs/09-adr-0005-twigga-platform.md` (+ historical 0001–0004) |
 | SemVer, tags, changelogs, GitHub Releases      | `docs/10-release-versioning.md` (+ skill `.cursor/skills/release-please`) |
 | Church onboarding / member join (DEC-032)      | `docs/11-church-onboarding.md`         |
 | Church configuration engine (DEC-033)          | `docs/12-church-configuration.md` (+ ADR-0004) |
@@ -92,8 +92,9 @@ Layers, top to bottom. **Each layer may only call the one directly below it.**
 ```
 src/app/api/v1/**/route.ts   → HTTP only: parse, authenticate, call service, shape response
 src/modules/<name>/service    → business rules, authorisation (policies), transactions
-src/modules/<name>/repository → database access (Drizzle), always tenant-scoped
-src/platform/db               → connection, transaction helper, RLS context
+src/modules/<name>/repository → Document DB access, always tenant-scoped
+src/platform/db               → tenant document helpers and church path checks
+src/platform/twigga           → Auth, Document DB, and Object Storage clients
 ```
 
 - A module exposes **only** what is exported from its `index.ts`. No reaching into another module's files or tables.
@@ -107,10 +108,10 @@ src/platform/db               → connection, transaction helper, RLS context
 
 You must **never**:
 
-- Query church-owned tables without a `church_id` condition, or accept `church_id` from the client as the source of truth.
+- Query church-owned documents without a `churchId` condition and church path, or accept `church_id` from the client as the source of truth.
 - Return a record from another church (answer `404`, not `403`).
 - Put authorisation logic only in the UI or only in Proxy/middleware.
-- Build SQL by string concatenation. Use Drizzle's parameterised queries.
+- Read or write another church's document path, or trust a client-supplied document location.
 - Accept request bodies without a strict Zod schema (unknown keys rejected).
 - Log tokens, passwords, OTPs, full phone numbers, national IDs, pastoral notes or giving details.
 - Commit `.env*`, keys, tokens, or real member data.
@@ -137,7 +138,7 @@ Standards, in order of precedence: **this repo's docs** → **Google TypeScript 
 
 **Change shape (must):** one self-contained change, with its tests, that keeps the build green. No code nothing uses. **Refactors, formatting and renames are separate commits** from behaviour changes. Add tests *before* refactoring uncovered code. Don't over-engineer: solve today's problem, not a speculative one.
 
-**Tests (must):** test **behaviours, not methods**; through public APIs; prefer **state over interaction** testing and few mocks (real Postgres for repositories); no logic in tests; DAMP over DRY; deterministic; tests ship with the behaviour and must be able to fail. Mandatory: validation, permission, **cross-church** isolation, pagination, idempotency. Rough shape: many fast small tests, fewer integration tests, a few end-to-end tests (Google's first guess 70/20/10).
+**Tests (must):** test **behaviours, not methods**; through public APIs; prefer **state over interaction** testing and few mocks (repository tests use the Node test runner and tenant fixtures); no logic in tests; DAMP over DRY; deterministic; tests ship with the behaviour and must be able to fail. Mandatory: validation, permission, **cross-church** isolation, pagination, idempotency. Rough shape: many fast small tests, fewer integration tests, a few end-to-end tests (Google's first guess 70/20/10).
 
 **Self-review before every commit (Google's areas):** design · functionality · complexity · tests · naming · comments · style · consistency · documentation · every line read · context of the whole file. Specialist checks: security, privacy, accessibility, internationalisation.
 
@@ -157,21 +158,22 @@ Standards, in order of precedence: **this repo's docs** → **Google TypeScript 
 
 ## 10. Forbidden shortcuts
 
-Large "implement everything" commits · WIP/fix/misc/update commit messages · mixing formatting with logic · mixing renames with edits · editing an applied migration · running migrations from request handlers · adding a library without justification · Server Actions for business logic · direct database access from UI code · copy-pasting real member data into tests · "temporary" security bypasses · silencing errors with empty `catch`.
+Large "implement everything" commits · WIP/fix/misc/update commit messages · mixing formatting with logic · mixing renames with edits · writing church documents outside the tenant path · adding a library without justification · Server Actions for business logic · direct database access from UI code · copy-pasting real member data into tests · "temporary" security bypasses · silencing errors with empty `catch`.
 
 ## 11. Commands
 
-Package manager: **pnpm**. Node version pinned in `.nvmrc` and `package.json#engines`.
+Package manager: **pnpm**. Node version is `>=22` in `package.json#engines`.
 
 ```
-pnpm dev          # local development
-pnpm typecheck    # tsc --noEmit
-pnpm lint         # eslint (includes module-boundary rules)
-pnpm test         # unit + integration tests
-pnpm build        # production build
-pnpm check        # typecheck + lint + test + build  (run before commits that change behaviour)
-pnpm db:generate  # create a migration from schema changes
-pnpm db:migrate   # apply migrations (never from app code)
+pnpm dev              # local development
+pnpm typecheck        # tsc --noEmit
+pnpm lint             # eslint (includes module-boundary rules)
+pnpm test             # unit + integration tests
+pnpm build            # production build
+pnpm check            # typecheck + i18n + lint + test + build
+pnpm twigga:bootstrap # permissions catalogue + platform operator
+pnpm twigga:seed      # optional verification fixtures
+pnpm twigga:verify    # live Twigga checks against a running app
 ```
 
 If a command does not exist yet, creating it is its own small commit (`build(scripts): add pnpm check`).

@@ -16,11 +16,11 @@ web
 
 **Ekklesia** is a church management system for real parish life — and by architectural design, the **verified identity, church-affiliation graph, trust, and modular engine** for a broader **Christian digital platform ecosystem**, foremost an upcoming **standalone Christian social media platform**.
 
-It helps church staff run operations in one calm system, gives members a phone-first parish home, and proves high-trust social community mechanics inside local congregations first, with strict tenant isolation (`church_id` + RLS) and a parish privacy firewall so sensitive church records never mix across tenants or leak into cross-church social spaces.
+It helps church staff run operations in one calm system, gives members a phone-first parish home, and proves high-trust social community mechanics inside local congregations first, with strict tenant isolation (`church_id` on Twigga Document DB paths `churches/{churchId}/…`) and a parish privacy firewall so sensitive church records never mix across tenants or leak into cross-church social spaces.
 
 **First pilot:** CrossLife Mission Network (Tanzania), currently a single-church operation. Long-term direction is a multi-church operational backbone powering companion Christian platforms.
 
-**Success:** Staff complete pastoral, governance, attendance, and financial workflows reliably; members engage calmly on phones over slow or unstable networks in English or Swahili; tenant isolation and privacy hold under real use; and framework-free domain modules + `/api/v1` contracts stay clean for ecosystem reuse. Core CMS Stages 1–4, Finance Department + Giving, Onboarding, and Stage-1 Parish Social (Posting & Feed Phases A–E) are shipped through migration `0059`; Stage 5 (CrossLife pilot readiness & UAT) is the current delivery focus.
+**Success:** Staff complete pastoral, governance, attendance, and financial workflows reliably; members engage calmly on phones over slow or unstable networks in English or Swahili; tenant isolation and privacy hold under real use; and framework-free domain modules + `/api/v1` contracts stay clean for ecosystem reuse. Core CMS Stages 1–4, Finance Department + Giving, Onboarding, and Stage-1 Parish Social (Posting & Feed Phases A–E) run on Twigga Document DB; Stage 5 (CrossLife pilot readiness & UAT) is the current delivery focus.
 
 ## Positioning
 
@@ -31,7 +31,8 @@ Built for phones first, constrained connectivity, and bilingual English + Swahil
 - **Surfaces:** Admin app (`/admin/*`), member portal (`/(member)/*`), auth & onboarding (`/(auth)/*`), public-gated post share (`/p/[id]`), and platform operator console (`/platform/*`; legacy `platform.*` subdomains redirect).
 - **Pilot org baseline:** CrossLife leadership and ministry structure as published on crosslife.live (starting reference, not proof of every access right).
 - **Environments:** Web on phones and desktops; `Africa/Dar_es_Salaam` display time; UTC storage; money as integer minor units + currency; phones in E.164.
-- **Auth:** Better Auth — member email/phone + PIN; admin PIN + OTP MFA.
+- **Auth:** Twigga CMS sessions — member email/phone + PIN; admin PIN + OTP MFA.
+- **Stack:** Next.js 16, React 19, Twigga Document DB, Twigga Object Storage, Sendly SMS, Resend email. See `docs/02-technology-stack.md`.
 - **Two-stage social architecture (`DEC-035`):**
   - **Stage 1 (in `church-cms`, shipped):** Congregation-scoped (`church_id`) social modules (`member-home` `UnifiedPost` cursor feed, `member-posts` moderated UGC & safety reports, `pastoral` composer/engagement/`/p/{id}` share, `media` WebP variants & resumable uploads, `_ekklesia` `QuickPostShell`, `PostCardView`, `FeedPostViewer`, `PostDetailModal`) introduce calm, moderated community interaction inside local churches.
   - **Stage 2 (separate ecosystem app):** Cross-church Christian Social Media Platform (`CommunityProfile`, `@handles`, follow/connection graph, DMs/groups, cross-church discovery) built as a separate deployable and data store over `/api/v1` + OIDC + `domain_event_outbox`.
@@ -40,7 +41,7 @@ Built for phones first, constrained connectivity, and bilingual English + Swahil
 
 ## Capabilities and Constraints
 
-**In product today (through migration `0059`):** people & households; membership & join workflows (`/register` → `/activate`); reviewed church onboarding (`/register-church` → `/activate-church`); organisation, governance, delegations & approvals; ministries & join requests; pastoral studio, templates, planner & Stage-1 parish social feed/member posts/reactions/comments/shares; events, QR check-in, Sunday attendance, absence notices & corrections; full double-entry finance department (CoA, funds, journals, budgets, offerings, expenses, cashbook/reconcile, pledges, fundraising projects, partnerships) + member giving statements/queries; SMS/WhatsApp messaging & care; configurable church settings; bilingual `en`/`sw` i18n; `/platform` operator console.
+**In product today (Twigga Document DB):** people & households; membership & join workflows (`/register` → `/activate`); reviewed church onboarding (`/register-church` → `/activate-church`); organisation, governance, delegations & approvals; ministries & join requests; pastoral studio, templates, planner & Stage-1 parish social feed/member posts/reactions/comments/shares; events, QR check-in, Sunday attendance, absence notices & corrections; full double-entry finance department (CoA, funds, journals, budgets, offerings, expenses, cashbook/reconcile, pledges, fundraising projects, partnerships) + member giving statements/queries; SMS/WhatsApp messaging & care; configurable church settings; bilingual `en`/`sw` i18n; `/platform` operator console.
 
 **Hard constraints:** every church-owned query scoped by server-session `church_id`; no Next.js Server Actions for business operations; `src/modules/**` strictly free of `next/*`, `react`, and `src/app/**`; no real member/pastoral/financial PII in fixtures, commits, or screenshots; giving, attendance, pastoral notes, household minors, and unconsented contacts never exposed to social or ecosystem scopes.
 

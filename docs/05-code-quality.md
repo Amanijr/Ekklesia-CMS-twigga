@@ -180,12 +180,12 @@ Full commit rules are in `06-git-discipline.md`. The code-quality view:
 
 **Why:** automated tests let the system change safely and scale; prevention beats cure.
 
-**Test sizes** (Google's way of thinking): *small* = single process, fast, no network or real I/O; *medium* = one machine (e.g. real Postgres, handler tests); *large* = multiple machines/networks (e2e). Google's first-guess mix is about **70% small / 20% medium / 10% large**; treat it as a starting point shaped like a pyramid, not a target. Unit tests are fast: about a tenth of a second is already slow. If two parts do not fit together, prefer a focused integration test over another end-to-end test. Keep a **few** end-to-end tests for the critical flows.
+**Test sizes** (Google's way of thinking): *small* = single process, fast, no network or real I/O; *medium* = one machine (e.g. repository or handler tests against fixtures); *large* = multiple machines/networks (e2e). Google's first-guess mix is about **70% small / 20% medium / 10% large**; treat it as a starting point shaped like a pyramid, not a target. Unit tests are fast: about a tenth of a second is already slow. If two parts do not fit together, prefer a focused integration test over another end-to-end test. Keep a **few** end-to-end tests for the critical flows.
 
 Rules:
 1. **Test behaviours, not methods.** One public method can have many behaviours and one behaviour can span methods. Structure tests as *given / when / then* and name them after the behaviour: `rejects registration when the event is full`.
 2. **Test through public APIs** (service functions, HTTP endpoints), not private internals. Tests should survive refactoring; if a behaviour-preserving refactor breaks a test, the test was too coupled.
-3. **Prefer state testing over interaction testing.** Check the resulting state or returned value, not which methods were called. Keep test doubles to a minimum; use real implementations when they are fast and deterministic. For repositories use a **real Postgres (Neon test branch or container)** rather than mocking Drizzle.
+3. **Prefer state testing over interaction testing.** Check the resulting state or returned value, not which methods were called. Keep test doubles to a minimum; use real implementations when they are fast and deterministic. For repositories use tenant fixtures and the Node test runner rather than mocking the document client unless the test is about an external failure.
 4. **No logic in tests** (no loops/branches that can hide bugs). A test should be obvious on inspection.
 5. **DAMP, not DRY:** tests should be *Descriptive And Meaningful Phrases*. Some repetition is fine if it makes each test readable on its own. Share setup through small **builder/factory helpers**, not big shared mutable fixtures.
 6. **Clear failure messages:** when a test fails it should say what went wrong and where.
@@ -214,7 +214,7 @@ One reason to change per file; aim under ~250 lines per file and ~40 per functio
 Server Components by default; `'use client'` only where needed, low in the tree. Components are pure; follow the rules of hooks. Keep state minimal and derived values derived. **Mobile first and accessible (WCAG 2.1 AA):** semantic HTML, labelled inputs, keyboard and screen-reader support, adequate contrast and touch targets. Light bundles and lazy loading for weak networks. **No hard-coded UI strings** (Swahili + English), locale-aware dates, numbers and TZS currency. UI never talks to the database. Forms use shared Zod schemas, clear errors, disabled-while-submitting, safe to retry.
 
 ### 9.4 Database and SQL
-Schema changes only via generated migrations; never edit applied ones. Backward-compatible changes first (see `08`). Every tenant table: `church_id`, RLS, index starting with `church_id`, cross-tenant test. Select only needed columns, paginate, avoid N+1. Transactions for multi-step writes (including audit and outbox). Use constraints (not null, unique, foreign keys, checks) to protect integrity.
+Document shape changes stay backward compatible first (see `08`). Every tenant collection: church path `churches/{churchId}/…`, `churchId`, and a cross-tenant test. Select only needed fields, paginate, avoid N+1. Multi-step writes keep audit and outbox records together. Validate required fields, uniqueness, and allowed values in services and schemas.
 
 ### 9.5 Errors and logging
 Domain errors extend `AppError` with a stable `code`; mapped once in the API layer. Validate at the boundary and trust validated types inside modules. Log once where handled, with request id and church id, no personal data. No `console.log` in committed code.

@@ -6,6 +6,8 @@ Copy one prompt into a **new chat** per phase. Run phases in this order and revi
 
 Plan: `church-cms/docs/POSTING_AND_FEED_IMPLEMENTATION_PLAN.md`
 
+Current persistence is Twigga Document DB (ADR-0005). Phase F and any later posting work store documents under `churches/{churchId}/…`. SQL migration steps in the shipped-phase prompts are historical.
+
 ---
 
 ## Shared rules (already included in every prompt below)

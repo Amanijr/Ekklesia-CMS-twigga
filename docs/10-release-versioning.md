@@ -56,7 +56,7 @@ While pre–CrossLife acceptance, stay on **`0.y.z`**.
 - `church-cms/package.json#version` must match the tag without the `v`.
 - Feature / fix / chore PRs: **squash and merge** into `staging`, then promote to `master` (`AGENTS.md` / `06` §7). Hotfixes may PR into `master` then back-merge to `staging`. Squash commits must be valid Conventional Commits.
 - **Release PRs:** squash-merge (preferred) so the release commit stays a single Conventional Commit that release-please can tag cleanly.
-- Vercel deploy ≠ a SemVer release. Every merge to `master` may deploy; only merging the Release PR creates a version tag.
+- A production deploy ≠ a SemVer release. Every merge to `master` may deploy; only merging the Release PR creates a version tag.
 
 ## 6. Bootstrap (first time)
 

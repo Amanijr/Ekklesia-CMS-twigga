@@ -5,6 +5,8 @@ Owner: Product + Engineering. Last updated: 2026-12-04.
 
 This is the single source of truth for the Meta-inspired posting, viewing and engagement work. It starts from the research, records every decision, and gives step-by-step build guidance for every phase. Nothing in a phase is "done" until its checklist in this document is ticked.
 
+Current persistence is Twigga Document DB and Twigga Object Storage (ADR-0005). Migration numbers in the phase records are historical. New posting work stores documents under `churches/{churchId}/…` and does not add SQL migrations.
+
 ---
 
 ## Contents
@@ -322,7 +324,7 @@ Member Home/Reader ◄── feed assembler (Post DTO) ◄───────�
 ## 7. Engineering standards — Definition of Done (every phase)
 
 ### 7.1 Tenancy and security
-- [ ] Every new table has `church_id`, `ENABLE` + `FORCE ROW LEVEL SECURITY`, and a `<table>_tenant_isolation` policy on `app.church_id` (pattern: `drizzle/0048_pastoral_engagement.sql`).
+- [ ] Every new posting collection lives under `churches/{churchId}/…`, carries `churchId`, and has a cross-church test.
 - [ ] Every query scoped by session `ctx.churchId`; no Server Actions for business operations.
 - [ ] Policies enforced in module `policies.ts`; routes use `withApiHandler`.
 - [ ] Inputs validated with zod `.strict()` schemas.
@@ -383,11 +385,9 @@ Member Home/Reader ◄── feed assembler (Post DTO) ◄───────�
 
 **C review gap-close (2026-12-04):** public share-og-image route · `0055_pastoral_share_hardening` (channel CHECK + DB rate limits) · WhatsApp records after open · `classifyShareLinkAccess` tests · E/F migrations renumbered to 0056/0057.
 
-### 7.8 Migrations
-- [ ] Generate with `pnpm db:generate`; review SQL; never edit an applied migration.
-- [ ] Add RLS statements to the generated file.
-- [ ] Update `drizzle/meta/_journal.json` via the generator.
-- [ ] Apply locally with `pnpm db:migrate:local`; rehearse with `pnpm db:rehearse`.
+### 7.8 Persistence
+- [ ] Persist new posting documents under `churches/{churchId}/…` and verify with `pnpm twigga:verify` when the app is running.
+- [ ] Keep church-owned posting documents filtered by session `churchId`. Other-tenant reads return `404`.
 
 ---
 

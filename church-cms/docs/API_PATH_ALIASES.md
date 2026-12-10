@@ -19,7 +19,7 @@
 | `GET /attendance/sessions` | Nested under events: `/events/{id}/attendance-sessions` | Plus `/attendance-sessions/{id}/*` |
 | `POST /attendance/absence-notices` | `POST /absence-notices` | |
 
-## Auth (ADR-0002 Better Auth — accepted)
+## Auth (ADR-0005 Twigga CMS sessions)
 
 | Catalogue | Status |
 |---|---|
@@ -29,7 +29,7 @@
 | `POST /auth/logout` | Implemented |
 | `POST /auth/active-church` | Implemented (membership-checked session update) |
 | `GET /auth/me` | Implemented (`mfaRequired` for non-`member` roles) |
-| Better Auth mount | `/api/auth/*` |
+| Twigga CMS auth | `/api/v1/auth/*` (`/api/auth/*` returns 404 while `AUTH_PROVIDER=twigga`) |
 
 **Tracks:** members = PIN only; admin dashboard (any non-`member` role) = PIN + OTP.
 

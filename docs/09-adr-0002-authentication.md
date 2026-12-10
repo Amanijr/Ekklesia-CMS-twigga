@@ -1,6 +1,6 @@
 # ADR-0002 — Authentication (accepted)
 
-**Status:** Accepted — Better Auth (option C), customized  
+**Status:** Superseded by ADR-0005. Login product rules remain: member email/phone + PIN; admin PIN + OTP MFA. Current adapter is the Twigga CMS session bridge.
 **Date:** 2026-11-10  
 **Decider:** Project owner  
 **Unblocks:** real login, pilot production deploy, Stage 5 gate sign-off  

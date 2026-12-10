@@ -6,7 +6,7 @@
 
 Describe how Ekklesia (`church-cms`) is put together so every change fits the same shape. The shape has three goals:
 
-1. **Pilot fast and cheap:** one deployable modular monolith on Vercel + Neon.
+1. **Pilot fast and cheap:** one deployable modular monolith on a Node process, with Twigga Auth, Document DB, and Object Storage.
 2. **Grow without a rewrite:** framework-free modules and `/api/v1` contracts so workspace `packages/*` and a dedicated backend can be extracted cleanly (`07-backend-extraction.md`).
 3. **Anchor the Ekklesia Christian platform ecosystem:** prove calm Stage-1 social primitives inside local congregations today and expose clean identity, verified church/ministry claims, and outbox events for companion platforms — foremost the **standalone Christian Social Media Platform** (`13-ecosystem-and-social-platform-vision.md`).
 
@@ -28,12 +28,12 @@ Describe how Ekklesia (`church-cms`) is put together so every change fits the sa
         └─────────────────┬───────────────┘    strict parish privacy firewall)
                           ▼
         ┌─────────────────────────────────┐
-        │  Neon PostgreSQL (RLS)          │   Other services: media storage,
-        │  strict church_id isolation     │   email / SMS / WhatsApp, error tracking
+        │  Twigga Document DB             │   Also: Twigga Object Storage,
+        │  churches/{churchId}/…          │   Twigga Auth, email / SMS / WhatsApp
         └─────────────────────────────────┘
 ```
 
-Rule: **nothing but `church-cms`'s backend layer talks to the CMS PostgreSQL database.** The Stage-2 Christian Social Platform, mobile apps, and external integrations use `/api/v1` and `domain_event_outbox` — never the CMS database directly.
+Rule: **nothing but `church-cms`'s backend layer talks to the CMS Document DB.** The Stage-2 Christian Social Platform, mobile apps, and external integrations use `/api/v1` and `domain_event_outbox` — never the CMS database directly.
 
 ## 3. Architectural style
 
@@ -50,8 +50,8 @@ Rule: **nothing but `church-cms`'s backend layer talks to the CMS PostgreSQL dat
 | UI | `src/app/(admin)/**`, `src/app/(member)/**`, `src/app/(auth)/**`, `src/app/platform/**`, `src/app/_ekklesia/**` | Screens, shells, and portable design/compose/post-viewer primitives (`_ekklesia/*`). Reads/mutates data via `/api/v1`. | API layer |
 | API layer | `src/app/api/v1/**/route.ts` | HTTP concerns only: parse, build `Ctx`, validate (Zod), call a service, map to response, map errors. | services |
 | Services | `src/modules/<name>/service.ts` | Business rules, workflows, authorisation via policies, transactions, domain events. | repositories, other modules' public services |
-| Repositories | `src/modules/<name>/repository.ts` | Database queries with Drizzle. Always tenant-scoped. | `platform/db` |
-| Platform | `src/platform/**` | DB connection, transaction helper, config, logging, errors, audit, HTTP helpers. | external libraries |
+| Repositories | `src/modules/<name>/repository.ts` | Twigga document reads and writes. Always tenant-scoped. | `platform/db`, `platform/twigga` |
+| Platform | `src/platform/**` | Twigga clients, tenant document helpers, config, logging, errors, audit, HTTP helpers. | external libraries |
 
 **Dependency rule (enforced by lint):** an import may only go *down* this table. `src/modules/**` may never import `next/*`, `react`, or anything in `src/app/**`.
 
@@ -61,7 +61,6 @@ Rule: **nothing but `church-cms`'s backend layer talks to the CMS PostgreSQL dat
 church-cms/
 ├── AGENTS.md                     # Next.js agent block + pointer to root /AGENTS.md
 ├── docs/                         # OpenAPI spec, endpoint map, posting/feed plan, finance, pilot gates
-├── drizzle/                      # SQL migrations 0000–0059 (never hand-edit applied ones)
 ├── messages/                     # en.json + sw.json (next-intl)
 ├── src/
 │   ├── app/
@@ -80,12 +79,11 @@ church-cms/
 │   │       ├── repository.ts
 │   │       ├── policies.ts       # who may do what
 │   │       ├── schemas.ts        # Zod request/response schemas (= portable DTOs)
-│   │       ├── mappers.ts        # row → response DTO
-│   │       ├── db-schema.ts      # Drizzle tables owned by this module
+│   │       ├── mappers.ts        # document → response DTO
 │   │       └── __tests__/
-│   ├── platform/                 # db, auth (Better Auth + Ctx), config, logger, errors, audit, http, i18n
+│   ├── platform/                 # db helpers, auth (Twigga CMS session + Ctx), twigga clients, config, errors, audit, http
 │   └── proxy.ts
-└── scripts/                      # migrations, bootstrap, OpenAPI generator, DB/HTTP smokes
+└── scripts/                      # Twigga bootstrap, seed, verify, OpenAPI generator
 ```
 
 ## 6. Module catalogue (`church-cms/src/modules/*`)
@@ -122,22 +120,22 @@ For `POST /api/v1/people`:
 1. **Proxy:** does a session cookie exist? (quick redirect for browser pages only).
 2. **Route handler:** read the request id; resolve the session **on the server**; build `Ctx { actor, churchId, requestId, locale }`.
 3. **Validate** the body with the module's strict Zod schema. Reject unknown fields.
-4. **Service:** check the policy (`can(ctx, 'people:create')`); apply business rules; open a transaction.
-5. **Repository:** insert the row with `church_id = ctx.churchId` (RLS context set inside the transaction).
-6. **Audit + events:** write an audit record and any domain event **in the same transaction**.
-7. **Map** the row to a response DTO; return JSON (`201`).
+4. **Service:** check the policy (`can(ctx, 'people:create')`); apply business rules.
+5. **Repository:** write the document under `churches/{ctx.churchId}/…` and keep `churchId` equal to the session church.
+6. **Audit + events:** write an audit record and any domain event with the same change.
+7. **Map** the document to a response DTO; return JSON (`201`).
 8. **Errors** become a standard problem response (see `03-api-architecture.md`). Nothing leaks internals.
 
 ## 8. Tenancy model
 
-- **Tenant = church.** Every church-owned table has `church_id uuid not null` plus an index starting with `church_id`.
+- **Tenant = church.** Church-owned documents live under `churches/{churchId}/…` and carry `churchId`.
 - A person may belong to several churches. They act in **one active church at a time**, chosen explicitly and stored in the server-side session.
-- Isolation is enforced in five layers (details in `04-security.md`): session → `Ctx` → tenant-scoped repository → Postgres RLS → cross-tenant tests.
+- Isolation is enforced in layers (details in `04-security.md`): session → `Ctx` → tenant-scoped repository → church document path and `churchId` check → cross-tenant tests.
 
 ## 9. Module rules
 
 1. Other code imports a module only through its `index.ts`.
-2. A module reads and writes **only its own tables**. Need another module's data? Call its service or react to its events.
+2. A module reads and writes **only its own collections**. Need another module's data? Call its service or react to its events.
 3. Policies live with the module that owns the data.
 4. DTO schemas (`schemas.ts`) are the module's contract; the API layer and OpenAPI generation reuse them.
 5. Events are named `<module>.<noun>.<past-tense-verb>`, e.g. `membership.member.joined`, `events.event.published`. Payloads carry stable IDs, not whole records.
@@ -146,13 +144,13 @@ For `POST /api/v1/people`:
 ## 10. Data model principles
 
 - IDs: UUID (time-ordered, e.g. UUIDv7 generated in the app). Never expose sequential integers.
-- Every table: `id`, `church_id` (if tenant-owned), `created_at`, `updated_at`, `created_by`, `updated_by`.
-- Soft delete (`deleted_at`) for people and records with history; hard delete only by an explicit, audited retention process.
-- Money: `bigint` minor units + `currency` (`TZS`). Never floats.
-- Time: `timestamptz` in UTC. Dates without time (birthdays, event days) use `date`.
+- Every document: `id`, `churchId` (if tenant-owned), `createdAt`, `updatedAt`, `createdBy`, `updatedBy`.
+- Soft delete (`deletedAt`) for people and records with history; hard delete only by an explicit, audited retention process.
+- Money: integer minor units + `currency` (`TZS`). Never floats.
+- Time: UTC timestamps. Dates without time (birthdays, event days) stay date-only strings.
 - Phone numbers in E.164. Names stored as given; do not assume "first/last" structure fits everyone (allow a display name and a full name).
-- Use enums sparingly; prefer lookup tables for values churches may customise (membership statuses, ministry types).
-- Index for the queries you actually run: tenant first, then the filter/sort column.
+- Use enums sparingly; prefer lookup documents for values churches may customise (membership statuses, ministry types).
+- Query by church path first, then the filter the screen actually needs.
 
 ## 11. Cross-cutting concerns
 
@@ -172,7 +170,7 @@ For `POST /api/v1/people`:
 - **Unreliable networks.** Handle failed requests gracefully; make POSTs safe to retry (idempotency keys, see `03`). Plan for a PWA later (offline-friendly reading, queued actions).
 - **Notifications.** SMS and WhatsApp matter more than email for many members; the `notifications` module must be channel-agnostic.
 - **Mobile money** will arrive for giving/offerings: plan for asynchronous payment confirmations, webhooks, reconciliation, and idempotency.
-- **Region choice.** Put the Vercel Functions region and the Neon region **together** and as close to users as available; measure latency before fixing the choice (recorded in an ADR).
+- **Region choice.** Keep the Node host and Twigga endpoints as close to Tanzanian users as the platform allows; measure latency before fixing a deploy target.
 
 ## 13. Explicitly not now
 

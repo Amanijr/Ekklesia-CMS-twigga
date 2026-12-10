@@ -139,10 +139,11 @@ Fast, private, reliable media for pastoral posts (see `POSTING_AND_FEED_IMPLEMEN
 - **Resumable uploads** — `POST /api/v1/pastoral/media/upload-sessions`, `PUT …/chunks/:index`, `GET …/:id`, `POST …/complete` (5 MiB chunks, 24h expiry). Files ≤ 8 MB still use single-request upload.
 - **YouTube** — content media may use `{ role: 'video', external: { url } }`; stored as provider/id/url; member reader uses a lite nocookie facade.
 - **Video poster / duration** — client helper extracts duration + poster; duration stored on `media_assets.duration_seconds` (≤ 4h).
-- **Backfill** — `node scripts/backfill-media-variants.mjs [--dry-run] [--batch=20]`
-- **Smoke** — `pnpm db:smoke:pastoral-media`
+- **Verify** — `pnpm twigga:verify` against a running app
 
-## Migrations
+## Persistence
+
+Pastoral documents now live in Twigga Document DB under `churches/{churchId}/…`. The SQL files below are the earlier schema history.
 
 - `drizzle/0045_pastoral_content_foundation.sql` — domain tables + `announcement_reads` RLS
 - `drizzle/0046_pastoral_media_library.sql` — media_assets filename/hash/dimensions/processing metadata

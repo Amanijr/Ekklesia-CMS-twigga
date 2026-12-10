@@ -9,7 +9,7 @@
 
 Ekklesia is **both** a Church Management System today **and** the foundational backbone for a broader **Christian digital platform ecosystem** — foremost an upcoming **standalone Christian social media platform**:
 
-1. **Today (`church-cms/`):** A phone-first, multi-tenant (`church_id` + PostgreSQL RLS) modular monolith in Next.js + TypeScript + Drizzle + Better Auth, piloted with **CrossLife Mission Network** in Tanzania (English + Swahili). Covers church admin operations, full double-entry finance & stewardship, Sunday attendance, member portal, reviewed church onboarding (`/register-church`), `/platform` operator console, **and Stage-1 congregation social media modules**.
+1. **Today (`church-cms/`):** A phone-first, multi-tenant (`church_id` + `churches/{churchId}/…` Document DB paths) modular monolith in Next.js 16 + TypeScript, using Twigga Auth, Document DB, and Object Storage, piloted with **CrossLife Mission Network** in Tanzania (English + Swahili). Covers church admin operations, full double-entry finance & stewardship, Sunday attendance, member portal, reviewed church onboarding (`/register-church`), `/platform` operator console, **and Stage-1 congregation social media modules**.
 2. **Shipped Stage-1 Social Seed (in `church-cms/`):** Social media primitives are already implemented as clean modules to prove calm, high-trust community mechanics inside local congregations first:
    - `src/modules/member-home` — unified `MemberFeedItem` / `UnifiedPost` feed contract (`pastoral`, `announcement`, `member_post`, with `community_post` reserved) + cursor pagination.
    - `src/modules/member-posts` — user-generated member posts, eligibility/link-hold checks, church/ministry audience targeting, moderation queue, and safety reporting.
@@ -34,7 +34,7 @@ Ekklesia is **both** a Church Management System today **and** the foundational b
 
 1. **Tiny, single-concern commits:** Conventional Commits (`type(scope): imperative summary`), max 72 chars, no full stop, aim under ~50 lines per commit (`docs/06-git-discipline.md`). Never leave uncommitted work; never use `--no-verify`.
 2. **Branch model:** `master` = production, `staging` = pre-prod; branch `feat|fix|chore|hotfix/<kebab>` off `staging` (hotfixes off `master`); short-lived PRs (1–3 days) into `staging`; Preview URL + 1 approval + green checks; **squash and merge**; promote `staging` → `master` (`docs/06-git-discipline.md` §7, `.cursor/rules/60-git-branching-deployment.mdc`).
-3. **Tenant isolation always:** Every church-owned query filters by server-session `church_id` (+ PostgreSQL RLS). Never trust client-supplied `church_id`; return `404` (not `403`) across tenants.
+3. **Tenant isolation always:** Every church-owned query filters by server-session `church_id` and stays under `churches/{churchId}/…`. Never trust client-supplied `church_id`; return `404` (not `403`) across tenants.
 4. **Thin `/api/v1` route handlers, no Server Actions for business ops:** Route handlers parse input, build `Ctx`, call `modules/<name>/service.ts`, and map DTOs. Every service function takes `Ctx` first.
 5. **No secrets or real PII:** Never log, commit, seed, or screenshot secrets, tokens, OTPs, real phones, giving, or pastoral notes.
 6. **When unsure, stop and ask** — especially on tenancy, security, destructive migrations, or cross-app data exposure.
@@ -45,7 +45,7 @@ Ekklesia is **both** a Church Management System today **and** the foundational b
 
 - `pnpm check` — `typecheck` + `lint` + `test` + `build`
 - `pnpm i18n:check` — verify `en.json` and `sw.json` key parity
-- `pnpm db:migrate:local` / `pnpm db:bootstrap:platform` — local DB setup
+- `pnpm twigga:bootstrap` / `pnpm twigga:seed` / `pnpm twigga:verify` — Twigga setup and live checks
 - `pnpm openapi:generate` — regenerate `docs/api/openapi.json` + `ENDPOINT_MAP.md`
 
 ---
@@ -57,6 +57,6 @@ Ekklesia is **both** a Church Management System today **and** the foundational b
 | Full engineering rules, commit loop & trunk shipping | [`docs/AGENTS.md`](docs/AGENTS.md), [`docs/05-code-quality.md`](docs/05-code-quality.md), [`docs/06-git-discipline.md`](docs/06-git-discipline.md) §7, [`.cursor/rules/60-git-branching-deployment.mdc`](.cursor/rules/60-git-branching-deployment.mdc) |
 | Ecosystem vision, social modules & privacy firewall | [`docs/13-ecosystem-and-social-platform-vision.md`](docs/13-ecosystem-and-social-platform-vision.md), [`docs/CMS_Business_Analysis/04_domain_and_data/05_SOCIAL_EXTENSION_MAP.md`](docs/CMS_Business_Analysis/04_domain_and_data/05_SOCIAL_EXTENSION_MAP.md) |
 | Layers, modules & future package/backend extraction | [`docs/01-system-architecture.md`](docs/01-system-architecture.md), [`docs/07-backend-extraction.md`](docs/07-backend-extraction.md) |
-| REST API conventions & auth/RBAC/RLS security | [`docs/03-api-architecture.md`](docs/03-api-architecture.md), [`docs/04-security.md`](docs/04-security.md) |
+| REST API conventions & auth/RBAC/tenancy security | [`docs/03-api-architecture.md`](docs/03-api-architecture.md), [`docs/04-security.md`](docs/04-security.md), [`docs/09-adr-0005-twigga-platform.md`](docs/09-adr-0005-twigga-platform.md) |
 | Posting, `UnifiedPost` feed & member surfaces | [`church-cms/docs/MEMBER_FEED_POST_MODEL.md`](church-cms/docs/MEMBER_FEED_POST_MODEL.md), [`church-cms/docs/POSTING_AND_FEED_IMPLEMENTATION_PLAN.md`](church-cms/docs/POSTING_AND_FEED_IMPLEMENTATION_PLAN.md), [`docs/ekklesia/visual-direction.md`](docs/ekklesia/visual-direction.md) |
 | Church onboarding, configuration & releases | [`docs/11-church-onboarding.md`](docs/11-church-onboarding.md), [`docs/12-church-configuration.md`](docs/12-church-configuration.md), [`docs/10-release-versioning.md`](docs/10-release-versioning.md) |

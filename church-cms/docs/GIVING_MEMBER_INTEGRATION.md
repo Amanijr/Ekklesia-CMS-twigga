@@ -15,7 +15,7 @@ This document is the Phase 0 audit. No schema/UI work until a phase is authorize
 | API | `/api/v1/*` + `withApiHandler` + church-scoped `Ctx` |
 | Money | Integer **minor units** + currency enum; no floats |
 | Ledger | Double-entry `journals` / `journal_lines`; post/reverse only |
-| Auth | Better Auth → `organisation_users.personId` → permissions |
+| Auth | Twigga CMS session → `organisation_users.personId` → permissions |
 | Modules | `finance`, `partnerships`, `governance`, `exports`, `media`, messaging |
 | Admin UI | `/admin/finance/*` |
 | Member UI | `/giving` (+ shell drawer/desktop; **not** bottom nav; **not** on Home) |
@@ -173,7 +173,8 @@ Deferred / out of scope unless authorized: payment gateways, AP/AR, FX conversio
 | Privacy fix | `listUnpaidPledges` person-scopes when actor lacks `pledges:write` / `pledges:follow_up` / `finance_reports:read` |
 
 ```bash
-pnpm db:migrate   # through 0040
+pnpm twigga:bootstrap
+pnpm twigga:seed
 ```
 
 ### Phase 2 notes
@@ -226,7 +227,7 @@ pnpm db:migrate   # through 0040
 
 - Exports: `finance_partnership_contributions` (no `person_id`), `finance_giving_queries`
 - Privacy tests: `giving-privacy.test.ts` + existing pledge/aggregate/statement suites
-- Smoke: `pnpm db:smoke:giving-member` (migrations through `0041`)
+- Verify: `pnpm twigga:seed` then `pnpm twigga:verify` against a running app
 - UAT: checklist row **14g** Giving & Member Side
 
 ### Phase 3 notes

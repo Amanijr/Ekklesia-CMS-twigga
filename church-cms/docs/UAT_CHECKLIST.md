@@ -37,11 +37,11 @@ Legend: **Pass** / **Fail** / **Blocked** / **Deferred (known gap)**
 | 18 | Portal self-edit (phone/email/photo/language/directory opt-in) | `GET/PATCH /people/me` | | Portal UI polish TBD |
 | 19 | Opt-in directory (name + photo + ministry only) | `GET /directory` | | |
 | 20 | UI English + Swahili | Phases 0–6 complete (full UI sweep; ~2050 catalog keys; CI parity) | Pass | See `docs/I18N.md`; run `pnpm i18n:check` |
-| 21 | Cross-church isolation (other tenant → 404) | RLS + service tests; re-run on pilot DB | | |
+| 21 | Cross-church isolation (other tenant → 404) | Tenant path + service tests; re-run on the pilot Twigga project | | |
 | 22 | RBAC matrix matches product docs for exercised endpoints | Seed roles (`church_administrator`, `member`, `finance_officer`) + permission checks; `GET /roles`, role-assignments | | See API_PATH_ALIASES.md for actor IDs |
 | 23 | Audit of high-impact actions visible/queryable | `GET /audit-events` (`audit:read`); metadata sanitized | | UI `/admin/audit` |
 | 23b | CSV exports (people / attendance / finance pack) as permitted | `POST /exports` (`exports:run` + domain read) | | Date range for attendance + finance kinds; finance pack: offerings (legacy `finance`), expenses, journals, pledges, trial balance, partnership contributions, giving queries; offerings + partnership contributions never export person_id |
-| 24 | Real login (no `x-dev-*`) | Member: email or phone + PIN; Admin: PIN then OTP; seed via `pnpm db:seed:auth` | Ready | TOTP apps deferred |
+| 24 | Real login (no `x-dev-*`) | Member: email or phone + PIN; Admin: PIN then OTP; fixtures via `pnpm twigga:seed` | Ready | TOTP apps deferred |
 
 ## Sunday flow UAT
 

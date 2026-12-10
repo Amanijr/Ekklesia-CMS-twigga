@@ -1,12 +1,12 @@
 # ADR-0005 — Twigga as platform infrastructure
 
-**Status:** Accepted (migration in progress)  
+**Status:** Accepted. Runtime defaults are Twigga for auth, Document DB, and object storage.
 **Date:** 2026-04-10  
 **Supersedes direction in:** ADR-0001 (Neon/Vercel hosting assumptions), ADR-0002 (Better Auth as final IdP) — product contracts remain; adapters change.
 
 ## Context
 
-Ekklesia runs as a modular Next.js monolith on Neon Postgres + Better Auth + local `.data/media`. The product goal is full deployment onto BongoCloud Twigga (Auth, Document DB, Object Storage, Hosting) for project `ekklessia-cms`, **without** abandoning:
+Ekklesia previously ran as a modular Next.js monolith on Neon Postgres + Better Auth + local `.data/media`. The product goal was full deployment onto BongoCloud Twigga (Auth, Document DB, Object Storage, Hosting) for project `ekklessia-cms`, **without** abandoning:
 
 - thin `/api/v1` + `Ctx`-first services + repositories
 - multi-tenant `churchId` isolation (404 cross-tenant)
@@ -18,7 +18,7 @@ Twigga Document DB is NoSQL; Better Auth’s Drizzle adapter and Neon RLS do not
 ## Decision
 
 1. **Swap only platform seams:** `platform/db`, `platform/auth`, media blob I/O. Modules keep service APIs and OpenAPI contracts.
-2. **Strangler flags:** `STORAGE_PROVIDER`, `AUTH_PROVIDER`, `DB_PROVIDER` (default Twigga; set the legacy values to use Postgres, Better Auth, or local media).
+2. **Provider flags:** `STORAGE_PROVIDER`, `AUTH_PROVIDER`, and `DB_PROVIDER` default to Twigga. Legacy values remain named for an intentional fallback; runtime repositories persist to Document DB, sessions use the Twigga CMS bridge, and media uses Twigga Object Storage unless `STORAGE_PROVIDER=local`.
 3. **Tenancy on Twigga:** nested paths `churches/{churchId}/…` plus CMS session docs for `activeChurchId`; every repo filters `Ctx.churchId`. Postgres RLS is replaced, not dropped as a requirement.
 4. **Auth bridge:** Twigga user roster + CMS credential/session/MFA docs preserve PIN/phone/MFA until Twigga natively covers them.
 5. **All modules migrate** to Document DB (finance last with ledger redesign). No Neon sidecar at end state.
@@ -50,7 +50,8 @@ Twigga Document DB is NoSQL; Better Auth’s Drizzle adapter and Neon RLS do not
 - Wave 13: member feed enrichment (church branding, units, events, venues, member-post author names) and reaction/comment/bookmark totals from Document DB; pastoral analytics aggregates; public pastoral share OG branding plus share-event and rate-limit persistence; member-service SMS preference and phone lookups. Analytics stays aggregate-only. Email and SMS provider integrations stay deferred.
 - Wave 14: remaining runtime Document DB reads — pastoral media metadata, member-post eligibility date of birth, member-post reports and notices, bookable pastors, person-to-user lookups, appointment-end organisation-user lookup, and pastoral studio event/unit/leadership/reach/preview/preflight checks. When `DB_PROVIDER=twigga` and `DATABASE_URL` is unset, `getDb()` returns a stub and `withTenantTx` skips the Postgres transaction. Provider defaults stay legacy until verification. Email and SMS provider integrations stay deferred. Giving, pledges, attendance, pastoral care, discipline, household children, and unconsented contacts stay out of social DTOs.
 - Wave 15: Twigga PIN hashes use scrypt on credential documents; `/api/auth/*` stays closed while `AUTH_PROVIDER=twigga`; support tenant entry pins the Twigga CMS session; resumable upload chunks use object storage when `STORAGE_PROVIDER=twigga`. Provider defaults stay legacy until verification.
-- Wave 16: default `DB_PROVIDER`, `AUTH_PROVIDER`, and `STORAGE_PROVIDER` to Twigga. Legacy providers remain available by setting the flags explicitly. Email and SMS provider integrations stay deferred.
+- Wave 16: default `DB_PROVIDER`, `AUTH_PROVIDER`, and `STORAGE_PROVIDER` to Twigga. Legacy providers remain available by setting the flags explicitly.
+- Current runtime: module repositories persist to Twigga Document DB, PIN hashes use scrypt, `/api/auth/*` returns 404 while Twigga auth is active, and Sendly plus Resend cover SMS, MFA Verify, and transactional email. Setup uses `pnpm twigga:bootstrap`, `pnpm twigga:seed`, and `pnpm twigga:verify`.
 - Operators must set `TWIGGA_APP_SECRET` and a service token/user; never ship secrets to the browser.
 - Set Twigga auth `allowSignups: false` so only CMS-provisioned users enroll (console/MCP).
 
