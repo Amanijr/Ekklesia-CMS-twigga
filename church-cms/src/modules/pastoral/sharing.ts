@@ -15,7 +15,7 @@ import {
 } from '@/modules/churches/constants';
 import { getChurchById, getChurchSettings } from '@/modules/churches/repository';
 import { mediaAssets } from '@/modules/platform/db-schema';
-import { readMediaBytes } from '@/modules/media/local-store';
+import { getMediaStorage } from '@/modules/media/storage';
 import { PASTORAL_SHARE_CHANNELS, type PastoralShareChannel } from './constants';
 import {
   pastoralShareEvents,
@@ -190,7 +190,7 @@ export async function getPastoralShareOgImage(
       return { kind: 'fallback' as const };
     }
     try {
-      const bytes = await readMediaBytes(asset.storageKey);
+      const bytes = await getMediaStorage().get(asset.storageKey);
       return {
         kind: 'logo' as const,
         bytes,

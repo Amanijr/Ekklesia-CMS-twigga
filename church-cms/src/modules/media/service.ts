@@ -5,13 +5,7 @@ import { writeAudit } from '@/platform/audit';
 import { notFound, validationFailed } from '@/platform/errors';
 import { newId } from '@/platform/db/ids';
 import { assertCanReadMedia, assertCanUploadMedia } from './policies';
-import {
-  deleteMediaBytes,
-  openMediaReadStream,
-  readMediaBytes,
-  statMedia,
-  writeMediaBytes,
-} from './local-store';
+import { getMediaStorage } from './storage';
 import { parseRangeHeader } from './range';
 import * as repo from './repository';
 
@@ -100,7 +94,9 @@ export async function uploadMedia(
   const id = newId();
   const ext = extensionFor(input.contentType);
   const storageKey = `${ctx.churchId}/${kind}/${id}.${ext}`;
-  await writeMediaBytes(storageKey, input.bytes);
+  await getMediaStorage().put(storageKey, input.bytes, {
+    contentType: input.contentType,
+  });
 
   const db = getDb();
   const isImage = ALLOWED_IMAGE_TYPES.has(input.contentType);
@@ -156,7 +152,7 @@ export async function getMediaContent(ctx: Ctx, mediaId: string) {
   const db = getDb();
   const row = await repo.getMediaAsset(db, ctx, mediaId);
   if (!row) throw notFound();
-  const bytes = await readMediaBytes(row.storageKey);
+  const bytes = await getMediaStorage().get(row.storageKey);
   return {
     bytes,
     contentType: row.contentType ?? 'application/octet-stream',
@@ -201,7 +197,8 @@ export async function getMediaStream(
     opts.size,
   );
   const storageKey = variantKey ?? row.storageKey;
-  const { size: totalSize } = await statMedia(storageKey);
+  const storage = getMediaStorage();
+  const { size: totalSize } = await storage.stat(storageKey);
 
   const contentType =
     variantKey != null
@@ -215,7 +212,7 @@ export async function getMediaStream(
 
   const start = parsed?.start ?? 0;
   const end = parsed?.end ?? totalSize - 1;
-  const nodeStream = openMediaReadStream(storageKey, { start, end });
+  const nodeStream = await storage.openReadStream(storageKey, { start, end });
   const webStream = Readable.toWeb(nodeStream) as ReadableStream<Uint8Array>;
 
   return {
@@ -249,7 +246,7 @@ export async function getMediaMeta(ctx: Ctx, mediaId: string) {
 export async function retireMediaAsset(ctx: Ctx, mediaId: string) {
   const storageKey = await repo.softDeleteMediaAsset(getDb(), ctx, mediaId);
   if (!storageKey) return;
-  await deleteMediaBytes(storageKey);
+  await getMediaStorage().delete(storageKey);
   await writeAudit(getDb(), ctx, {
     action: 'media.retired',
     entityType: 'media_asset',

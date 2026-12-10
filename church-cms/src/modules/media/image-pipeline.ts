@@ -1,6 +1,6 @@
 import path from 'node:path';
 import sharp from 'sharp';
-import { absolutePathForKey, writeMediaBytes } from './local-store';
+import { absolutePathForKey, getMediaStorage } from './storage';
 
 const VARIANT_WIDTHS = {
   thumb: 320,
@@ -97,7 +97,9 @@ export async function processImageBuffer(
       .resize({ width, withoutEnlargement: true })
       .webp({ quality: WEBP_QUALITY })
       .toBuffer();
-    await writeMediaBytes(variants[name], buf);
+    await getMediaStorage().put(variants[name], buf, {
+      contentType: 'image/webp',
+    });
   }
 
   const blurBuf = await sourceForVariants
