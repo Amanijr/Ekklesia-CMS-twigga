@@ -1,6 +1,7 @@
 import { and, asc, eq, gt, ilike, isNull } from 'drizzle-orm';
 
 import type { Ctx } from '@/platform/auth';
+import { getEnv } from '@/platform/config/env';
 import type { Db } from '@/platform/db/client';
 import { newId } from '@/platform/db/ids';
 import {
@@ -8,12 +9,20 @@ import {
   householdMembers,
   households,
 } from './db-schema';
+import * as twigga from './repository-twigga';
+
+function useTwiggaDocs(): boolean {
+  return getEnv().DB_PROVIDER === 'twigga';
+}
 
 export async function listHouseholdsForChurch(
   db: Db,
   ctx: Ctx,
   options: { q?: string; limit: number; cursor?: string },
 ) {
+  if (useTwiggaDocs()) {
+    return twigga.listHouseholdsTwigga(ctx, options);
+  }
   const conditions = [
     eq(households.churchId, ctx.churchId),
     isNull(households.deletedAt),
@@ -36,6 +45,10 @@ export async function listHouseholdsForChurch(
 }
 
 export async function getHouseholdById(db: Db, ctx: Ctx, householdId: string) {
+  if (useTwiggaDocs()) {
+    const doc = await twigga.getHouseholdTwigga(ctx, householdId);
+    return doc ? twigga.householdRowFromDoc(doc) : null;
+  }
   const [row] = await db
     .select()
     .from(households)
@@ -50,7 +63,12 @@ export async function getHouseholdById(db: Db, ctx: Ctx, householdId: string) {
   return row ?? null;
 }
 
-export async function listMembers(db: Db, householdId: string) {
+export async function listMembers(db: Db, householdId: string, ctx?: Ctx) {
+  if (useTwiggaDocs()) {
+    if (!ctx) return [];
+    const doc = await twigga.getHouseholdTwigga(ctx, householdId);
+    return doc ? twigga.listMembersFromDoc(doc) : [];
+  }
   return db
     .select({
       id: householdMembers.id,
@@ -67,7 +85,12 @@ export async function listMembers(db: Db, householdId: string) {
     );
 }
 
-export async function listChildren(db: Db, householdId: string) {
+export async function listChildren(db: Db, householdId: string, ctx?: Ctx) {
+  if (useTwiggaDocs()) {
+    if (!ctx) return [];
+    const doc = await twigga.getHouseholdTwigga(ctx, householdId);
+    return doc ? twigga.listChildrenFromDoc(doc) : [];
+  }
   return db
     .select({
       id: householdChildren.id,
@@ -93,6 +116,9 @@ export async function insertHousehold(
     emergencyContactPhone?: string;
   },
 ) {
+  if (useTwiggaDocs()) {
+    return twigga.insertHouseholdTwigga(ctx, input);
+  }
   const id = newId();
   await db.insert(households).values({
     id,
@@ -113,6 +139,9 @@ export async function insertHouseholdMember(
   householdId: string,
   input: { personId: string; relationship: string; isPrimaryContact?: boolean },
 ) {
+  if (useTwiggaDocs()) {
+    return twigga.insertHouseholdMemberTwigga(ctx, householdId, input);
+  }
   const id = newId();
   await db.insert(householdMembers).values({
     id,
@@ -132,6 +161,9 @@ export async function insertHouseholdChild(
   householdId: string,
   input: { name: string; age: number },
 ) {
+  if (useTwiggaDocs()) {
+    return twigga.insertHouseholdChildTwigga(ctx, householdId, input);
+  }
   const id = newId();
   await db.insert(householdChildren).values({
     id,
@@ -155,6 +187,10 @@ export async function updateHouseholdRow(
     emergencyContactPhone?: string | null;
   },
 ) {
+  if (useTwiggaDocs()) {
+    await twigga.updateHouseholdTwigga(ctx, householdId, patch);
+    return;
+  }
   await db
     .update(households)
     .set({
