@@ -1,15 +1,8 @@
-import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Ctx } from '@/platform/auth';
 import { getDb } from '@/platform/db/client';
 import { newId } from '@/platform/db/ids';
 import { forbidden, notFound } from '@/platform/errors';
-import {
-  memberSpiritualBookmarks,
-  memberSpiritualProgress,
-  memberSpiritualReflections,
-  pastoralContents,
-} from './db-schema';
 import { getContentEngagement } from './engagement';
 import { toPastoralContentResponse } from './mappers';
 import * as repo from './repository';
@@ -56,62 +49,45 @@ async function assertContentVisible(ctx: Ctx, contentId: string) {
 export async function getMemberContentActivity(ctx: Ctx, contentId: string) {
   const personId = requirePersonId(ctx);
   await assertContentVisible(ctx, contentId);
-  const db = getDb();
-
-  const [bookmark] = await db
-    .select()
-    .from(memberSpiritualBookmarks)
-    .where(
-      and(
-        eq(memberSpiritualBookmarks.churchId, ctx.churchId),
-        eq(memberSpiritualBookmarks.personId, personId),
-        eq(memberSpiritualBookmarks.contentId, contentId),
-        isNull(memberSpiritualBookmarks.deletedAt),
-      ),
-    )
-    .limit(1);
-
-  const [progress] = await db
-    .select()
-    .from(memberSpiritualProgress)
-    .where(
-      and(
-        eq(memberSpiritualProgress.churchId, ctx.churchId),
-        eq(memberSpiritualProgress.personId, personId),
-        eq(memberSpiritualProgress.contentId, contentId),
-        isNull(memberSpiritualProgress.deletedAt),
-      ),
-    )
-    .limit(1);
-
-  const [reflection] = await db
-    .select()
-    .from(memberSpiritualReflections)
-    .where(
-      and(
-        eq(memberSpiritualReflections.churchId, ctx.churchId),
-        eq(memberSpiritualReflections.personId, personId),
-        eq(memberSpiritualReflections.contentId, contentId),
-        isNull(memberSpiritualReflections.deletedAt),
-      ),
-    )
-    .limit(1);
-
+  const tw = await import('./leftovers-twigga');
+  const bookmark = await tw.findLibraryDocTwigga(
+    ctx,
+    'member_spiritual_bookmarks',
+    personId,
+    contentId,
+  );
+  const progress = await tw.findLibraryDocTwigga(
+    ctx,
+    'member_spiritual_progress',
+    personId,
+    contentId,
+  );
+  const reflection = await tw.findLibraryDocTwigga(
+    ctx,
+    'member_spiritual_reflections',
+    personId,
+    contentId,
+  );
   return {
     bookmarked: Boolean(bookmark),
     progress: progress
       ? {
-          status: progress.status,
-          positionSeconds: progress.positionSeconds,
-          lastMediaAssetId: progress.lastMediaAssetId,
-          completedAt: progress.completedAt?.toISOString() ?? null,
-          updatedAt: progress.updatedAt.toISOString(),
+          status: String(progress.status ?? 'started'),
+          positionSeconds: Number(progress.positionSeconds ?? 0),
+          lastMediaAssetId:
+            typeof progress.lastMediaAssetId === 'string'
+              ? progress.lastMediaAssetId
+              : null,
+          completedAt: progress.completedAt
+            ? new Date(String(progress.completedAt)).toISOString()
+            : null,
+          updatedAt: new Date(String(progress.updatedAt)).toISOString(),
         }
       : null,
     reflection: reflection
       ? {
-          body: reflection.body,
-          updatedAt: reflection.updatedAt.toISOString(),
+          body: String(reflection.body ?? ''),
+          updatedAt: new Date(String(reflection.updatedAt)).toISOString(),
         }
       : null,
   };
@@ -120,50 +96,46 @@ export async function getMemberContentActivity(ctx: Ctx, contentId: string) {
 export async function addBookmark(ctx: Ctx, contentId: string) {
   const personId = requirePersonId(ctx);
   await assertContentVisible(ctx, contentId);
-  const db = getDb();
-  const existing = await db
-    .select()
-    .from(memberSpiritualBookmarks)
-    .where(
-      and(
-        eq(memberSpiritualBookmarks.churchId, ctx.churchId),
-        eq(memberSpiritualBookmarks.personId, personId),
-        eq(memberSpiritualBookmarks.contentId, contentId),
-        isNull(memberSpiritualBookmarks.deletedAt),
-      ),
-    )
-    .limit(1);
-  if (existing[0]) return { bookmarked: true };
-
-  await db.insert(memberSpiritualBookmarks).values({
+  const tw = await import('./leftovers-twigga');
+  const existing = await tw.findLibraryDocTwigga(
+    ctx,
+    'member_spiritual_bookmarks',
+    personId,
+    contentId,
+  );
+  if (existing) return { bookmarked: true };
+  const now = new Date().toISOString();
+  await tw.saveLibraryDocTwigga(ctx, 'member_spiritual_bookmarks', {
     id: newId(),
     churchId: ctx.churchId,
     personId,
     contentId,
+    createdAt: now,
+    updatedAt: now,
     createdBy: ctx.actor.userAccountId,
     updatedBy: ctx.actor.userAccountId,
+    deletedAt: null,
   });
   return { bookmarked: true };
 }
 
 export async function removeBookmark(ctx: Ctx, contentId: string) {
   const personId = requirePersonId(ctx);
-  const db = getDb();
-  await db
-    .update(memberSpiritualBookmarks)
-    .set({
-      deletedAt: new Date(),
+  const tw = await import('./leftovers-twigga');
+  const existing = await tw.findLibraryDocTwigga(
+    ctx,
+    'member_spiritual_bookmarks',
+    personId,
+    contentId,
+  );
+  if (existing) {
+    await tw.saveLibraryDocTwigga(ctx, 'member_spiritual_bookmarks', {
+      ...existing,
+      deletedAt: new Date().toISOString(),
       updatedBy: ctx.actor.userAccountId,
-      updatedAt: new Date(),
-    })
-    .where(
-      and(
-        eq(memberSpiritualBookmarks.churchId, ctx.churchId),
-        eq(memberSpiritualBookmarks.personId, personId),
-        eq(memberSpiritualBookmarks.contentId, contentId),
-        isNull(memberSpiritualBookmarks.deletedAt),
-      ),
-    );
+      updatedAt: new Date().toISOString(),
+    });
+  }
   return { bookmarked: false };
 }
 
@@ -174,61 +146,58 @@ export async function upsertProgress(
 ) {
   const personId = requirePersonId(ctx);
   await assertContentVisible(ctx, contentId);
-  const db = getDb();
-  const [existing] = await db
-    .select()
-    .from(memberSpiritualProgress)
-    .where(
-      and(
-        eq(memberSpiritualProgress.churchId, ctx.churchId),
-        eq(memberSpiritualProgress.personId, personId),
-        eq(memberSpiritualProgress.contentId, contentId),
-        isNull(memberSpiritualProgress.deletedAt),
-      ),
-    )
-    .limit(1);
-
-  const status =
-    body.status ??
-    (body.positionSeconds != null && body.positionSeconds > 0
-      ? 'in_progress'
-      : existing?.status ?? 'started');
-
-  if (existing) {
-    await db
-      .update(memberSpiritualProgress)
-      .set({
+  
+    const tw = await import('./leftovers-twigga');
+    const existing = await tw.findLibraryDocTwigga(
+      ctx,
+      'member_spiritual_progress',
+      personId,
+      contentId,
+    );
+    const status =
+      body.status ??
+      (body.positionSeconds != null && body.positionSeconds > 0
+        ? 'in_progress'
+        : existing
+          ? String(existing.status ?? 'started')
+          : 'started');
+    const now = new Date().toISOString();
+    if (existing) {
+      await tw.saveLibraryDocTwigga(ctx, 'member_spiritual_progress', {
+        ...existing,
         status,
         positionSeconds:
-          body.positionSeconds ?? existing.positionSeconds,
+          body.positionSeconds ?? Number(existing.positionSeconds ?? 0),
         lastMediaAssetId:
           body.lastMediaAssetId === undefined
-            ? existing.lastMediaAssetId
+            ? existing.lastMediaAssetId ?? null
             : body.lastMediaAssetId,
         completedAt:
           status === 'completed'
-            ? existing.completedAt ?? new Date()
+            ? existing.completedAt ?? now
             : null,
         updatedBy: ctx.actor.userAccountId,
-        updatedAt: new Date(),
-      })
-      .where(eq(memberSpiritualProgress.id, existing.id));
-  } else {
-    await db.insert(memberSpiritualProgress).values({
-      id: newId(),
-      churchId: ctx.churchId,
-      personId,
-      contentId,
-      status,
-      positionSeconds: body.positionSeconds ?? 0,
-      lastMediaAssetId: body.lastMediaAssetId ?? null,
-      completedAt: status === 'completed' ? new Date() : null,
-      createdBy: ctx.actor.userAccountId,
-      updatedBy: ctx.actor.userAccountId,
-    });
-  }
-
-  return getMemberContentActivity(ctx, contentId);
+        updatedAt: now,
+        deletedAt: null,
+      });
+    } else {
+      await tw.saveLibraryDocTwigga(ctx, 'member_spiritual_progress', {
+        id: newId(),
+        churchId: ctx.churchId,
+        personId,
+        contentId,
+        status,
+        positionSeconds: body.positionSeconds ?? 0,
+        lastMediaAssetId: body.lastMediaAssetId ?? null,
+        completedAt: status === 'completed' ? now : null,
+        createdAt: now,
+        updatedAt: now,
+        createdBy: ctx.actor.userAccountId,
+        updatedBy: ctx.actor.userAccountId,
+        deletedAt: null,
+      });
+    }
+    return getMemberContentActivity(ctx, contentId);
 }
 
 export async function upsertReflection(
@@ -238,98 +207,71 @@ export async function upsertReflection(
 ) {
   const personId = requirePersonId(ctx);
   await assertContentVisible(ctx, contentId);
-  const db = getDb();
-  const [existing] = await db
-    .select()
-    .from(memberSpiritualReflections)
-    .where(
-      and(
-        eq(memberSpiritualReflections.churchId, ctx.churchId),
-        eq(memberSpiritualReflections.personId, personId),
-        eq(memberSpiritualReflections.contentId, contentId),
-        isNull(memberSpiritualReflections.deletedAt),
-      ),
-    )
-    .limit(1);
-
-  if (existing) {
-    await db
-      .update(memberSpiritualReflections)
-      .set({
-        body: body.body,
-        updatedBy: ctx.actor.userAccountId,
-        updatedAt: new Date(),
-      })
-      .where(eq(memberSpiritualReflections.id, existing.id));
-  } else {
-    await db.insert(memberSpiritualReflections).values({
-      id: newId(),
-      churchId: ctx.churchId,
+  
+    const tw = await import('./leftovers-twigga');
+    const existing = await tw.findLibraryDocTwigga(
+      ctx,
+      'member_spiritual_reflections',
       personId,
       contentId,
-      body: body.body,
-      createdBy: ctx.actor.userAccountId,
-      updatedBy: ctx.actor.userAccountId,
-    });
-  }
-  return getMemberContentActivity(ctx, contentId);
+    );
+    const now = new Date().toISOString();
+    if (existing) {
+      await tw.saveLibraryDocTwigga(ctx, 'member_spiritual_reflections', {
+        ...existing,
+        body: body.body,
+        updatedBy: ctx.actor.userAccountId,
+        updatedAt: now,
+      });
+    } else {
+      await tw.saveLibraryDocTwigga(ctx, 'member_spiritual_reflections', {
+        id: newId(),
+        churchId: ctx.churchId,
+        personId,
+        contentId,
+        body: body.body,
+        createdAt: now,
+        updatedAt: now,
+        createdBy: ctx.actor.userAccountId,
+        updatedBy: ctx.actor.userAccountId,
+        deletedAt: null,
+      });
+    }
+    return getMemberContentActivity(ctx, contentId);
 }
 
 export async function listMemberLibrary(ctx: Ctx) {
   const personId = requirePersonId(ctx);
-  const db = getDb();
-
-  const [bookmarks, progressRows] = await Promise.all([
-    db
-      .select()
-      .from(memberSpiritualBookmarks)
-      .where(
-        and(
-          eq(memberSpiritualBookmarks.churchId, ctx.churchId),
-          eq(memberSpiritualBookmarks.personId, personId),
-          isNull(memberSpiritualBookmarks.deletedAt),
-        ),
-      )
-      .orderBy(desc(memberSpiritualBookmarks.updatedAt))
-      .limit(50),
-    db
-      .select()
-      .from(memberSpiritualProgress)
-      .where(
-        and(
-          eq(memberSpiritualProgress.churchId, ctx.churchId),
-          eq(memberSpiritualProgress.personId, personId),
-          isNull(memberSpiritualProgress.deletedAt),
-        ),
-      )
-      .orderBy(desc(memberSpiritualProgress.updatedAt))
-      .limit(50),
-  ]);
-
+  const tw = await import('./leftovers-twigga');
+  const { getPastoralContentTwigga, contentRowFromDoc } = await import(
+    './repository-twigga'
+  );
+  const bookmarks = (
+    await tw.listLibraryDocsTwigga(ctx, 'member_spiritual_bookmarks', personId)
+  ).slice(0, 50);
+  const progressRows = (
+    await tw.listLibraryDocsTwigga(ctx, 'member_spiritual_progress', personId)
+  ).slice(0, 50);
   const contentIds = [
     ...new Set([
-      ...bookmarks.map((b) => b.contentId),
-      ...progressRows.map((p) => p.contentId),
+      ...bookmarks.map((b) => String(b.contentId)),
+      ...progressRows.map((p) => String(p.contentId)),
     ]),
   ];
   if (contentIds.length === 0) {
     return { bookmarks: [], continueListening: [], completed: [] };
   }
-
-  const rows = await db
-    .select()
-    .from(pastoralContents)
-    .where(
-      and(
-        eq(pastoralContents.churchId, ctx.churchId),
-        inArray(pastoralContents.id, contentIds),
-        isNull(pastoralContents.deletedAt),
-      ),
-    );
-
-  const byId = new Map(rows.map((r) => [r.id, r]));
-  const progressByContent = new Map(progressRows.map((p) => [p.contentId, p]));
-
+  const byId = new Map<
+    string,
+    ReturnType<typeof contentRowFromDoc>
+  >();
+  for (const id of contentIds) {
+    const doc = await getPastoralContentTwigga(ctx, id);
+    if (doc && !doc.deletedAt) byId.set(id, contentRowFromDoc(doc));
+  }
+  const progressByContent = new Map(
+    progressRows.map((p) => [String(p.contentId), p]),
+  );
   const mapItem = (contentId: string) => {
     const row = byId.get(contentId);
     if (!row) return null;
@@ -345,25 +287,28 @@ export async function listMemberLibrary(ctx: Ctx) {
         : null,
       progress: progress
         ? {
-            status: progress.status,
-            positionSeconds: progress.positionSeconds,
-            completedAt: progress.completedAt?.toISOString() ?? null,
+            status: String(progress.status ?? 'started'),
+            positionSeconds: Number(progress.positionSeconds ?? 0),
+            completedAt: progress.completedAt
+              ? new Date(String(progress.completedAt)).toISOString()
+              : null,
           }
         : null,
     };
   };
-
   return {
     bookmarks: bookmarks
-      .map((b) => mapItem(b.contentId))
+      .map((b) => mapItem(String(b.contentId)))
       .filter((x): x is NonNullable<typeof x> => Boolean(x)),
     continueListening: progressRows
-      .filter((p) => p.status === 'started' || p.status === 'in_progress')
-      .map((p) => mapItem(p.contentId))
+      .filter(
+        (p) => p.status === 'started' || p.status === 'in_progress',
+      )
+      .map((p) => mapItem(String(p.contentId)))
       .filter((x): x is NonNullable<typeof x> => Boolean(x)),
     completed: progressRows
       .filter((p) => p.status === 'completed')
-      .map((p) => mapItem(p.contentId))
+      .map((p) => mapItem(String(p.contentId)))
       .filter((x): x is NonNullable<typeof x> => Boolean(x)),
   };
 }

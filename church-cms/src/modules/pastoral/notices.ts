@@ -1,14 +1,6 @@
-import { and, desc, eq, isNull, notExists, sql } from 'drizzle-orm';
 import type { Ctx } from '@/platform/auth';
-import { getDb } from '@/platform/db/client';
 import { newId } from '@/platform/db/ids';
 import { forbidden, notFound } from '@/platform/errors';
-import { communicationPreferences } from '@/modules/messaging/db-schema';
-import {
-  pastoralContents,
-  pastoralPublicationNotices,
-  pastoralPublicationReads,
-} from './db-schema';
 
 function requirePersonId(ctx: Ctx): string {
   if (!ctx.actor.personId) throw forbidden();
@@ -27,110 +19,74 @@ export async function recordPublicationNotice(
   },
 ): Promise<void> {
   if (!content.showInHome) return;
-  const db = getDb();
-  const publishedAt = content.publishedAt ?? new Date();
-  const [existing] = await db
-    .select()
-    .from(pastoralPublicationNotices)
-    .where(
-      and(
-        eq(pastoralPublicationNotices.churchId, ctx.churchId),
-        eq(pastoralPublicationNotices.contentId, content.id),
-      ),
-    )
-    .limit(1);
-
-  if (existing) {
-    await db
-      .update(pastoralPublicationNotices)
-      .set({
+  
+    const tw = await import('./leftovers-twigga');
+    const existing = (await tw.listNoticesTwigga(ctx)).find(
+      (n) => String(n.contentId) === content.id,
+    );
+    const publishedAt = (content.publishedAt ?? new Date()).toISOString();
+    const now = new Date().toISOString();
+    if (existing) {
+      await tw.saveNoticeTwigga(ctx, {
+        ...existing,
         title: content.title,
         summary: content.summary,
         publishedAt,
         deletedAt: null,
         updatedBy: ctx.actor.userAccountId,
-        updatedAt: new Date(),
-      })
-      .where(eq(pastoralPublicationNotices.id, existing.id));
+        updatedAt: now,
+      });
+      return;
+    }
+    await tw.saveNoticeTwigga(ctx, {
+      id: newId(),
+      churchId: ctx.churchId,
+      contentId: content.id,
+      title: content.title,
+      summary: content.summary,
+      publishedAt,
+      createdAt: now,
+      updatedAt: now,
+      createdBy: ctx.actor.userAccountId,
+      updatedBy: ctx.actor.userAccountId,
+      deletedAt: null,
+    });
     return;
-  }
-
-  await db.insert(pastoralPublicationNotices).values({
-    id: newId(),
-    churchId: ctx.churchId,
-    contentId: content.id,
-    title: content.title,
-    summary: content.summary,
-    publishedAt,
-    createdBy: ctx.actor.userAccountId,
-    updatedBy: ctx.actor.userAccountId,
-  });
 }
 
 export async function listUnreadPastoralNotices(ctx: Ctx, limit = 20) {
   const personId = requirePersonId(ctx);
-  const db = getDb();
-
-  const prefs = await db
-    .select()
-    .from(communicationPreferences)
-    .where(
-      and(
-        eq(communicationPreferences.churchId, ctx.churchId),
-        eq(communicationPreferences.personId, personId),
-        isNull(communicationPreferences.deletedAt),
-      ),
-    )
-    .limit(1);
-  if (prefs[0] && prefs[0].pastoralOptIn === false) {
-    return [];
-  }
-
-  const rows = await db
-    .select({
-      notice: pastoralPublicationNotices,
-      contentType: pastoralContents.contentType,
-    })
-    .from(pastoralPublicationNotices)
-    .innerJoin(
-      pastoralContents,
-      eq(pastoralContents.id, pastoralPublicationNotices.contentId),
-    )
-    .where(
-      and(
-        eq(pastoralPublicationNotices.churchId, ctx.churchId),
-        isNull(pastoralPublicationNotices.deletedAt),
-        eq(pastoralContents.status, 'published'),
-        notExists(
-          db
-            .select({ one: sql`1` })
-            .from(pastoralPublicationReads)
-            .where(
-              and(
-                eq(
-                  pastoralPublicationReads.noticeId,
-                  pastoralPublicationNotices.id,
-                ),
-                eq(pastoralPublicationReads.personId, personId),
-                isNull(pastoralPublicationReads.deletedAt),
-              ),
-            ),
-        ),
-      ),
-    )
-    .orderBy(desc(pastoralPublicationNotices.publishedAt))
-    .limit(limit);
-
-  return rows.map((r) => ({
-    id: r.notice.id,
-    contentId: r.notice.contentId,
-    contentType: r.contentType,
-    title: r.notice.title,
-    summary: r.notice.summary,
-    publishedAt: r.notice.publishedAt.toISOString(),
-    href: `/spiritual-growth/${r.notice.contentId}`,
-    source: 'pastoral' as const,
-  }));
+  
+    const tw = await import('./leftovers-twigga');
+    const { getPastoralContentTwigga } = await import('./repository-twigga');
+    const prefs = await tw.getPreferenceTwigga(ctx, personId);
+    if (prefs && prefs.pastoralOptIn === false) return [];
+    const reads = await tw.listReadsTwigga(ctx, personId);
+    const readIds = new Set(
+      reads
+        .filter((r) => !r.deletedAt)
+        .map((r) => String(r.noticeId)),
+    );
+    const notices = (await tw.listNoticesTwigga(ctx))
+      .filter((n) => !n.deletedAt && !readIds.has(String(n.id)))
+      .sort((a, b) => String(b.publishedAt).localeCompare(String(a.publishedAt)));
+    const out = [];
+    for (const notice of notices) {
+      const content = await getPastoralContentTwigga(ctx, String(notice.contentId));
+      if (!content || content.status !== 'published') continue;
+      out.push({
+        id: String(notice.id),
+        contentId: String(notice.contentId),
+        contentType: content.contentType,
+        title: String(notice.title ?? ''),
+        summary: typeof notice.summary === 'string' ? notice.summary : null,
+        publishedAt: new Date(String(notice.publishedAt)).toISOString(),
+        href: `/spiritual-growth/${String(notice.contentId)}`,
+        source: 'pastoral' as const,
+      });
+      if (out.length >= limit) break;
+    }
+    return out;
 }
 
 export async function countUnreadPastoralNotices(ctx: Ctx): Promise<number> {
@@ -140,53 +96,35 @@ export async function countUnreadPastoralNotices(ctx: Ctx): Promise<number> {
 
 export async function markPastoralNoticeRead(ctx: Ctx, noticeId: string) {
   const personId = requirePersonId(ctx);
-  const db = getDb();
-  const [notice] = await db
-    .select()
-    .from(pastoralPublicationNotices)
-    .where(
-      and(
-        eq(pastoralPublicationNotices.churchId, ctx.churchId),
-        eq(pastoralPublicationNotices.id, noticeId),
-        isNull(pastoralPublicationNotices.deletedAt),
-      ),
-    )
-    .limit(1);
+  const tw = await import('./leftovers-twigga');
+  const notice = await tw.getNoticeTwigga(ctx, noticeId);
   if (!notice) throw notFound();
-
-  const [existing] = await db
-    .select()
-    .from(pastoralPublicationReads)
-    .where(
-      and(
-        eq(pastoralPublicationReads.noticeId, noticeId),
-        eq(pastoralPublicationReads.personId, personId),
-      ),
-    )
-    .limit(1);
-
+  const reads = await tw.listReadsTwigga(ctx, personId);
+  const existing = reads.find((r) => String(r.noticeId) === noticeId);
+  const now = new Date().toISOString();
   if (existing) {
     if (existing.deletedAt) {
-      await db
-        .update(pastoralPublicationReads)
-        .set({
-          deletedAt: null,
-          readAt: new Date(),
-          updatedBy: ctx.actor.userAccountId,
-          updatedAt: new Date(),
-        })
-        .where(eq(pastoralPublicationReads.id, existing.id));
+      await tw.saveReadTwigga(ctx, {
+        ...existing,
+        deletedAt: null,
+        readAt: now,
+        updatedBy: ctx.actor.userAccountId,
+        updatedAt: now,
+      });
     }
     return { read: true };
   }
-
-  await db.insert(pastoralPublicationReads).values({
+  await tw.saveReadTwigga(ctx, {
     id: newId(),
     churchId: ctx.churchId,
     noticeId,
     personId,
+    readAt: now,
+    createdAt: now,
+    updatedAt: now,
     createdBy: ctx.actor.userAccountId,
     updatedBy: ctx.actor.userAccountId,
+    deletedAt: null,
   });
   return { read: true };
 }

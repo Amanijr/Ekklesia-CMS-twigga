@@ -9,10 +9,9 @@ import {
   pastoralShareUrl,
 } from '../sharing.ts';
 import { recordPastoralShareEventBodySchema } from '../schemas.ts';
-import {
-  pastoralShareEvents,
-  pastoralShareRateLimits,
-} from '../db-schema.ts';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { analyticsSourceTables } from '../analytics.ts';
 
 const CONTENT_ID = '00000000-0000-4000-8000-000000000099';
@@ -79,13 +78,16 @@ describe('pastoral share helpers', () => {
     );
   });
 
-  it('share events table has no person column; rate table is separate', () => {
-    assert.equal(
-      (pastoralShareEvents as { personId?: unknown }).personId,
-      undefined,
-    );
-    assert.ok(pastoralShareEvents.channel);
-    assert.ok(pastoralShareRateLimits.personId);
+  it('share events store no person id; rate limits stay person-scoped', () => {
+    const here = dirname(fileURLToPath(import.meta.url));
+    const source = readFileSync(join(here, '../share-twigga.ts'), 'utf8');
+    const eventsStart = source.indexOf('export async function insertShareEventTwigga');
+    const rateStart = source.indexOf('export async function insertShareRateLimitTwigga');
+    assert.ok(eventsStart >= 0 && rateStart >= 0);
+    const eventsBlock = source.slice(eventsStart, source.indexOf('export async function listShareEventsTwigga'));
+    assert.equal(eventsBlock.includes('personId'), false);
+    assert.match(eventsBlock, /channel/);
+    assert.match(source.slice(rateStart, eventsStart), /personId/);
     assert.equal(
       analyticsSourceTables().includes('pastoral_share_rate_limits'),
       false,

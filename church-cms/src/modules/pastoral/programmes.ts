@@ -1,16 +1,8 @@
-import { and, asc, desc, eq, inArray, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Ctx } from '@/platform/auth';
-import { getDb } from '@/platform/db/client';
+import type { SeriesDoc } from './leftovers-twigga';
 import { newId } from '@/platform/db/ids';
 import { conflict, forbidden, notFound, validationFailed } from '@/platform/errors';
-import { type PastoralEnrolmentStatus } from './constants';
-import {
-  memberProgrammeEnrolments,
-  pastoralContentSeries,
-  pastoralContents,
-  pastoralSeriesItems,
-} from './db-schema';
 import {
   assertCanPublishPastoralContent,
   assertCanReadPastoralContent,
@@ -78,8 +70,8 @@ function requirePersonId(ctx: Ctx): string {
   return ctx.actor.personId;
 }
 
-function mapSeries(
-  row: typeof pastoralContentSeries.$inferSelect,
+function mapSeriesDoc(
+  row: SeriesDoc,
   items: {
     id: string;
     contentId: string;
@@ -120,176 +112,86 @@ function mapSeries(
       href: `/spiritual-growth/${i.contentId}`,
     })),
     enrolment: enrolment ?? null,
-    createdAt: row.createdAt.toISOString(),
-    updatedAt: row.updatedAt.toISOString(),
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
   };
 }
 
-async function loadItems(ctx: Ctx, seriesId: string) {
-  const db = getDb();
-  const links = await db
-    .select()
-    .from(pastoralSeriesItems)
-    .where(
-      and(
-        eq(pastoralSeriesItems.churchId, ctx.churchId),
-        eq(pastoralSeriesItems.seriesId, seriesId),
-        isNull(pastoralSeriesItems.deletedAt),
-      ),
-    )
-    .orderBy(
-      asc(pastoralSeriesItems.dayNumber),
-      asc(pastoralSeriesItems.sortOrder),
-    );
-
-  if (links.length === 0) return [];
-
-  const contents = await db
-    .select()
-    .from(pastoralContents)
-    .where(
-      and(
-        eq(pastoralContents.churchId, ctx.churchId),
-        inArray(
-          pastoralContents.id,
-          links.map((l) => l.contentId),
-        ),
-        isNull(pastoralContents.deletedAt),
-      ),
-    );
-  const byId = new Map(contents.map((c) => [c.id, c]));
-
-  return links.map((l) => {
-    const c = byId.get(l.contentId);
-    return {
-      id: l.id,
-      contentId: l.contentId,
-      dayNumber: l.dayNumber,
-      sortOrder: l.sortOrder,
-      title: c?.title,
-      contentType: c?.contentType,
-      status: c?.status,
-    };
-  });
-}
-
-async function replaceItems(
+async function replaceItemsTwigga(
   ctx: Ctx,
-  seriesId: string,
+  series: SeriesDoc,
   items: NonNullable<CreateProgrammeBody['items']>,
 ) {
-  const db = getDb();
-  const contentIds = items.map((i) => i.contentId);
-  if (contentIds.length > 0) {
-    const rows = await db
-      .select({ id: pastoralContents.id })
-      .from(pastoralContents)
-      .where(
-        and(
-          eq(pastoralContents.churchId, ctx.churchId),
-          inArray(pastoralContents.id, contentIds),
-          isNull(pastoralContents.deletedAt),
-        ),
-      );
-    if (rows.length !== contentIds.length) {
+  const tw = await import('./leftovers-twigga');
+  for (const item of items) {
+    if (!(await tw.contentExistsTwigga(ctx, item.contentId))) {
       throw validationFailed(
         [{ field: 'items', code: 'invalid', message: 'Unknown content id.' }],
         'Invalid programme items',
       );
     }
   }
-
-  await db
-    .update(pastoralSeriesItems)
-    .set({
-      deletedAt: new Date(),
-      updatedBy: ctx.actor.userAccountId,
-      updatedAt: new Date(),
-    })
-    .where(
-      and(
-        eq(pastoralSeriesItems.churchId, ctx.churchId),
-        eq(pastoralSeriesItems.seriesId, seriesId),
-        isNull(pastoralSeriesItems.deletedAt),
-      ),
-    );
-
-  for (const [idx, item] of items.entries()) {
-    await db.insert(pastoralSeriesItems).values({
-      id: newId(),
-      churchId: ctx.churchId,
-      seriesId,
-      contentId: item.contentId,
-      dayNumber: item.dayNumber ?? idx + 1,
-      sortOrder: item.sortOrder ?? idx,
-      createdBy: ctx.actor.userAccountId,
-      updatedBy: ctx.actor.userAccountId,
-    });
-  }
+  series.items = items.map((item, idx) => ({
+    id: newId(),
+    contentId: item.contentId,
+    dayNumber: item.dayNumber ?? idx + 1,
+    sortOrder: item.sortOrder ?? idx,
+  }));
+  series.updatedAt = new Date().toISOString();
+  series.updatedBy = ctx.actor.userAccountId;
+  await tw.saveSeriesTwigga(series);
 }
 
 export async function listProgrammes(ctx: Ctx) {
   assertCanReadPastoralContent(ctx);
-  const db = getDb();
-  const rows = await db
-    .select()
-    .from(pastoralContentSeries)
-    .where(
-      and(
-        eq(pastoralContentSeries.churchId, ctx.churchId),
-        isNull(pastoralContentSeries.deletedAt),
-      ),
-    )
-    .orderBy(desc(pastoralContentSeries.updatedAt))
-    .limit(100);
-
-  const result = [];
-  for (const row of rows) {
-    const items = await loadItems(ctx, row.id);
-    result.push(mapSeries(row, items));
-  }
-  return result;
+  
+    const tw = await import('./leftovers-twigga');
+    const rows = (await tw.listSeriesTwigga(ctx)).slice(0, 100);
+    const result = [];
+    for (const row of rows) {
+      const items = await tw.hydrateSeriesItemsTwigga(ctx, row.items);
+      result.push(mapSeriesDoc(row, items));
+    }
+    return result;
 }
 
 export async function getProgramme(ctx: Ctx, id: string) {
   assertCanReadPastoralContent(ctx);
-  const db = getDb();
-  const [row] = await db
-    .select()
-    .from(pastoralContentSeries)
-    .where(
-      and(
-        eq(pastoralContentSeries.churchId, ctx.churchId),
-        eq(pastoralContentSeries.id, id),
-        isNull(pastoralContentSeries.deletedAt),
-      ),
-    )
-    .limit(1);
-  if (!row) throw notFound();
-  return mapSeries(row, await loadItems(ctx, id));
+  
+    const tw = await import('./leftovers-twigga');
+    const row = await tw.getSeriesTwigga(ctx, id);
+    if (!row) throw notFound();
+    return mapSeriesDoc(row, await tw.hydrateSeriesItemsTwigga(ctx, row.items));
 }
 
 export async function createProgramme(ctx: Ctx, body: CreateProgrammeBody) {
   assertCanWritePastoralContent(ctx);
-  const db = getDb();
-  const id = newId();
-  await db.insert(pastoralContentSeries).values({
-    id,
-    churchId: ctx.churchId,
-    title: body.title,
-    description: body.description ?? null,
-    contentType: 'devotional_programme',
-    coverMediaId: body.coverMediaId ?? null,
-    status: 'draft',
-    durationDays: body.durationDays ?? body.items?.length ?? null,
-    notifyOnPublish: body.notifyOnPublish ?? true,
-    createdBy: ctx.actor.userAccountId,
-    updatedBy: ctx.actor.userAccountId,
-  });
-  if (body.items?.length) {
-    await replaceItems(ctx, id, body.items);
-  }
-  return getProgramme(ctx, id);
+  
+    const tw = await import('./leftovers-twigga');
+    const id = newId();
+    const now = new Date().toISOString();
+    const doc: SeriesDoc = {
+      id,
+      churchId: ctx.churchId,
+      title: body.title,
+      description: body.description ?? null,
+      contentType: 'devotional_programme',
+      coverMediaId: body.coverMediaId ?? null,
+      status: 'draft',
+      durationDays: body.durationDays ?? body.items?.length ?? null,
+      notifyOnPublish: body.notifyOnPublish ?? true,
+      items: [],
+      createdAt: now,
+      updatedAt: now,
+      createdBy: ctx.actor.userAccountId,
+      updatedBy: ctx.actor.userAccountId,
+      deletedAt: null,
+    };
+    await tw.saveSeriesTwigga(doc);
+    if (body.items?.length) {
+      await replaceItemsTwigga(ctx, doc, body.items);
+    }
+    return getProgramme(ctx, id);
 }
 
 export async function updateProgramme(
@@ -298,252 +200,166 @@ export async function updateProgramme(
   body: UpdateProgrammeBody,
 ) {
   assertCanWritePastoralContent(ctx);
-  const db = getDb();
-  const [row] = await db
-    .select()
-    .from(pastoralContentSeries)
-    .where(
-      and(
-        eq(pastoralContentSeries.churchId, ctx.churchId),
-        eq(pastoralContentSeries.id, id),
-        isNull(pastoralContentSeries.deletedAt),
-      ),
-    )
-    .limit(1);
-  if (!row) throw notFound();
-  if (row.status === 'archived') {
-    throw conflict('Archived programmes cannot be edited.');
-  }
-
-  await db
-    .update(pastoralContentSeries)
-    .set({
-      title: body.title ?? row.title,
-      description:
-        body.description === undefined ? row.description : body.description,
-      durationDays:
-        body.durationDays === undefined ? row.durationDays : body.durationDays,
-      coverMediaId:
-        body.coverMediaId === undefined ? row.coverMediaId : body.coverMediaId,
-      notifyOnPublish: body.notifyOnPublish ?? row.notifyOnPublish,
-      updatedBy: ctx.actor.userAccountId,
-      updatedAt: new Date(),
-    })
-    .where(eq(pastoralContentSeries.id, id));
-
-  if (body.items) {
-    await replaceItems(ctx, id, body.items);
-  }
-  return getProgramme(ctx, id);
+  
+    const tw = await import('./leftovers-twigga');
+    const row = await tw.getSeriesTwigga(ctx, id);
+    if (!row) throw notFound();
+    if (row.status === 'archived') {
+      throw conflict('Archived programmes cannot be edited.');
+    }
+    row.title = body.title ?? row.title;
+    row.description =
+      body.description === undefined ? row.description : body.description;
+    row.durationDays =
+      body.durationDays === undefined ? row.durationDays : body.durationDays;
+    row.coverMediaId =
+      body.coverMediaId === undefined ? row.coverMediaId : body.coverMediaId;
+    row.notifyOnPublish = body.notifyOnPublish ?? row.notifyOnPublish;
+    row.updatedBy = ctx.actor.userAccountId;
+    row.updatedAt = new Date().toISOString();
+    await tw.saveSeriesTwigga(row);
+    if (body.items) {
+      await replaceItemsTwigga(ctx, row, body.items);
+    }
+    return getProgramme(ctx, id);
 }
 
 export async function publishProgramme(ctx: Ctx, id: string) {
   assertCanPublishPastoralContent(ctx);
-  const db = getDb();
-  const [row] = await db
-    .select()
-    .from(pastoralContentSeries)
-    .where(
-      and(
-        eq(pastoralContentSeries.churchId, ctx.churchId),
-        eq(pastoralContentSeries.id, id),
-        isNull(pastoralContentSeries.deletedAt),
-      ),
-    )
-    .limit(1);
-  if (!row) throw notFound();
-  const items = await loadItems(ctx, id);
-  if (items.length === 0) {
-    throw validationFailed(
-      [
-        {
-          field: 'items',
-          code: 'required',
-          message: 'Add at least one day before publishing.',
-        },
-      ],
-      'Programme has no items',
-    );
-  }
-  await db
-    .update(pastoralContentSeries)
-    .set({
-      status: 'published',
-      updatedBy: ctx.actor.userAccountId,
-      updatedAt: new Date(),
-    })
-    .where(eq(pastoralContentSeries.id, id));
-  return getProgramme(ctx, id);
+  
+    const tw = await import('./leftovers-twigga');
+    const row = await tw.getSeriesTwigga(ctx, id);
+    if (!row) throw notFound();
+    if (row.items.length === 0) {
+      throw validationFailed(
+        [
+          {
+            field: 'items',
+            code: 'required',
+            message: 'Add at least one day before publishing.',
+          },
+        ],
+        'Programme has no items',
+      );
+    }
+    row.status = 'published';
+    row.updatedBy = ctx.actor.userAccountId;
+    row.updatedAt = new Date().toISOString();
+    await tw.saveSeriesTwigga(row);
+    return getProgramme(ctx, id);
 }
 
 export async function archiveProgramme(ctx: Ctx, id: string) {
   assertCanPublishPastoralContent(ctx);
-  const db = getDb();
-  const [row] = await db
-    .select()
-    .from(pastoralContentSeries)
-    .where(
-      and(
-        eq(pastoralContentSeries.churchId, ctx.churchId),
-        eq(pastoralContentSeries.id, id),
-        isNull(pastoralContentSeries.deletedAt),
-      ),
-    )
-    .limit(1);
-  if (!row) throw notFound();
-  await db
-    .update(pastoralContentSeries)
-    .set({
-      status: 'archived',
-      updatedBy: ctx.actor.userAccountId,
-      updatedAt: new Date(),
-    })
-    .where(eq(pastoralContentSeries.id, id));
-  return getProgramme(ctx, id);
-}
-
-async function getEnrolment(ctx: Ctx, seriesId: string, personId: string) {
-  const db = getDb();
-  const [row] = await db
-    .select()
-    .from(memberProgrammeEnrolments)
-    .where(
-      and(
-        eq(memberProgrammeEnrolments.churchId, ctx.churchId),
-        eq(memberProgrammeEnrolments.seriesId, seriesId),
-        eq(memberProgrammeEnrolments.personId, personId),
-        isNull(memberProgrammeEnrolments.deletedAt),
-      ),
-    )
-    .limit(1);
-  if (!row) return null;
-  return {
-    status: row.status as PastoralEnrolmentStatus,
-    currentDayNumber: row.currentDayNumber,
-    completedDayNumbers: (row.completedDayNumbers as number[]) ?? [],
-    completedAt: row.completedAt?.toISOString() ?? null,
-    enrolledAt: row.enrolledAt.toISOString(),
-  };
+  
+    const tw = await import('./leftovers-twigga');
+    const row = await tw.getSeriesTwigga(ctx, id);
+    if (!row) throw notFound();
+    row.status = 'archived';
+    row.updatedBy = ctx.actor.userAccountId;
+    row.updatedAt = new Date().toISOString();
+    await tw.saveSeriesTwigga(row);
+    return getProgramme(ctx, id);
 }
 
 export async function listPublishedProgrammesForMember(ctx: Ctx) {
   const personId = requirePersonId(ctx);
-  const db = getDb();
-  const rows = await db
-    .select()
-    .from(pastoralContentSeries)
-    .where(
-      and(
-        eq(pastoralContentSeries.churchId, ctx.churchId),
-        eq(pastoralContentSeries.status, 'published'),
-        isNull(pastoralContentSeries.deletedAt),
-      ),
-    )
-    .orderBy(desc(pastoralContentSeries.updatedAt))
-    .limit(50);
-
-  const result = [];
-  for (const row of rows) {
-    const items = (await loadItems(ctx, row.id)).filter(
-      (i) => i.status === 'published',
-    );
-    if (items.length === 0) continue;
-    const enrolment = await getEnrolment(ctx, row.id, personId);
-    result.push(
-      mapSeries(
-        row,
-        items,
-        enrolment
-          ? {
-              status: enrolment.status,
-              currentDayNumber: enrolment.currentDayNumber,
-              completedDayNumbers: enrolment.completedDayNumbers,
-              completedAt: enrolment.completedAt,
-            }
-          : null,
-      ),
-    );
-  }
-  return result;
+  
+    const tw = await import('./leftovers-twigga');
+    const rows = (await tw.listSeriesTwigga(ctx))
+      .filter((r) => r.status === 'published')
+      .slice(0, 50);
+    const result = [];
+    for (const row of rows) {
+      const items = (await tw.hydrateSeriesItemsTwigga(ctx, row.items)).filter(
+        (i) => i.status === 'published',
+      );
+      if (items.length === 0) continue;
+      const enrolment = await tw.getEnrolmentTwigga(ctx, row.id, personId);
+      result.push(
+        mapSeriesDoc(
+          row,
+          items,
+          enrolment
+            ? {
+                status: enrolment.status,
+                currentDayNumber: enrolment.currentDayNumber,
+                completedDayNumbers: enrolment.completedDayNumbers,
+                completedAt: enrolment.completedAt,
+              }
+            : null,
+        ),
+      );
+    }
+    return result;
 }
 
 export async function getPublishedProgrammeForMember(ctx: Ctx, id: string) {
   const personId = requirePersonId(ctx);
-  const db = getDb();
-  const [row] = await db
-    .select()
-    .from(pastoralContentSeries)
-    .where(
-      and(
-        eq(pastoralContentSeries.churchId, ctx.churchId),
-        eq(pastoralContentSeries.id, id),
-        eq(pastoralContentSeries.status, 'published'),
-        isNull(pastoralContentSeries.deletedAt),
-      ),
-    )
-    .limit(1);
-  if (!row) throw notFound();
-  const items = (await loadItems(ctx, id)).filter(
-    (i) => i.status === 'published',
-  );
-  const enrolment = await getEnrolment(ctx, id, personId);
-  return mapSeries(
-    row,
-    items,
-    enrolment
-      ? {
-          status: enrolment.status,
-          currentDayNumber: enrolment.currentDayNumber,
-          completedDayNumbers: enrolment.completedDayNumbers,
-          completedAt: enrolment.completedAt,
-        }
-      : null,
-  );
+  
+    const tw = await import('./leftovers-twigga');
+    const row = await tw.getSeriesTwigga(ctx, id);
+    if (!row || row.status !== 'published') throw notFound();
+    const items = (await tw.hydrateSeriesItemsTwigga(ctx, row.items)).filter(
+      (i) => i.status === 'published',
+    );
+    const enrolment = await tw.getEnrolmentTwigga(ctx, id, personId);
+    return mapSeriesDoc(
+      row,
+      items,
+      enrolment
+        ? {
+            status: enrolment.status,
+            currentDayNumber: enrolment.currentDayNumber,
+            completedDayNumbers: enrolment.completedDayNumbers,
+            completedAt: enrolment.completedAt,
+          }
+        : null,
+    );
 }
 
 export async function enrolInProgramme(ctx: Ctx, seriesId: string) {
   const personId = requirePersonId(ctx);
   await getPublishedProgrammeForMember(ctx, seriesId);
-  const db = getDb();
-  const existing = await getEnrolment(ctx, seriesId, personId);
-  if (existing && existing.status !== 'withdrawn') {
-    return getPublishedProgrammeForMember(ctx, seriesId);
-  }
-
-  if (existing?.status === 'withdrawn') {
-    await db
-      .update(memberProgrammeEnrolments)
-      .set({
+  
+    const tw = await import('./leftovers-twigga');
+    const existing = await tw.getEnrolmentTwigga(ctx, seriesId, personId);
+    if (existing && existing.status !== 'withdrawn') {
+      return getPublishedProgrammeForMember(ctx, seriesId);
+    }
+    const now = new Date().toISOString();
+    if (existing?.status === 'withdrawn') {
+      await tw.saveEnrolmentTwigga(ctx, {
+        ...existing.fields,
+        id: existing.id,
         status: 'enrolled',
         currentDayNumber: 1,
         completedDayNumbers: [],
         completedAt: null,
-        enrolledAt: new Date(),
+        enrolledAt: now,
         deletedAt: null,
         updatedBy: ctx.actor.userAccountId,
-        updatedAt: new Date(),
-      })
-      .where(
-        and(
-          eq(memberProgrammeEnrolments.churchId, ctx.churchId),
-          eq(memberProgrammeEnrolments.personId, personId),
-          eq(memberProgrammeEnrolments.seriesId, seriesId),
-        ),
-      );
-  } else {
-    await db.insert(memberProgrammeEnrolments).values({
-      id: newId(),
-      churchId: ctx.churchId,
-      personId,
-      seriesId,
-      status: 'enrolled',
-      currentDayNumber: 1,
-      completedDayNumbers: [],
-      createdBy: ctx.actor.userAccountId,
-      updatedBy: ctx.actor.userAccountId,
-    });
-  }
-  return getPublishedProgrammeForMember(ctx, seriesId);
+        updatedAt: now,
+      });
+    } else {
+      await tw.saveEnrolmentTwigga(ctx, {
+        id: newId(),
+        churchId: ctx.churchId,
+        personId,
+        seriesId,
+        status: 'enrolled',
+        currentDayNumber: 1,
+        completedDayNumbers: [],
+        completedAt: null,
+        enrolledAt: now,
+        createdAt: now,
+        updatedAt: now,
+        createdBy: ctx.actor.userAccountId,
+        updatedBy: ctx.actor.userAccountId,
+        deletedAt: null,
+      });
+    }
+    return getPublishedProgrammeForMember(ctx, seriesId);
 }
 
 export async function completeProgrammeDay(
@@ -581,59 +397,49 @@ export async function completeProgrammeDay(
       .filter((d) => d > 0 && !completed.has(d))
       .sort((a, b) => a - b)[0] ?? body.dayNumber;
 
-  const db = getDb();
-  await db
-    .update(memberProgrammeEnrolments)
-    .set({
-      status: done ? 'completed' : 'in_progress',
-      currentDayNumber: done ? body.dayNumber : nextDay,
-      completedDayNumbers: completedList,
-      completedAt: done ? new Date() : null,
-      updatedBy: ctx.actor.userAccountId,
-      updatedAt: new Date(),
-    })
-    .where(
-      and(
-        eq(memberProgrammeEnrolments.churchId, ctx.churchId),
-        eq(memberProgrammeEnrolments.personId, personId),
-        eq(memberProgrammeEnrolments.seriesId, seriesId),
-        isNull(memberProgrammeEnrolments.deletedAt),
-      ),
-    );
-
-  // Best-effort: mark linked content complete in private library.
-  const item = programme.items.find((i) => i.dayNumber === body.dayNumber);
-  if (item) {
-    try {
-      const { upsertProgress } = await import('./member-library');
-      await upsertProgress(ctx, item.contentId, { status: 'completed' });
-    } catch {
-      /* ignore audience mismatches */
+  
+    const tw = await import('./leftovers-twigga');
+    const existing = await tw.getEnrolmentTwigga(ctx, seriesId, personId);
+    if (existing) {
+      const now = new Date().toISOString();
+      await tw.saveEnrolmentTwigga(ctx, {
+        ...existing.fields,
+        id: existing.id,
+        status: done ? 'completed' : 'in_progress',
+        currentDayNumber: done ? body.dayNumber : nextDay,
+        completedDayNumbers: completedList,
+        completedAt: done ? now : null,
+        updatedBy: ctx.actor.userAccountId,
+        updatedAt: now,
+      });
     }
-  }
-
-  return getPublishedProgrammeForMember(ctx, seriesId);
+    const item = programme.items.find((i) => i.dayNumber === body.dayNumber);
+    if (item) {
+      try {
+        const { upsertProgress } = await import('./member-library');
+        await upsertProgress(ctx, item.contentId, { status: 'completed' });
+      } catch {
+        /* ignore audience mismatches */
+      }
+    }
+    return getPublishedProgrammeForMember(ctx, seriesId);
 }
 
 export async function withdrawFromProgramme(ctx: Ctx, seriesId: string) {
   const personId = requirePersonId(ctx);
-  const db = getDb();
-  await db
-    .update(memberProgrammeEnrolments)
-    .set({
-      status: 'withdrawn',
-      updatedBy: ctx.actor.userAccountId,
-      updatedAt: new Date(),
-    })
-    .where(
-      and(
-        eq(memberProgrammeEnrolments.churchId, ctx.churchId),
-        eq(memberProgrammeEnrolments.personId, personId),
-        eq(memberProgrammeEnrolments.seriesId, seriesId),
-        isNull(memberProgrammeEnrolments.deletedAt),
-      ),
-    );
-  return getPublishedProgrammeForMember(ctx, seriesId);
+  
+    const tw = await import('./leftovers-twigga');
+    const existing = await tw.getEnrolmentTwigga(ctx, seriesId, personId);
+    if (existing) {
+      await tw.saveEnrolmentTwigga(ctx, {
+        ...existing.fields,
+        id: existing.id,
+        status: 'withdrawn',
+        updatedBy: ctx.actor.userAccountId,
+        updatedAt: new Date().toISOString(),
+      });
+    }
+    return getPublishedProgrammeForMember(ctx, seriesId);
 }
 
 /** Used by Spiritual Growth hub — published programmes as catalogue cards. */

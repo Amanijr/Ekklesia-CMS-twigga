@@ -527,6 +527,8 @@ export function versionRowsFromDoc(doc: PastoralContentDoc) {
 
 async function save(ctx: Ctx, doc: PastoralContentDoc): Promise<void> {
   await twiggaSetDocument(path(ctx.churchId), doc.id, { ...doc });
+  const { indexPastoralShareTwigga } = await import('./share-twigga');
+  await indexPastoralShareTwigga(ctx.churchId, doc.id, doc);
 }
 
 export async function getPastoralContentTwigga(

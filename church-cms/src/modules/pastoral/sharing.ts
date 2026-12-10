@@ -1,4 +1,3 @@
-import { and, count, eq, gt, isNull, sql } from 'drizzle-orm';
 import type { Ctx } from '@/platform/auth';
 import { getDb } from '@/platform/db/client';
 import { newId } from '@/platform/db/ids';
@@ -14,13 +13,8 @@ import {
   readLogoMediaId,
 } from '@/modules/churches/constants';
 import { getChurchById, getChurchSettings } from '@/modules/churches/repository';
-import { mediaAssets } from '@/modules/platform/db-schema';
 import { getMediaStorage } from '@/modules/media/storage';
 import { PASTORAL_SHARE_CHANNELS, type PastoralShareChannel } from './constants';
-import {
-  pastoralShareEvents,
-  pastoralShareRateLimits,
-} from './db-schema';
 import * as repo from './repository';
 import type { RecordPastoralShareEventBody } from './schemas';
 
@@ -111,28 +105,9 @@ type ShareOgRow = {
 async function loadShareOgRow(
   contentId: string,
 ): Promise<ShareOgRow | null> {
-  const db = getDb();
-  const result = await db.execute(
-    sql`select church_id as "churchId", church_name as "churchName", logo_media_id as "logoMediaId" from pastoral_share_og(${contentId}::uuid)`,
-  );
-  const list = (
-    Array.isArray(result)
-      ? result
-      : ((result as { rows?: unknown[] }).rows ?? [])
-  ) as Array<Record<string, unknown>>;
-  const row = list[0];
-  if (!row) return null;
-
-  const churchId = String(row.churchId ?? row.church_id ?? '');
-  const churchName = String(row.churchName ?? row.church_name ?? 'Church');
-  if (!churchId) return null;
-
-  const logoRaw = row.logoMediaId ?? row.logo_media_id;
-  return {
-    churchId,
-    churchName,
-    logoMediaId: logoRaw ? String(logoRaw) : null,
-  };
+  
+    const { loadShareOgRowTwigga } = await import('./share-twigga');
+    return loadShareOgRowTwigga(contentId);
 }
 
 export async function getPastoralShareOpenGraph(
@@ -168,38 +143,24 @@ export async function getPastoralShareOgImage(
   if (!row) return { kind: 'missing' };
   if (!row.logoMediaId) return { kind: 'fallback' };
 
-  return withTenantTx(row.churchId, async (tx) => {
-    const [asset] = await tx
-      .select({
-        storageKey: mediaAssets.storageKey,
-        contentType: mediaAssets.contentType,
-      })
-      .from(mediaAssets)
-      .where(
-        and(
-          eq(mediaAssets.id, row.logoMediaId!),
-          eq(mediaAssets.churchId, row.churchId),
-          isNull(mediaAssets.deletedAt),
-        ),
-      )
-      .limit(1);
-    if (!asset?.storageKey) return { kind: 'fallback' as const };
+  
+    const { getShareOgMediaTwigga } = await import('./share-twigga');
+    const asset = await getShareOgMediaTwigga(row.churchId, row.logoMediaId);
+    if (!asset?.storageKey) return { kind: 'fallback' };
     const contentType = (asset.contentType || '').toLowerCase();
-    // Defensive: only stream image/* logos (never post audio/video).
     if (contentType && !contentType.startsWith('image/')) {
-      return { kind: 'fallback' as const };
+      return { kind: 'fallback' };
     }
     try {
       const bytes = await getMediaStorage().get(asset.storageKey);
       return {
-        kind: 'logo' as const,
+        kind: 'logo',
         bytes,
         contentType: asset.contentType || 'image/png',
       };
     } catch {
-      return { kind: 'fallback' as const };
+      return { kind: 'fallback' };
     }
-  });
 }
 
 export type ShareLinkResolveResult =
@@ -256,28 +217,19 @@ async function assertShareRateAllowed(
   contentId: string,
 ): Promise<void> {
   const since = new Date(Date.now() - SHARE_RATE_WINDOW_MS);
-  await withTenantTx(ctx.churchId, async (tx) => {
-    const [row] = await tx
-      .select({ total: count() })
-      .from(pastoralShareRateLimits)
-      .where(
-        and(
-          eq(pastoralShareRateLimits.churchId, ctx.churchId),
-          eq(pastoralShareRateLimits.personId, personId),
-          eq(pastoralShareRateLimits.contentId, contentId),
-          gt(pastoralShareRateLimits.createdAt, since),
-        ),
-      );
-    if (Number(row?.total ?? 0) >= SHARE_RATE_MAX) {
+  
+    const share = await import('./share-twigga');
+    const total = await share.countRecentShareActionsTwigga(
+      ctx,
+      personId,
+      contentId,
+      since,
+    );
+    if (total >= SHARE_RATE_MAX) {
       throw rateLimited('Too many share actions. Try again later.');
     }
-    await tx.insert(pastoralShareRateLimits).values({
-      id: newId(),
-      churchId: ctx.churchId,
-      contentId,
-      personId,
-    });
-  });
+    await share.insertShareRateLimitTwigga(ctx, personId, contentId);
+    return;
 }
 
 export async function recordPastoralShareEvent(
@@ -314,14 +266,8 @@ export async function recordPastoralShareEvent(
   await assertShareRateAllowed(ctx, ctx.actor.personId, contentId);
 
   const id = newId();
-  await withTenantTx(ctx.churchId, async (tx) => {
-    await tx.insert(pastoralShareEvents).values({
-      id,
-      churchId: ctx.churchId,
-      contentId,
-      channel: body.channel,
-    });
-  });
+  const { insertShareEventTwigga } = await import('./share-twigga');
+    await insertShareEventTwigga(ctx, contentId, body.channel);
 
   const church = await getChurchById(db, ctx.churchId);
   const churchName = church?.name ?? 'Church';

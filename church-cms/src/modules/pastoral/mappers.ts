@@ -1,16 +1,75 @@
-import type {
-  pastoralContentAudiences,
-  pastoralContentMedia,
-  pastoralContentMinistryTags,
-  pastoralContentTranslations,
-  pastoralContents,
-} from './db-schema';
-
-type Content = typeof pastoralContents.$inferSelect;
-type Audience = typeof pastoralContentAudiences.$inferSelect;
-type MediaLink = typeof pastoralContentMedia.$inferSelect;
-type Translation = typeof pastoralContentTranslations.$inferSelect;
-type MinistryTag = typeof pastoralContentMinistryTags.$inferSelect;
+type Content = {
+  id: string;
+  contentType: string;
+  title: string;
+  summary: string | null;
+  body: string | null;
+  bodyFormat: string;
+  scriptureReferences: unknown;
+  reflectionQuestions: unknown;
+  prayerPoints: unknown;
+  verseText: string | null;
+  bibleTranslation: string | null;
+  speakerName: string | null;
+  sermonDate: string | null;
+  authorLabel: string | null;
+  estimatedReadMinutes: number | null;
+  durationSeconds: number | null;
+  coverMediaId: string | null;
+  textBackgroundId: string | null;
+  categoryId: string | null;
+  seriesId: string | null;
+  organisationalUnitId: string | null;
+  authoringUnitId: string | null;
+  eventId: string | null;
+  venueId: string | null;
+  editedAt: Date | null;
+  shareEnabled: boolean;
+  primaryLanguage: string;
+  sourceKind: string;
+  status: string;
+  showInHome: boolean;
+  showInSpiritualGrowth: boolean;
+  reactionsEnabled: boolean;
+  commentsEnabled: boolean;
+  repliesEnabled: boolean;
+  scheduledPublishAt: Date | null;
+  publishedAt: Date | null;
+  unpublishedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+};
+type Audience = {
+  id: string;
+  audienceType: string;
+  organisationalUnitId: string | null;
+};
+type MediaLink = {
+  id: string;
+  mediaAssetId: string | null;
+  role: string;
+  sortOrder: number;
+  altText: string | null;
+  aspect: string | null;
+  focalX: string | number | null;
+  focalY: string | number | null;
+  posterMediaAssetId: string | null;
+  externalProvider: string | null;
+  externalUrl: string | null;
+  externalId: string | null;
+};
+type Translation = {
+  language: string;
+  title: string;
+  summary: string | null;
+  body: string | null;
+  verseText: string | null;
+  prayerPoints: unknown;
+  reflectionQuestions: unknown;
+};
+type MinistryTag = {
+  organisationalUnitId: string;
+};
 
 export function toPastoralContentResponse(
   row: Content,

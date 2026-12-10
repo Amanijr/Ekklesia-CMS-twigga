@@ -1,11 +1,9 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { and, desc, eq } from 'drizzle-orm';
 import type { Ctx } from '@/platform/auth';
 import { getDb } from '@/platform/db/client';
 import { newId } from '@/platform/db/ids';
 import { writeAudit } from '@/platform/audit';
 import { forbidden, notFound, validationFailed } from '@/platform/errors';
-import { pastoralPreviewTokens } from './db-schema';
 import { assertCanReadPastoralContent, assertCanWritePastoralContent } from './policies';
 import * as repo from './repository';
 import { getPastoralPreviewDto } from './preview-dto';
@@ -70,14 +68,17 @@ export async function createPastoralPreviewLink(ctx: Ctx, contentId: string) {
   const id = newId();
   const expiresAt = new Date(Date.now() + PREVIEW_TTL_MS);
 
-  await db.insert(pastoralPreviewTokens).values({
-    id,
-    churchId: ctx.churchId,
-    contentId,
-    tokenHash,
-    expiresAt,
-    createdBy: ctx.actor.userAccountId,
-  });
+  const { savePreviewTokenTwigga } = await import('./leftovers-twigga');
+    await savePreviewTokenTwigga(ctx, {
+      id,
+      churchId: ctx.churchId,
+      contentId,
+      tokenHash,
+      expiresAt: expiresAt.toISOString(),
+      revokedAt: null,
+      createdAt: new Date().toISOString(),
+      createdBy: ctx.actor.userAccountId,
+    });
 
   await writeAudit(db, ctx, {
     action: 'pastoral.preview_link.created',
@@ -99,59 +100,55 @@ export async function listPastoralPreviewLinks(ctx: Ctx, contentId: string) {
   const row = await repo.getPastoralContent(db, ctx, contentId);
   if (!row) throw notFound();
 
-  const links = await db
-    .select({
-      id: pastoralPreviewTokens.id,
-      expiresAt: pastoralPreviewTokens.expiresAt,
-      revokedAt: pastoralPreviewTokens.revokedAt,
-      createdAt: pastoralPreviewTokens.createdAt,
-    })
-    .from(pastoralPreviewTokens)
-    .where(
-      and(
-        eq(pastoralPreviewTokens.churchId, ctx.churchId),
-        eq(pastoralPreviewTokens.contentId, contentId),
-      ),
-    )
-    .orderBy(desc(pastoralPreviewTokens.createdAt))
-    .limit(20);
-
   const now = new Date();
+  const { listPreviewTokensTwigga } = await import('./leftovers-twigga');
+  const links = await listPreviewTokensTwigga(ctx, contentId);
   return {
-    data: links.map((l) => ({
-      id: l.id,
-      expiresAt: l.expiresAt.toISOString(),
-      revokedAt: l.revokedAt?.toISOString() ?? null,
-      createdAt: l.createdAt.toISOString(),
-      active:
-        !l.revokedAt && !isPreviewTokenExpired(l.expiresAt, now),
-    })),
+    data: links.map((l) => {
+      const expiresAt = new Date(String(l.expiresAt));
+      const revokedAt = l.revokedAt ? new Date(String(l.revokedAt)) : null;
+      return {
+        id: String(l.id),
+        expiresAt: expiresAt.toISOString(),
+        revokedAt: revokedAt?.toISOString() ?? null,
+        createdAt: new Date(String(l.createdAt)).toISOString(),
+        active: !revokedAt && !isPreviewTokenExpired(expiresAt, now),
+      };
+    }),
   };
 }
 
 export async function revokePastoralPreviewLink(ctx: Ctx, linkId: string) {
   assertCanWritePastoralContent(ctx);
   const db = getDb();
-  const [existing] = await db
-    .select()
-    .from(pastoralPreviewTokens)
-    .where(
-      and(
-        eq(pastoralPreviewTokens.id, linkId),
-        eq(pastoralPreviewTokens.churchId, ctx.churchId),
-      ),
-    )
-    .limit(1);
+  let existing:
+    | { id: string; contentId: string; revokedAt: Date | null }
+    | undefined;
+  const { getPreviewTokenTwigga } = await import('./leftovers-twigga');
+    const found = await getPreviewTokenTwigga(ctx, linkId);
+    if (found) {
+      existing = {
+        id: String(found.id ?? linkId),
+        contentId: String(found.contentId),
+        revokedAt: found.revokedAt ? new Date(String(found.revokedAt)) : null,
+      };
+    }
   if (!existing) throw notFound();
   if (existing.revokedAt) {
     return { id: existing.id, revokedAt: existing.revokedAt.toISOString() };
   }
 
   const revokedAt = new Date();
-  await db
-    .update(pastoralPreviewTokens)
-    .set({ revokedAt })
-    .where(eq(pastoralPreviewTokens.id, linkId));
+  const { getPreviewTokenTwigga: getPreviewTokenForRevoke, savePreviewTokenTwigga } = await import(
+      './leftovers-twigga'
+    );
+    const current = await getPreviewTokenForRevoke(ctx, linkId);
+    if (current) {
+      await savePreviewTokenTwigga(ctx, {
+        ...current,
+        revokedAt: revokedAt.toISOString(),
+      });
+    }
 
   await writeAudit(db, ctx, {
     action: 'pastoral.preview_link.revoked',
@@ -184,11 +181,28 @@ export async function resolvePastoralPreviewToken(
 
   const tokenHash = hashPreviewToken(token);
   const db = getDb();
-  const [row] = await db
-    .select()
-    .from(pastoralPreviewTokens)
-    .where(eq(pastoralPreviewTokens.tokenHash, tokenHash))
-    .limit(1);
+  let row:
+    | {
+        id: string;
+        churchId: string;
+        contentId: string;
+        revokedAt: Date | null;
+        expiresAt: Date;
+        tokenHash: string;
+      }
+    | undefined;
+  const { findPreviewTokenByHashTwigga } = await import('./leftovers-twigga');
+    const found = await findPreviewTokenByHashTwigga(tokenHash);
+    if (found) {
+      row = {
+        id: String(found.id),
+        churchId: String(found.churchId),
+        contentId: String(found.contentId),
+        revokedAt: found.revokedAt ? new Date(String(found.revokedAt)) : null,
+        expiresAt: new Date(String(found.expiresAt)),
+        tokenHash: String(found.tokenHash),
+      };
+    }
 
   const access = evaluatePreviewTokenAccess({
     row: row

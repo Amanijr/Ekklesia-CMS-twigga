@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { resetEnvCache } from '../../../platform/config/env.ts';
 import { UPLOAD_CHUNK_BYTES } from '../upload-sessions.ts';
 import {
   assembleUploadChunks,
@@ -39,6 +40,9 @@ describe('upload session local store', () => {
   it('writes chunks idempotently and assembles in index order', async () => {
     const tmp = await mkdtemp(path.join(os.tmpdir(), 'ek-up-'));
     const prev = process.cwd();
+    const prevStorage = process.env.STORAGE_PROVIDER;
+    process.env.STORAGE_PROVIDER = 'local';
+    resetEnvCache();
     const churchId = '11111111-1111-1111-1111-111111111111';
     const sessionId = '22222222-2222-2222-2222-222222222222';
     try {
@@ -59,6 +63,9 @@ describe('upload session local store', () => {
       await deleteUploadSessionFiles(churchId, sessionId);
     } finally {
       process.chdir(prev);
+      if (prevStorage === undefined) delete process.env.STORAGE_PROVIDER;
+      else process.env.STORAGE_PROVIDER = prevStorage;
+      resetEnvCache();
       await rm(tmp, { recursive: true, force: true });
     }
   });

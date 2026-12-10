@@ -1,5 +1,3 @@
-import { and, asc, count, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
-import { alias } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
 import type { Ctx } from '@/platform/auth';
 import { getDb } from '@/platform/db/client';
@@ -11,7 +9,6 @@ import {
   rateLimited,
   validationFailed,
 } from '@/platform/errors';
-import { people } from '@/modules/people/db-schema';
 import {
   PASTORAL_REACTION_CODES,
   PASTORAL_REPORT_STATUSES,
@@ -19,12 +16,6 @@ import {
   type PastoralReactionCode,
   type PastoralReportStatus,
 } from './constants';
-import {
-  pastoralContentCommentReports,
-  pastoralContentComments,
-  pastoralContentReactions,
-  pastoralContents,
-} from './db-schema';
 import { assertCanModeratePastoralContent } from './policies';
 import * as repo from './repository';
 
@@ -106,8 +97,21 @@ async function assertPublishedVisible(ctx: Ctx, contentId: string) {
   return row;
 }
 
+type CommentRow = {
+  id: string;
+  contentId: string;
+  personId: string;
+  parentId: string | null;
+  body: string;
+  status: string;
+  moderatedAt: Date | null;
+  moderationNote: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
 function mapComment(
-  row: typeof pastoralContentComments.$inferSelect,
+  row: CommentRow,
   displayName: string | null,
   viewerPersonId: string,
   opts?: { includeModeration?: boolean },
@@ -135,85 +139,65 @@ function mapComment(
 export async function getContentEngagement(ctx: Ctx, contentId: string) {
   const personId = requirePersonId(ctx);
   const content = await assertPublishedVisible(ctx, contentId);
-  const db = getDb();
-
-  const reactionRows = content.reactionsEnabled
-    ? await db
-        .select({
-          reactionCode: pastoralContentReactions.reactionCode,
-          total: count(),
-        })
-        .from(pastoralContentReactions)
-        .where(
-          and(
-            eq(pastoralContentReactions.churchId, ctx.churchId),
-            eq(pastoralContentReactions.contentId, contentId),
-            isNull(pastoralContentReactions.deletedAt),
-          ),
-        )
-        .groupBy(pastoralContentReactions.reactionCode)
-    : [];
-
-  const [mine] = content.reactionsEnabled
-    ? await db
-        .select()
-        .from(pastoralContentReactions)
-        .where(
-          and(
-            eq(pastoralContentReactions.churchId, ctx.churchId),
-            eq(pastoralContentReactions.contentId, contentId),
-            eq(pastoralContentReactions.personId, personId),
-            isNull(pastoralContentReactions.deletedAt),
-          ),
-        )
-        .limit(1)
-    : [];
-
+  const tw = await import('./leftovers-twigga');
   const counts = Object.fromEntries(
     PASTORAL_REACTION_CODES.map((code) => [code, 0]),
   ) as Record<PastoralReactionCode, number>;
-  for (const row of reactionRows) {
-    if ((PASTORAL_REACTION_CODES as readonly string[]).includes(row.reactionCode)) {
-      counts[row.reactionCode as PastoralReactionCode] = Number(row.total);
+  let mine: string | null = null;
+  if (content.reactionsEnabled) {
+    const reactions = await tw.listReactionsTwigga(ctx, contentId);
+    for (const row of reactions) {
+      const code = String(row.reactionCode);
+      if ((PASTORAL_REACTION_CODES as readonly string[]).includes(code)) {
+        counts[code as PastoralReactionCode] += 1;
+      }
+      if (String(row.personId) === personId) mine = code;
     }
   }
-
   let comments: ReturnType<typeof mapComment>[] = [];
   if (content.commentsEnabled) {
-    const commentRows = await db
-      .select({
-        comment: pastoralContentComments,
-        displayName: people.displayName,
-      })
-      .from(pastoralContentComments)
-      .leftJoin(people, eq(people.id, pastoralContentComments.personId))
-      .where(
-        and(
-          eq(pastoralContentComments.churchId, ctx.churchId),
-          eq(pastoralContentComments.contentId, contentId),
-          isNull(pastoralContentComments.deletedAt),
-          inArray(pastoralContentComments.status, ['visible', 'hidden']),
-        ),
-      )
-      .orderBy(asc(pastoralContentComments.createdAt))
-      .limit(200);
-
-    comments = commentRows
+    const rows = await tw.listCommentsTwigga(ctx, contentId);
+    const visible = rows
+      .filter((r) => !r.deletedAt)
+      .filter((r) => r.status === 'visible' || r.status === 'hidden')
       .filter((r) => {
-        if (r.comment.status === 'visible') return true;
-        // Author can still see their own hidden comment.
-        return r.comment.personId === personId;
+        if (r.status === 'visible') return true;
+        return String(r.personId) === personId;
       })
       .filter((r) => {
-        if (!r.comment.parentId) return true;
-        if (!content.repliesEnabled && r.comment.personId !== personId) {
+        if (!r.parentId) return true;
+        if (!content.repliesEnabled && String(r.personId) !== personId) {
           return false;
         }
         return true;
       })
-      .map((r) => mapComment(r.comment, r.displayName, personId));
+      .slice(0, 200);
+    comments = [];
+    for (const row of visible) {
+      const displayName = await tw.displayNameTwigga(ctx, String(row.personId));
+      comments.push(
+        mapComment(
+          {
+            id: String(row.id),
+            contentId,
+            personId: String(row.personId),
+            parentId: typeof row.parentId === 'string' ? row.parentId : null,
+            body: String(row.body ?? ''),
+            status: String(row.status ?? 'visible'),
+            moderatedAt: row.moderatedAt
+              ? new Date(String(row.moderatedAt))
+              : null,
+            moderationNote:
+              typeof row.moderationNote === 'string' ? row.moderationNote : null,
+            createdAt: new Date(String(row.createdAt)),
+            updatedAt: new Date(String(row.updatedAt)),
+          },
+          displayName,
+          personId,
+        ),
+      );
+    }
   }
-
   return {
     reactionsEnabled: content.reactionsEnabled,
     commentsEnabled: content.commentsEnabled,
@@ -221,7 +205,7 @@ export async function getContentEngagement(ctx: Ctx, contentId: string) {
     shareEnabled: content.shareEnabled,
     reactions: {
       counts,
-      mine: (mine?.reactionCode as PastoralReactionCode | undefined) ?? null,
+      mine: (mine as PastoralReactionCode | null) ?? null,
     },
     comments,
   };
@@ -231,34 +215,13 @@ export type ReactionResponseView = 'summary' | 'full';
 
 async function reactionSummary(ctx: Ctx, contentId: string) {
   const personId = requirePersonId(ctx);
-  const db = getDb();
-  const [[totalRow], [mine]] = await Promise.all([
-    db
-      .select({ total: count() })
-      .from(pastoralContentReactions)
-      .where(
-        and(
-          eq(pastoralContentReactions.churchId, ctx.churchId),
-          eq(pastoralContentReactions.contentId, contentId),
-          isNull(pastoralContentReactions.deletedAt),
-        ),
-      ),
-    db
-      .select({ reactionCode: pastoralContentReactions.reactionCode })
-      .from(pastoralContentReactions)
-      .where(
-        and(
-          eq(pastoralContentReactions.churchId, ctx.churchId),
-          eq(pastoralContentReactions.contentId, contentId),
-          eq(pastoralContentReactions.personId, personId),
-          isNull(pastoralContentReactions.deletedAt),
-        ),
-      )
-      .limit(1),
-  ]);
+  const tw = await import('./leftovers-twigga');
+  const reactions = await tw.listReactionsTwigga(ctx, contentId);
+  const mine = reactions.find((r) => String(r.personId) === personId);
   return {
-    reactionTotal: Number(totalRow?.total ?? 0),
-    myReaction: (mine?.reactionCode as PastoralReactionCode | undefined) ?? null,
+    reactionTotal: reactions.length,
+    myReaction:
+      (mine?.reactionCode as PastoralReactionCode | undefined) ?? null,
   };
 }
 
@@ -282,44 +245,27 @@ export async function setReaction(
       'Reactions disabled',
     );
   }
-  const db = getDb();
-  const [existing] = await db
-    .select()
-    .from(pastoralContentReactions)
-    .where(
-      and(
-        eq(pastoralContentReactions.churchId, ctx.churchId),
-        eq(pastoralContentReactions.contentId, contentId),
-        eq(pastoralContentReactions.personId, personId),
-      ),
-    )
-    .limit(1);
-
-  if (existing) {
-    await db
-      .update(pastoralContentReactions)
-      .set({
-        reactionCode: body.reactionCode,
-        deletedAt: null,
-        updatedBy: ctx.actor.userAccountId,
-        updatedAt: new Date(),
-      })
-      .where(eq(pastoralContentReactions.id, existing.id));
-  } else {
-    await db.insert(pastoralContentReactions).values({
-      id: newId(),
+  
+    const tw = await import('./leftovers-twigga');
+    const existing = await tw.findReactionTwigga(ctx, contentId, personId);
+    const now = new Date().toISOString();
+    await tw.saveReactionTwigga(ctx, {
+      ...(existing ?? {}),
+      id: existing ? String(existing.id) : `${contentId}_${personId}`,
       churchId: ctx.churchId,
       contentId,
       personId,
       reactionCode: body.reactionCode,
-      createdBy: ctx.actor.userAccountId,
+      deletedAt: null,
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+      createdBy: existing?.createdBy ?? ctx.actor.userAccountId,
       updatedBy: ctx.actor.userAccountId,
     });
-  }
-  if (opts.view === 'summary') {
-    return reactionSummary(ctx, contentId);
-  }
-  return getContentEngagement(ctx, contentId);
+    if (opts.view === 'summary') {
+      return reactionSummary(ctx, contentId);
+    }
+    return getContentEngagement(ctx, contentId);
 }
 
 export async function clearReaction(
@@ -329,26 +275,21 @@ export async function clearReaction(
 ) {
   const personId = requirePersonId(ctx);
   await assertPublishedVisible(ctx, contentId);
-  const db = getDb();
-  await db
-    .update(pastoralContentReactions)
-    .set({
-      deletedAt: new Date(),
-      updatedBy: ctx.actor.userAccountId,
-      updatedAt: new Date(),
-    })
-    .where(
-      and(
-        eq(pastoralContentReactions.churchId, ctx.churchId),
-        eq(pastoralContentReactions.contentId, contentId),
-        eq(pastoralContentReactions.personId, personId),
-        isNull(pastoralContentReactions.deletedAt),
-      ),
-    );
-  if (opts.view === 'summary') {
-    return reactionSummary(ctx, contentId);
-  }
-  return getContentEngagement(ctx, contentId);
+  
+    const tw = await import('./leftovers-twigga');
+    const existing = await tw.findReactionTwigga(ctx, contentId, personId);
+    if (existing && !existing.deletedAt) {
+      await tw.saveReactionTwigga(ctx, {
+        ...existing,
+        deletedAt: new Date().toISOString(),
+        updatedBy: ctx.actor.userAccountId,
+        updatedAt: new Date().toISOString(),
+      });
+    }
+    if (opts.view === 'summary') {
+      return reactionSummary(ctx, contentId);
+    }
+    return getContentEngagement(ctx, contentId);
 }
 
 export async function createComment(
@@ -383,65 +324,59 @@ export async function createComment(
     );
   }
 
-  const db = getDb();
-
-  if (body.parentId) {
-    const [parent] = await db
-      .select()
-      .from(pastoralContentComments)
-      .where(
-        and(
-          eq(pastoralContentComments.churchId, ctx.churchId),
-          eq(pastoralContentComments.id, body.parentId),
-          eq(pastoralContentComments.contentId, contentId),
-          isNull(pastoralContentComments.deletedAt),
-        ),
-      )
-      .limit(1);
-    if (!parent || parent.status === 'removed') throw notFound();
-    if (parent.parentId) {
-      throw validationFailed(
-        [
-          {
-            field: 'parentId',
-            code: 'too_deep',
-            message: 'Only one reply level is allowed.',
-          },
-        ],
-        'Nested replies not allowed',
-      );
+  
+    const tw = await import('./leftovers-twigga');
+    if (body.parentId) {
+      const parent = await tw.getCommentTwigga(ctx, body.parentId);
+      if (
+        !parent ||
+        parent.deletedAt ||
+        String(parent.contentId) !== contentId ||
+        parent.status === 'removed'
+      ) {
+        throw notFound();
+      }
+      if (parent.parentId) {
+        throw validationFailed(
+          [
+            {
+              field: 'parentId',
+              code: 'too_deep',
+              message: 'Only one reply level is allowed.',
+            },
+          ],
+          'Nested replies not allowed',
+        );
+      }
     }
-  }
-
-  const [{ total }] = await db
-    .select({ total: count() })
-    .from(pastoralContentComments)
-    .where(
-      and(
-        eq(pastoralContentComments.churchId, ctx.churchId),
-        eq(pastoralContentComments.contentId, contentId),
-        eq(pastoralContentComments.personId, personId),
-        isNull(pastoralContentComments.deletedAt),
-        sql`${pastoralContentComments.createdAt} > now() - interval '1 day'`,
-      ),
+    const since = Date.now() - 24 * 60 * 60 * 1000;
+    const mine = (await tw.listCommentsTwigga(ctx, contentId)).filter(
+      (c) =>
+        !c.deletedAt &&
+        String(c.personId) === personId &&
+        new Date(String(c.createdAt)).getTime() > since,
     );
-  if (Number(total) >= MAX_COMMENTS_PER_CONTENT) {
-    throw rateLimited('Daily comment limit reached for this content.');
-  }
-
-  await db.insert(pastoralContentComments).values({
-    id: newId(),
-    churchId: ctx.churchId,
-    contentId,
-    personId,
-    parentId: body.parentId ?? null,
-    body: body.body,
-    status: 'visible',
-    createdBy: ctx.actor.userAccountId,
-    updatedBy: ctx.actor.userAccountId,
-  });
-
-  return getContentEngagement(ctx, contentId);
+    if (mine.length >= MAX_COMMENTS_PER_CONTENT) {
+      throw rateLimited('Daily comment limit reached for this content.');
+    }
+    const now = new Date().toISOString();
+    await tw.saveCommentTwigga(ctx, {
+      id: newId(),
+      churchId: ctx.churchId,
+      contentId,
+      personId,
+      parentId: body.parentId ?? null,
+      body: body.body,
+      status: 'visible',
+      moderatedAt: null,
+      moderationNote: null,
+      createdAt: now,
+      updatedAt: now,
+      createdBy: ctx.actor.userAccountId,
+      updatedBy: ctx.actor.userAccountId,
+      deletedAt: null,
+    });
+    return getContentEngagement(ctx, contentId);
 }
 
 export async function updateOwnComment(
@@ -452,35 +387,23 @@ export async function updateOwnComment(
 ) {
   const personId = requirePersonId(ctx);
   await assertPublishedVisible(ctx, contentId);
-  const db = getDb();
-  const [row] = await db
-    .select()
-    .from(pastoralContentComments)
-    .where(
-      and(
-        eq(pastoralContentComments.churchId, ctx.churchId),
-        eq(pastoralContentComments.contentId, contentId),
-        eq(pastoralContentComments.id, commentId),
-        isNull(pastoralContentComments.deletedAt),
-      ),
-    )
-    .limit(1);
-  if (!row) throw notFound();
-  if (row.personId !== personId) throw forbidden();
-  if (row.status !== 'visible') {
-    throw conflict('Only visible comments can be edited.');
-  }
-
-  await db
-    .update(pastoralContentComments)
-    .set({
+  
+    const tw = await import('./leftovers-twigga');
+    const row = await tw.getCommentTwigga(ctx, commentId);
+    if (!row || row.deletedAt || String(row.contentId) !== contentId) {
+      throw notFound();
+    }
+    if (String(row.personId) !== personId) throw forbidden();
+    if (row.status !== 'visible') {
+      throw conflict('Only visible comments can be edited.');
+    }
+    await tw.saveCommentTwigga(ctx, {
+      ...row,
       body: body.body,
       updatedBy: ctx.actor.userAccountId,
-      updatedAt: new Date(),
-    })
-    .where(eq(pastoralContentComments.id, commentId));
-
-  return getContentEngagement(ctx, contentId);
+      updatedAt: new Date().toISOString(),
+    });
+    return getContentEngagement(ctx, contentId);
 }
 
 export async function deleteOwnComment(
@@ -490,33 +413,21 @@ export async function deleteOwnComment(
 ) {
   const personId = requirePersonId(ctx);
   await assertPublishedVisible(ctx, contentId);
-  const db = getDb();
-  const [row] = await db
-    .select()
-    .from(pastoralContentComments)
-    .where(
-      and(
-        eq(pastoralContentComments.churchId, ctx.churchId),
-        eq(pastoralContentComments.contentId, contentId),
-        eq(pastoralContentComments.id, commentId),
-        isNull(pastoralContentComments.deletedAt),
-      ),
-    )
-    .limit(1);
-  if (!row) throw notFound();
-  if (row.personId !== personId) throw forbidden();
-
-  await db
-    .update(pastoralContentComments)
-    .set({
-      deletedAt: new Date(),
+  
+    const tw = await import('./leftovers-twigga');
+    const row = await tw.getCommentTwigga(ctx, commentId);
+    if (!row || row.deletedAt || String(row.contentId) !== contentId) {
+      throw notFound();
+    }
+    if (String(row.personId) !== personId) throw forbidden();
+    await tw.saveCommentTwigga(ctx, {
+      ...row,
+      deletedAt: new Date().toISOString(),
       status: 'removed',
       updatedBy: ctx.actor.userAccountId,
-      updatedAt: new Date(),
-    })
-    .where(eq(pastoralContentComments.id, commentId));
-
-  return getContentEngagement(ctx, contentId);
+      updatedAt: new Date().toISOString(),
+    });
+    return getContentEngagement(ctx, contentId);
 }
 
 export async function reportComment(
@@ -527,21 +438,17 @@ export async function reportComment(
 ) {
   const personId = requirePersonId(ctx);
   await assertPublishedVisible(ctx, contentId);
-  const db = getDb();
-  const [comment] = await db
-    .select()
-    .from(pastoralContentComments)
-    .where(
-      and(
-        eq(pastoralContentComments.churchId, ctx.churchId),
-        eq(pastoralContentComments.contentId, contentId),
-        eq(pastoralContentComments.id, commentId),
-        isNull(pastoralContentComments.deletedAt),
-      ),
-    )
-    .limit(1);
-  if (!comment || comment.status === 'removed') throw notFound();
-  if (comment.personId === personId) {
+  const tw = await import('./leftovers-twigga');
+  const comment = await tw.getCommentTwigga(ctx, commentId);
+  if (
+    !comment ||
+    comment.deletedAt ||
+    String(comment.contentId) !== contentId ||
+    comment.status === 'removed'
+  ) {
+    throw notFound();
+  }
+  if (String(comment.personId) === personId) {
     throw validationFailed(
       [
         {
@@ -553,50 +460,42 @@ export async function reportComment(
       'Cannot report own comment',
     );
   }
-
-  const [existing] = await db
-    .select()
-    .from(pastoralContentCommentReports)
-    .where(
-      and(
-        eq(pastoralContentCommentReports.churchId, ctx.churchId),
-        eq(pastoralContentCommentReports.commentId, commentId),
-        eq(pastoralContentCommentReports.reporterPersonId, personId),
-      ),
-    )
-    .limit(1);
-
+  const existing = (await tw.listReportsTwigga(ctx)).find(
+    (r) =>
+      String(r.commentId) === commentId &&
+      String(r.reporterPersonId) === personId,
+  );
   if (existing && existing.status === 'open') {
     throw conflict('You already reported this comment.');
   }
-
+  const now = new Date().toISOString();
   if (existing) {
-    await db
-      .update(pastoralContentCommentReports)
-      .set({
-        reason: body.reason,
-        status: 'open',
-        resolvedBy: null,
-        resolvedAt: null,
-        resolutionNote: null,
-        deletedAt: null,
-        updatedBy: ctx.actor.userAccountId,
-        updatedAt: new Date(),
-      })
-      .where(eq(pastoralContentCommentReports.id, existing.id));
+    await tw.saveReportTwigga(ctx, {
+      ...existing,
+      reason: body.reason,
+      status: 'open',
+      resolvedBy: null,
+      resolvedAt: null,
+      resolutionNote: null,
+      deletedAt: null,
+      updatedBy: ctx.actor.userAccountId,
+      updatedAt: now,
+    });
   } else {
-    await db.insert(pastoralContentCommentReports).values({
+    await tw.saveReportTwigga(ctx, {
       id: newId(),
       churchId: ctx.churchId,
       commentId,
       reporterPersonId: personId,
       reason: body.reason,
       status: 'open',
+      createdAt: now,
+      updatedAt: now,
       createdBy: ctx.actor.userAccountId,
       updatedBy: ctx.actor.userAccountId,
+      deletedAt: null,
     });
   }
-
   return { reported: true };
 }
 
@@ -606,37 +505,24 @@ async function applyCommentModeration(
   action: 'hide' | 'restore' | 'remove',
   note?: string,
 ) {
-  const db = getDb();
-  const [row] = await db
-    .select()
-    .from(pastoralContentComments)
-    .where(
-      and(
-        eq(pastoralContentComments.churchId, ctx.churchId),
-        eq(pastoralContentComments.id, commentId),
-        isNull(pastoralContentComments.deletedAt),
-      ),
-    )
-    .limit(1);
-  if (!row) throw notFound();
-
-  const nextStatus: PastoralCommentStatus =
-    action === 'hide' ? 'hidden' : action === 'restore' ? 'visible' : 'removed';
-
-  await db
-    .update(pastoralContentComments)
-    .set({
+  
+    const tw = await import('./leftovers-twigga');
+    const row = await tw.getCommentTwigga(ctx, commentId);
+    if (!row || row.deletedAt) throw notFound();
+    const nextStatus: PastoralCommentStatus =
+      action === 'hide' ? 'hidden' : action === 'restore' ? 'visible' : 'removed';
+    const now = new Date().toISOString();
+    await tw.saveCommentTwigga(ctx, {
+      ...row,
       status: nextStatus,
       moderatedBy: ctx.actor.userAccountId,
-      moderatedAt: new Date(),
+      moderatedAt: now,
       moderationNote: note?.trim() || null,
       updatedBy: ctx.actor.userAccountId,
-      updatedAt: new Date(),
-      ...(action === 'remove' ? { deletedAt: new Date() } : {}),
-    })
-    .where(eq(pastoralContentComments.id, commentId));
-
-  return row;
+      updatedAt: now,
+      ...(action === 'remove' ? { deletedAt: now } : {}),
+    });
+    return row;
 }
 
 export async function moderateComment(
@@ -651,63 +537,55 @@ export async function moderateComment(
 
 export async function listModerationQueue(ctx: Ctx, query: ListReportsQuery) {
   assertCanModeratePastoralContent(ctx);
-  const db = getDb();
-  const reporter = alias(people, 'report_reporter');
-  const author = alias(people, 'comment_author');
-
-  const rows = await db
-    .select({
-      report: pastoralContentCommentReports,
-      comment: pastoralContentComments,
-      reporterName: reporter.displayName,
-      authorName: author.displayName,
-      contentTitle: pastoralContents.title,
-    })
-    .from(pastoralContentCommentReports)
-    .innerJoin(
-      pastoralContentComments,
-      eq(pastoralContentComments.id, pastoralContentCommentReports.commentId),
-    )
-    .innerJoin(
-      pastoralContents,
-      eq(pastoralContents.id, pastoralContentComments.contentId),
-    )
-    .leftJoin(
-      reporter,
-      eq(reporter.id, pastoralContentCommentReports.reporterPersonId),
-    )
-    .leftJoin(author, eq(author.id, pastoralContentComments.personId))
-    .where(
-      and(
-        eq(pastoralContentCommentReports.churchId, ctx.churchId),
-        eq(pastoralContentCommentReports.status, query.status),
-        isNull(pastoralContentCommentReports.deletedAt),
-      ),
-    )
-    .orderBy(desc(pastoralContentCommentReports.createdAt))
-    .limit(query.limit);
-
-  return rows.map((r) => ({
-    id: r.report.id,
-    status: r.report.status as PastoralReportStatus,
-    reason: r.report.reason,
-    createdAt: r.report.createdAt.toISOString(),
-    reporter: {
-      personId: r.report.reporterPersonId,
-      displayName: r.reporterName ?? 'Member',
-    },
-    comment: {
-      id: r.comment.id,
-      contentId: r.comment.contentId,
-      contentTitle: r.contentTitle,
-      body: r.comment.body,
-      status: r.comment.status as PastoralCommentStatus,
-      authorDisplayName: r.authorName ?? 'Member',
-      createdAt: r.comment.createdAt.toISOString(),
-    },
-    resolutionNote: r.report.resolutionNote,
-    resolvedAt: r.report.resolvedAt?.toISOString() ?? null,
-  }));
+  
+    const tw = await import('./leftovers-twigga');
+    const { getPastoralContentTwigga } = await import('./repository-twigga');
+    const reports = (await tw.listReportsTwigga(ctx))
+      .filter((r) => String(r.status) === query.status)
+      .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
+      .slice(0, query.limit);
+    const out = [];
+    for (const report of reports) {
+      const comment = await tw.getCommentTwigga(ctx, String(report.commentId));
+      if (!comment) continue;
+      const content = await getPastoralContentTwigga(
+        ctx,
+        String(comment.contentId),
+      );
+      const reporterName = await tw.displayNameTwigga(
+        ctx,
+        String(report.reporterPersonId),
+      );
+      const authorName = await tw.displayNameTwigga(
+        ctx,
+        String(comment.personId),
+      );
+      out.push({
+        id: String(report.id),
+        status: String(report.status) as PastoralReportStatus,
+        reason: String(report.reason ?? ''),
+        createdAt: new Date(String(report.createdAt)).toISOString(),
+        reporter: {
+          personId: String(report.reporterPersonId),
+          displayName: reporterName ?? 'Member',
+        },
+        comment: {
+          id: String(comment.id),
+          contentId: String(comment.contentId),
+          contentTitle: content?.title ?? '',
+          body: String(comment.body ?? ''),
+          status: String(comment.status) as PastoralCommentStatus,
+          authorDisplayName: authorName ?? 'Member',
+          createdAt: new Date(String(comment.createdAt)).toISOString(),
+        },
+        resolutionNote:
+          typeof report.resolutionNote === 'string' ? report.resolutionNote : null,
+        resolvedAt: report.resolvedAt
+          ? new Date(String(report.resolvedAt)).toISOString()
+          : null,
+      });
+    }
+    return out;
 }
 
 export async function resolveReport(
@@ -716,46 +594,30 @@ export async function resolveReport(
   body: ResolveReportBody,
 ) {
   assertCanModeratePastoralContent(ctx);
-  const db = getDb();
-  const [report] = await db
-    .select()
-    .from(pastoralContentCommentReports)
-    .where(
-      and(
-        eq(pastoralContentCommentReports.churchId, ctx.churchId),
-        eq(pastoralContentCommentReports.id, reportId),
-        isNull(pastoralContentCommentReports.deletedAt),
-      ),
-    )
-    .limit(1);
+  const tw = await import('./leftovers-twigga');
+  const report = await tw.getReportTwigga(ctx, reportId);
   if (!report) throw notFound();
   if (report.status !== 'open') {
     throw conflict('Report is already closed.');
   }
-
   if (body.commentAction) {
     await applyCommentModeration(
       ctx,
-      report.commentId,
+      String(report.commentId),
       body.commentAction,
       body.note,
     );
   }
-
   const nextStatus: PastoralReportStatus =
     body.action === 'resolve' ? 'resolved' : 'dismissed';
-
-  await db
-    .update(pastoralContentCommentReports)
-    .set({
-      status: nextStatus,
-      resolvedBy: ctx.actor.userAccountId,
-      resolvedAt: new Date(),
-      resolutionNote: body.note?.trim() || null,
-      updatedBy: ctx.actor.userAccountId,
-      updatedAt: new Date(),
-    })
-    .where(eq(pastoralContentCommentReports.id, reportId));
-
+  await tw.saveReportTwigga(ctx, {
+    ...report,
+    status: nextStatus,
+    resolvedBy: ctx.actor.userAccountId,
+    resolvedAt: new Date().toISOString(),
+    resolutionNote: body.note?.trim() || null,
+    updatedBy: ctx.actor.userAccountId,
+    updatedAt: new Date().toISOString(),
+  });
   return { ok: true, status: nextStatus };
 }
