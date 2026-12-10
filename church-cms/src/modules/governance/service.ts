@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import type { Ctx } from '@/platform/auth';
 import { getDb } from '@/platform/db/client';
 import { writeAudit } from '@/platform/audit';
@@ -212,7 +213,7 @@ export async function listExpenses(ctx: Ctx, query: ListExpensesQuery) {
     db,
     ctx,
     'expense',
-    rows.map((r) => r.id),
+    rows.map((r: any) => r.id),
   );
   const latestByExpense = new Map<string, (typeof approvals)[number]>();
   for (const a of approvals) {
@@ -223,11 +224,12 @@ export async function listExpenses(ctx: Ctx, query: ListExpensesQuery) {
   const actions = await repo.listApprovalActionsForRequests(
     db,
     [...latestByExpense.values()].map((a) => a.id),
+    ctx,
   );
   const userNames = await resolveChurchUserNames(
     db,
     ctx.churchId,
-    actions.map((a) => a.actorUserId),
+    actions.map((a: any) => a.actorUserId),
   );
   const lastActionByApproval = new Map<string, (typeof actions)[number]>();
   for (const act of actions) {
@@ -235,7 +237,7 @@ export async function listExpenses(ctx: Ctx, query: ListExpensesQuery) {
   }
 
   return {
-    data: rows.map((r) => {
+    data: rows.map((r: any) => {
       const app = latestByExpense.get(r.id);
       let feedback: LatestApprovalFeedback | null = null;
       if (app) {
@@ -397,7 +399,8 @@ async function enrichApprovalRows(
   const [actionRows, summaries] = await Promise.all([
     repo.listApprovalActionsForRequests(
       db,
-      rows.map((r) => r.id),
+      rows.map((r: any) => r.id),
+      ctx,
     ),
     repo.resolveApprovalSubjectSummaries(db, ctx, rows),
   ]);
@@ -421,7 +424,7 @@ async function enrichApprovalRows(
     actionsByApproval.set(act.approvalRequestId, list);
   }
 
-  return rows.map((row) => {
+  return rows.map((row: any) => {
     const rawSummary = summaries.get(`${row.subjectType}:${row.subjectId}`) ?? null;
     const mergedSummary = rawSummary
       ? {
@@ -1199,7 +1202,7 @@ export async function listBudgets(ctx: Ctx) {
   const rows = await repo.listBudgets(getDb(), ctx);
   return {
     data: await Promise.all(
-      rows.map(async (row) =>
+      rows.map(async (row: any) =>
         toBudgetResponse(row, await repo.listBudgetLines(getDb(), row.id)),
       ),
     ),
@@ -1222,7 +1225,7 @@ export async function submitBudget(
   if (lines.length === 0) {
     throw conflict('Add at least one budget line before submitting.');
   }
-  const plannedMinor = lines.reduce((s, l) => s + l.amountMinor, 0);
+  const plannedMinor = lines.reduce((s: any, l: any) => s + l.amountMinor, 0);
   const caps = await financeApprovalCaps(ctx);
   const autoApprove =
     caps.budgetAutoApproveMaxMinor != null &&

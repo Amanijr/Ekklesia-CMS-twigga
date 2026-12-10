@@ -1,24 +1,97 @@
-import type {
-  approvalRequests,
-  budgetLines,
-  budgets,
-  expenses,
-} from '@/modules/finance/db-schema';
-import type { delegations } from '@/modules/organisation/db-schema';
-import type {
-  appointmentRequests,
-  meetingMinutes,
-  savedReports,
-} from './db-schema';
-
-type Expense = typeof expenses.$inferSelect;
-type Approval = typeof approvalRequests.$inferSelect;
-type Delegation = typeof delegations.$inferSelect;
-type Budget = typeof budgets.$inferSelect;
-type BudgetLine = typeof budgetLines.$inferSelect;
-type AppointmentRequest = typeof appointmentRequests.$inferSelect;
-type Minutes = typeof meetingMinutes.$inferSelect;
-type SavedReport = typeof savedReports.$inferSelect;
+type Expense = {
+  id: string;
+  amountMinor: number;
+  currency: string;
+  expenseDate: string;
+  purpose: string | null;
+  organisationalUnitId: string | null;
+  accountId: string | null;
+  paymentAccountId: string | null;
+  categoryId: string | null;
+  financialAccountId: string | null;
+  fundId: string | null;
+  projectId: string | null;
+  supplierId: string | null;
+  reimbursementPersonId: string | null;
+  attachmentMediaId: string | null;
+  paymentAttachmentMediaId: string | null;
+  isRecurring: boolean;
+  status: string;
+  journalId: string | null;
+  paymentMethod: string | null;
+  paymentReference: string | null;
+  paidAt: Date | null;
+  paidBy: string | null;
+  createdBy: string | null;
+  createdAt: Date;
+};
+type Approval = {
+  id: string;
+  subjectType: string;
+  subjectId: string;
+  requestedByUserId: string;
+  status: string;
+  currentStep: number | string | null;
+  submissionNote: string | null;
+  attachmentMediaId: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+};
+type Delegation = {
+  id: string;
+  delegatorUserId: string;
+  delegateUserId: string;
+  grants: unknown;
+  effectiveFrom: Date;
+  effectiveTo: Date | null;
+  status: string;
+  reason: string | null;
+};
+type Budget = {
+  id: string;
+  financialYearId: string;
+  fundId: string | null;
+  organisationalUnitId: string | null;
+  name: string;
+  periodKind: string;
+  periodKey: string;
+  startsOn: string | null;
+  endsOn: string | null;
+  status: string;
+};
+type BudgetLine = {
+  id: string;
+  accountId: string;
+  amountMinor: number;
+};
+type AppointmentRequest = {
+  id: string;
+  positionId: string;
+  personId: string;
+  organisationalUnitId: string | null;
+  requestedByUserId: string;
+  status: string;
+  reason: string | null;
+  decisionNote: string | null;
+  decidedByUserId: string | null;
+  resultingAppointmentId: string | null;
+};
+type Minutes = {
+  id: string;
+  organisationalUnitId: string | null;
+  title: string;
+  meetingDate: string;
+  body: string;
+  attendees: unknown;
+  status: string;
+};
+type SavedReport = {
+  id: string;
+  name: string;
+  reportId: string;
+  filters: unknown;
+  createdByUserId: string;
+};
 
 export interface LatestApprovalFeedback {
   approvalId: string;

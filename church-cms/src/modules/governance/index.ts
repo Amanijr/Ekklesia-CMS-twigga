@@ -1,10 +1,4 @@
 export {
-  appointmentRequests,
-  meetingMinutes,
-  savedReports,
-  workflowNotifications,
-} from './db-schema';
-export {
   APPROVAL_SUBJECT_TYPES,
   APPROVAL_STATUSES,
   APPROVAL_ACTIONS,
