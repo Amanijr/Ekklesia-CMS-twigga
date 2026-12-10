@@ -13,9 +13,13 @@ describe('reset PIN tenant scoping', () => {
   it('repository lookup scopes by ctx.churchId and personId', () => {
     const source = fs.readFileSync(path.join(here, '../repository.ts'), 'utf8');
     assert.match(source, /findLoginAccountForPersonInChurch/);
-    assert.match(source, /organisationUsers\.churchId/);
-    assert.match(source, /ctx\.churchId/);
-    assert.match(source, /organisationUsers\.personId/);
+    const twigga = fs.readFileSync(
+      path.join(here, '../repository-twigga.ts'),
+      'utf8',
+    );
+    assert.match(twigga, /organisation_users/);
+    assert.match(twigga, /ctx\.churchId/);
+    assert.match(twigga, /personId/);
   });
 
   it('service requires people:update and sanitizes audit metadata', () => {

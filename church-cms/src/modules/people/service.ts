@@ -80,7 +80,7 @@ export async function listPeople(ctx: Ctx, query: ListPeopleQuery) {
   const page = hasMore ? rows.slice(0, query.limit) : rows;
   const data = await Promise.all(
     page.map(async (row) => {
-      const contacts = await repo.listContactsForPerson(db, row.id);
+      const contacts = await repo.listContactsForPerson(db, row.id, ctx);
       return toPersonResponse(row, contacts, personDtoOptions(ctx, row.id));
     }),
   );
@@ -99,7 +99,7 @@ export async function getPerson(ctx: Ctx, personId: string) {
   const db = getDb();
   const row = await repo.getPersonInChurch(db, ctx, personId);
   if (!row) throw notFound();
-  const contacts = await repo.listContactsForPerson(db, personId);
+  const contacts = await repo.listContactsForPerson(db, personId, ctx);
   return toPersonResponse(row, contacts, personDtoOptions(ctx, personId));
 }
 
@@ -117,7 +117,7 @@ export async function createPerson(ctx: Ctx, body: CreatePersonBody) {
 
   const row = await repo.getPersonInChurch(db, ctx, personId);
   if (!row) throw notFound();
-  const contacts = await repo.listContactsForPerson(db, personId);
+  const contacts = await repo.listContactsForPerson(db, personId, ctx);
   return toPersonResponse(row, contacts, personDtoOptions(ctx, personId));
 }
 
@@ -141,7 +141,7 @@ export async function updatePerson(ctx: Ctx, personId: string, body: UpdatePerso
 
   const row = await repo.getPersonInChurch(db, ctx, personId);
   if (!row) throw notFound();
-  const contacts = await repo.listContactsForPerson(db, personId);
+  const contacts = await repo.listContactsForPerson(db, personId, ctx);
   return toPersonResponse(row, contacts, personDtoOptions(ctx, personId));
 }
 
@@ -151,7 +151,7 @@ export async function getMyProfile(ctx: Ctx) {
   const db = getDb();
   const row = await repo.getPersonInChurch(db, ctx, personId);
   if (!row) throw notFound();
-  const contacts = await repo.listContactsForPerson(db, personId);
+  const contacts = await repo.listContactsForPerson(db, personId, ctx);
   return toPersonResponse(row, contacts, { includeRestricted: true });
 }
 
@@ -202,7 +202,7 @@ export async function updateMyProfile(ctx: Ctx, body: UpdateMyProfileBody) {
 
   const row = await repo.getPersonInChurch(db, ctx, personId);
   if (!row) throw notFound();
-  const contacts = await repo.listContactsForPerson(db, personId);
+  const contacts = await repo.listContactsForPerson(db, personId, ctx);
   return toPersonResponse(row, contacts, { includeRestricted: true });
 }
 
@@ -231,7 +231,7 @@ export async function addPersonContact(
 
   const row = await repo.getPersonInChurch(db, ctx, personId);
   if (!row) throw notFound();
-  const contacts = await repo.listContactsForPerson(db, personId);
+  const contacts = await repo.listContactsForPerson(db, personId, ctx);
   return toPersonResponse(row, contacts, personDtoOptions(ctx, personId));
 }
 

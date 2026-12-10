@@ -38,14 +38,22 @@ describe('Feature 01 member auth surfaces', () => {
     );
   });
 
-  it('migration 0030 adds recovery, invites, onboarding column', () => {
-    const sql = fs.readFileSync(
-      path.join(root, '../drizzle/0030_member_auth_onboarding.sql'),
+  it('stores recovery tokens, member invites, and onboarding completion', () => {
+    const recovery = fs.readFileSync(
+      path.join(root, 'platform/auth/pin-recovery-twigga.ts'),
       'utf8',
     );
-    assert.match(sql, /pin_recovery_tokens/);
-    assert.match(sql, /member_invites/);
-    assert.match(sql, /onboarding_completed_at/);
+    const invites = fs.readFileSync(
+      path.join(root, 'modules/people/member-invites-twigga.ts'),
+      'utf8',
+    );
+    const orgUsers = fs.readFileSync(
+      path.join(root, 'modules/people/organisation-users-twigga.ts'),
+      'utf8',
+    );
+    assert.match(recovery, /pin_recovery/);
+    assert.match(invites, /member_invites/);
+    assert.match(orgUsers, /onboardingCompletedAt/);
   });
 
   it('post-auth routes incomplete onboarding to /onboarding', () => {

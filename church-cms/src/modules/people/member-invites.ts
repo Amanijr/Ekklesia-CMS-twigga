@@ -1,7 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { and, eq, gt, isNull } from 'drizzle-orm';
 import { z } from 'zod';
-
 import type { Ctx } from '@/platform/auth';
 import {
   provisionCredentialAccount,
@@ -20,18 +18,6 @@ import {
 import { fillOutbound, outboundMessages } from '@/i18n/outbound-messages';
 import { getNotifyAdapter } from '@/platform/notify';
 import { getChurchById } from '@/modules/churches/repository';
-import {
-  roles,
-  userRoleAssignments,
-} from '@/modules/access-control/db-schema';
-import { memberships } from '@/modules/membership/db-schema';
-import {
-  memberInvites,
-  organisationUsers,
-  people,
-  personContacts,
-  userAccounts,
-} from './db-schema';
 import { assertCanUpdatePeople } from './policies';
 import * as repo from './repository';
 
@@ -67,35 +53,16 @@ async function sendPlainEmail(input: {
   subject: string;
   text: string;
 }): Promise<'sent' | 'skipped' | 'failed'> {
-  const host = process.env.AUTH_SMTP_HOST?.trim();
-  const user = process.env.AUTH_SMTP_USER?.trim();
-  const pass = process.env.AUTH_SMTP_PASS?.trim();
-  const from =
-    process.env.AUTH_EMAIL_FROM?.trim() || user || 'noreply@localhost';
-  if (!host || !user || !pass) return 'skipped';
-  try {
-    const nodemailer = await import('nodemailer');
-    const port = Number(process.env.AUTH_SMTP_PORT || '587');
-    const secure =
-      process.env.AUTH_SMTP_SECURE === '1' ||
-      process.env.AUTH_SMTP_SECURE === 'true' ||
-      port === 465;
-    const transporter = nodemailer.createTransport({
-      host,
-      port,
-      secure,
-      auth: { user, pass },
-    });
-    await transporter.sendMail({
-      from,
-      to: input.to,
-      subject: input.subject,
-      text: input.text,
-    });
-    return 'sent';
-  } catch {
-    return 'failed';
+  const { sendTransactionalEmail } = await import('@/platform/notify/mail');
+  const result = await sendTransactionalEmail(input);
+  if (result.ok) return 'sent';
+  if (
+    result.error === 'smtp_not_configured' ||
+    result.error === 'sendly_not_configured'
+  ) {
+    return 'skipped';
   }
+  return 'failed';
 }
 
 /**
@@ -108,7 +75,7 @@ export async function invitePersonToPortal(ctx: Ctx, personId: string) {
   const person = await repo.getPersonInChurch(db, ctx, personId);
   if (!person) throw notFound();
 
-  const contacts = await repo.listContactsForPerson(db, personId);
+  const contacts = await repo.listContactsForPerson(db, personId, ctx);
   const phone =
     contacts.find((c) => c.channel === 'phone' && c.isPrimary)?.value ??
     contacts.find((c) => c.channel === 'phone')?.value ??
@@ -140,37 +107,18 @@ export async function invitePersonToPortal(ctx: Ctx, personId: string) {
     );
   }
 
-  // Soft-delete prior unused invites for this person@church.
-  await db
-    .update(memberInvites)
-    .set({
-      deletedAt: new Date(),
-      updatedAt: new Date(),
-      updatedBy: ctx.actor.userAccountId,
-    })
-    .where(
-      and(
-        eq(memberInvites.churchId, ctx.churchId),
-        eq(memberInvites.personId, personId),
-        isNull(memberInvites.acceptedAt),
-        isNull(memberInvites.deletedAt),
-      ),
-    );
-
   const token = newOpaqueToken();
   const inviteId = newId();
-  await db.insert(memberInvites).values({
-    id: inviteId,
-    churchId: ctx.churchId,
-    personId,
-    email,
-    phoneE164: phone,
-    tokenHash: hashToken(token),
-    expiresAt: new Date(Date.now() + INVITE_TTL_MS),
-    invitedByUserId: ctx.actor.userAccountId,
-    createdBy: ctx.actor.userAccountId,
-    updatedBy: ctx.actor.userAccountId,
-  });
+  const invitesTwigga = await import('./member-invites-twigga');
+    await invitesTwigga.softDeleteOpenMemberInvitesTwigga(ctx, personId);
+    await invitesTwigga.insertMemberInviteTwigga(ctx, {
+      id: inviteId,
+      personId,
+      email,
+      phoneE164: phone,
+      tokenHash: hashToken(token),
+      expiresAt: new Date(Date.now() + INVITE_TTL_MS),
+    });
 
   await writeAudit(db, ctx, {
     action: 'people.member_invite.created',
@@ -233,37 +181,33 @@ export async function invitePersonToPortal(ctx: Ctx, personId: string) {
 export async function peekMemberInvite(token: string) {
   const db = getDb();
   const tokenHash = hashToken(token);
-  const now = new Date();
-  const [row] = await db
-    .select({
-      id: memberInvites.id,
-      churchId: memberInvites.churchId,
-      personId: memberInvites.personId,
-      acceptedAt: memberInvites.acceptedAt,
-      expiresAt: memberInvites.expiresAt,
-      displayName: people.displayName,
-    })
-    .from(memberInvites)
-    .innerJoin(people, eq(people.id, memberInvites.personId))
-    .where(
-      and(
-        eq(memberInvites.tokenHash, tokenHash),
-        isNull(memberInvites.deletedAt),
-        gt(memberInvites.expiresAt, now),
-        isNull(memberInvites.acceptedAt),
-      ),
-    )
-    .limit(1);
 
-  if (!row) {
+  const { findOpenMemberInviteByTokenHashTwigga } = await import(
+    './member-invites-twigga'
+  );
+  const invite = await findOpenMemberInviteByTokenHashTwigga(tokenHash);
+  if (!invite) {
     throw unauthorized('This invitation is invalid or has expired.');
   }
-
-  const church = await getChurchById(db, row.churchId);
+  const person = await repo.getPersonInChurch(
+    db,
+    {
+      actor: { userAccountId: invite.invitedByUserId ?? invite.personId },
+      churchId: invite.churchId,
+      requestId: 'invite-peek',
+      locale: 'en',
+      permissions: new Set(),
+    },
+    invite.personId,
+  );
+  if (!person) {
+    throw unauthorized('This invitation is invalid or has expired.');
+  }
+  const church = await getChurchById(db, invite.churchId);
   return {
-    displayName: row.displayName,
+    displayName: person.displayName,
     churchName: church?.name ?? null,
-    expiresAt: row.expiresAt.toISOString(),
+    expiresAt: new Date(invite.expiresAt).toISOString(),
   };
 }
 
@@ -272,52 +216,46 @@ export async function peekMemberInvite(token: string) {
  * No session is created — member signs in next.
  */
 export async function acceptMemberInvite(body: AcceptMemberInviteBody) {
+  
+    return acceptMemberInviteTwigga(body);
+}
+
+async function acceptMemberInviteTwigga(body: AcceptMemberInviteBody) {
   const db = getDb();
   const tokenHash = hashToken(body.token);
-  const now = new Date();
-
-  const [invite] = await db
-    .select()
-    .from(memberInvites)
-    .where(
-      and(
-        eq(memberInvites.tokenHash, tokenHash),
-        isNull(memberInvites.deletedAt),
-        gt(memberInvites.expiresAt, now),
-        isNull(memberInvites.acceptedAt),
-      ),
-    )
-    .limit(1);
-
+  const {
+    findOpenMemberInviteByTokenHashTwigga,
+    markMemberInviteAcceptedTwigga,
+  } = await import('./member-invites-twigga');
+  const invite = await findOpenMemberInviteByTokenHashTwigga(tokenHash);
   if (!invite) {
     throw unauthorized('This invitation is invalid or has expired.');
   }
 
-  const [person] = await db
-    .select({
-      id: people.id,
-      displayName: people.displayName,
-      preferredLocale: people.preferredLocale,
-    })
-    .from(people)
-    .where(and(eq(people.id, invite.personId), isNull(people.deletedAt)))
-    .limit(1);
+  const inviteCtx = {
+    actor: {
+      userAccountId: invite.invitedByUserId ?? invite.personId,
+      personId: invite.personId,
+    },
+    churchId: invite.churchId,
+    requestId: 'invite-accept',
+    locale: 'en' as const,
+    permissions: new Set<string>(),
+  };
+
+  const person = await repo.getPersonInChurch(db, inviteCtx, invite.personId);
   if (!person) {
     throw unauthorized('This invitation is invalid or has expired.');
   }
 
-  // Ensure membership exists for this church (visitor is fine).
-  const [membership] = await db
-    .select({ id: memberships.id, status: memberships.status })
-    .from(memberships)
-    .where(
-      and(
-        eq(memberships.churchId, invite.churchId),
-        eq(memberships.personId, invite.personId),
-        isNull(memberships.deletedAt),
-      ),
-    )
-    .limit(1);
+  const { getMembershipForPerson } = await import(
+    '@/modules/membership/repository'
+  );
+  const membership = await getMembershipForPerson(
+    db,
+    inviteCtx,
+    invite.personId,
+  );
   if (!membership) {
     throw validationFailed([
       {
@@ -331,38 +269,19 @@ export async function acceptMemberInvite(body: AcceptMemberInviteBody) {
     throw unauthorized('This membership is inactive. Contact your church office.');
   }
 
+  const contacts = await repo.listContactsForPerson(
+    db,
+    invite.personId,
+    inviteCtx,
+  );
   const phone =
     invite.phoneE164 ??
-    (
-      await db
-        .select({ value: personContacts.value })
-        .from(personContacts)
-        .where(
-          and(
-            eq(personContacts.personId, person.id),
-            eq(personContacts.channel, 'phone'),
-            isNull(personContacts.deletedAt),
-          ),
-        )
-        .limit(1)
-    )[0]?.value ??
+    contacts.find((c) => c.channel === 'phone')?.value ??
     null;
   const email =
     invite.email && !invite.email.endsWith('@phone.users.local')
       ? invite.email
-      : (
-          await db
-            .select({ value: personContacts.value })
-            .from(personContacts)
-            .where(
-              and(
-                eq(personContacts.personId, person.id),
-                eq(personContacts.channel, 'email'),
-                isNull(personContacts.deletedAt),
-              ),
-            )
-            .limit(1)
-        )[0]?.value ?? null;
+      : (contacts.find((c) => c.channel === 'email')?.value ?? null);
 
   if (!phone && !email) {
     throw validationFailed([
@@ -374,98 +293,56 @@ export async function acceptMemberInvite(body: AcceptMemberInviteBody) {
     ]);
   }
 
+  const {
+    upsertIdentityAccountTwigga,
+    upsertOrganisationUserTwigga,
+  } = await import('./organisation-users-twigga');
+
   let userAccountId = invite.userAccountId;
   if (!userAccountId) {
     userAccountId = newId();
-    await db.insert(userAccounts).values({
-      id: userAccountId,
-      email: email,
+    await upsertIdentityAccountTwigga({
+      userAccountId,
+      email,
       phoneE164: phone,
       status: 'active',
-      createdBy: invite.invitedByUserId,
-      updatedBy: invite.invitedByUserId,
+      actorUserId: invite.invitedByUserId,
+      create: true,
     });
   } else {
-    await db
-      .update(userAccounts)
-      .set({
-        status: 'active',
-        email: email ?? undefined,
-        phoneE164: phone ?? undefined,
-        updatedAt: now,
-        updatedBy: invite.invitedByUserId,
-      })
-      .where(eq(userAccounts.id, userAccountId));
-  }
-
-  const [orgUser] = await db
-    .select({ id: organisationUsers.id })
-    .from(organisationUsers)
-    .where(
-      and(
-        eq(organisationUsers.churchId, invite.churchId),
-        eq(organisationUsers.userAccountId, userAccountId),
-        isNull(organisationUsers.deletedAt),
-      ),
-    )
-    .limit(1);
-
-  if (!orgUser) {
-    await db.insert(organisationUsers).values({
-      id: newId(),
-      churchId: invite.churchId,
+    await upsertIdentityAccountTwigga({
       userAccountId,
-      personId: person.id,
+      email,
+      phoneE164: phone,
       status: 'active',
-      createdBy: invite.invitedByUserId,
-      updatedBy: invite.invitedByUserId,
+      actorUserId: invite.invitedByUserId,
     });
-  } else {
-    await db
-      .update(organisationUsers)
-      .set({
-        personId: person.id,
-        status: 'active',
-        updatedAt: now,
-        updatedBy: invite.invitedByUserId,
-      })
-      .where(eq(organisationUsers.id, orgUser.id));
   }
 
-  const [memberRole] = await db
-    .select({ id: roles.id })
-    .from(roles)
-    .where(
-      and(
-        eq(roles.churchId, invite.churchId),
-        eq(roles.code, 'member'),
-        isNull(roles.deletedAt),
-      ),
-    )
-    .limit(1);
+  await upsertOrganisationUserTwigga({
+    churchId: invite.churchId,
+    userAccountId,
+    personId: invite.personId,
+    status: 'active',
+    email,
+    phoneE164: phone,
+    actorUserId: invite.invitedByUserId ?? userAccountId,
+  });
 
+  const { getRoleByCode, listRoleAssignments, insertRoleAssignment } =
+    await import('@/modules/access-control/repository');
+  const memberRole = await getRoleByCode(db, inviteCtx, 'member');
   if (memberRole) {
-    const [existingAssignment] = await db
-      .select({ id: userRoleAssignments.id })
-      .from(userRoleAssignments)
-      .where(
-        and(
-          eq(userRoleAssignments.churchId, invite.churchId),
-          eq(userRoleAssignments.userAccountId, userAccountId),
-          eq(userRoleAssignments.roleId, memberRole.id),
-          isNull(userRoleAssignments.deletedAt),
-        ),
-      )
-      .limit(1);
-    if (!existingAssignment) {
-      await db.insert(userRoleAssignments).values({
-        id: newId(),
-        churchId: invite.churchId,
+    const existing = await listRoleAssignments(db, inviteCtx, {
+      userAccountId,
+      roleId: memberRole.id,
+      limit: 20,
+    });
+    if (existing.length === 0) {
+      await insertRoleAssignment(db, inviteCtx, {
         userAccountId,
         roleId: memberRole.id,
         scopeType: 'church',
-        createdBy: invite.invitedByUserId,
-        updatedBy: invite.invitedByUserId,
       });
     }
   }
@@ -483,22 +360,11 @@ export async function acceptMemberInvite(body: AcceptMemberInviteBody) {
     });
   }
 
-  await db
-    .update(memberInvites)
-    .set({
-      acceptedAt: now,
-      userAccountId,
-      updatedAt: now,
-      updatedBy: userAccountId,
-    })
-    .where(eq(memberInvites.id, invite.id));
-
+  await markMemberInviteAcceptedTwigga(invite, userAccountId);
   const church = await getChurchById(db, invite.churchId);
-
   return {
-    personId: person.id,
+    personId: invite.personId,
     userAccountId,
     churchName: church?.name ?? null,
-    /** Never return the PIN. */
   };
 }
