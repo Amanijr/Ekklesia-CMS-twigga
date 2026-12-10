@@ -13,6 +13,7 @@ import {
   or,
 } from 'drizzle-orm';
 import type { Ctx } from '@/platform/auth';
+import { getEnv } from '@/platform/config/env';
 import type { Db } from '@/platform/db/client';
 import { newId } from '@/platform/db/ids';
 import { validationFailed } from '@/platform/errors';
@@ -33,8 +34,13 @@ import {
 } from './db-schema';
 import { parseYouTubeUrl } from './external-video';
 import { toPastoralContentResponse } from './mappers';
+import * as twigga from './repository-twigga';
 
 type MediaLinkInput = NonNullable<CreatePastoralContentBody['media']>[number];
+
+function useTwiggaDocs(): boolean {
+  return getEnv().DB_PROVIDER === 'twigga';
+}
 
 function resolveMediaLinkValues(link: MediaLinkInput, index: number) {
   let externalProvider: string | null = null;
@@ -90,6 +96,20 @@ export async function insertPastoralContent(
   ctx: Ctx,
   body: CreatePastoralContentBody,
 ) {
+  if (useTwiggaDocs()) {
+    const id = await twigga.insertPastoralContentTwigga(ctx, body);
+    if (body.media?.length) {
+      for (const [i, link] of body.media.entries()) {
+        const resolved = resolveMediaLinkValues(link, i);
+        if (resolved.mediaAssetId && resolved.durationSeconds != null) {
+          await updateMediaAsset(db, ctx, resolved.mediaAssetId, {
+            durationSeconds: resolved.durationSeconds,
+          });
+        }
+      }
+    }
+    return id;
+  }
   const id = newId();
   await db.insert(pastoralContents).values({
     id,
@@ -258,6 +278,10 @@ async function syncComposerExtras(
 }
 
 export async function getPastoralContent(db: Db, ctx: Ctx, id: string) {
+  if (useTwiggaDocs()) {
+    const doc = await twigga.getPastoralContentTwigga(ctx, id);
+    return doc ? twigga.contentRowFromDoc(doc) : null;
+  }
   const [row] = await db
     .select()
     .from(pastoralContents)
@@ -277,6 +301,10 @@ export async function listPastoralContentAudiences(
   ctx: Ctx,
   contentId: string,
 ) {
+  if (useTwiggaDocs()) {
+    const doc = await twigga.getPastoralContentTwigga(ctx, contentId);
+    return doc ? twigga.audienceRowsFromDoc(doc) : [];
+  }
   return db
     .select()
     .from(pastoralContentAudiences)
@@ -294,6 +322,10 @@ export async function listPastoralContentMedia(
   ctx: Ctx,
   contentId: string,
 ) {
+  if (useTwiggaDocs()) {
+    const doc = await twigga.getPastoralContentTwigga(ctx, contentId);
+    return doc ? twigga.mediaRowsFromDoc(doc) : [];
+  }
   return db
     .select()
     .from(pastoralContentMedia)
@@ -340,6 +372,9 @@ export async function listPastoralContents(
   ctx: Ctx,
   query: ListPastoralContentsQuery,
 ) {
+  if (useTwiggaDocs()) {
+    return twigga.listPastoralContentsTwigga(ctx, query);
+  }
   const conditions = [
     eq(pastoralContents.churchId, ctx.churchId),
     isNull(pastoralContents.deletedAt),
@@ -415,6 +450,10 @@ export async function listAudiencesForContents(
   contentIds: string[],
 ) {
   if (contentIds.length === 0) return [];
+  if (useTwiggaDocs()) {
+    const docs = await twigga.getDocsByIdsTwigga(ctx, contentIds);
+    return docs.flatMap((d) => twigga.audienceRowsFromDoc(d));
+  }
   return db
     .select()
     .from(pastoralContentAudiences)
@@ -427,12 +466,87 @@ export async function listAudiencesForContents(
     );
 }
 
+export async function listMediaForContents(
+  db: Db,
+  ctx: Ctx,
+  contentIds: string[],
+) {
+  if (contentIds.length === 0) return [];
+  if (useTwiggaDocs()) {
+    const docs = await twigga.getDocsByIdsTwigga(ctx, contentIds);
+    return docs.flatMap((d) => twigga.mediaRowsFromDoc(d));
+  }
+  return db
+    .select()
+    .from(pastoralContentMedia)
+    .where(
+      and(
+        eq(pastoralContentMedia.churchId, ctx.churchId),
+        inArray(pastoralContentMedia.contentId, contentIds),
+        isNull(pastoralContentMedia.deletedAt),
+      ),
+    );
+}
+
+export async function listTranslationsForContents(
+  db: Db,
+  ctx: Ctx,
+  contentIds: string[],
+) {
+  if (contentIds.length === 0) return [];
+  if (useTwiggaDocs()) {
+    const docs = await twigga.getDocsByIdsTwigga(ctx, contentIds);
+    return docs.flatMap((d) => twigga.translationRowsFromDoc(d));
+  }
+  return db
+    .select()
+    .from(pastoralContentTranslations)
+    .where(
+      and(
+        eq(pastoralContentTranslations.churchId, ctx.churchId),
+        inArray(pastoralContentTranslations.contentId, contentIds),
+        isNull(pastoralContentTranslations.deletedAt),
+      ),
+    );
+}
+
+export async function listMinistryTagsForContents(
+  db: Db,
+  ctx: Ctx,
+  contentIds: string[],
+) {
+  if (contentIds.length === 0) return [];
+  if (useTwiggaDocs()) {
+    const docs = await twigga.getDocsByIdsTwigga(ctx, contentIds);
+    return docs.flatMap((d) => twigga.ministryTagRowsFromDoc(d));
+  }
+  return db
+    .select()
+    .from(pastoralContentMinistryTags)
+    .where(
+      and(
+        eq(pastoralContentMinistryTags.churchId, ctx.churchId),
+        inArray(pastoralContentMinistryTags.contentId, contentIds),
+        isNull(pastoralContentMinistryTags.deletedAt),
+      ),
+    );
+}
+
 export async function getContentVersionByNo(
   db: Db,
   ctx: Ctx,
   contentId: string,
   versionNo: number,
 ) {
+  if (useTwiggaDocs()) {
+    const doc = await twigga.getPastoralContentTwigga(ctx, contentId);
+    if (!doc) return null;
+    return (
+      twigga
+        .versionRowsFromDoc(doc)
+        .find((v) => v.versionNo === versionNo) ?? null
+    );
+  }
   const [row] = await db
     .select()
     .from(pastoralContentVersions)
@@ -455,6 +569,20 @@ export async function updatePastoralContent(
   body: UpdatePastoralContentBody,
   options: { markLiveEdited?: boolean } = {},
 ) {
+  if (useTwiggaDocs()) {
+    await twigga.updatePastoralContentTwigga(ctx, id, body, options);
+    if (body.media) {
+      for (const [i, link] of body.media.entries()) {
+        const resolved = resolveMediaLinkValues(link, i);
+        if (resolved.mediaAssetId && resolved.durationSeconds != null) {
+          await updateMediaAsset(db, ctx, resolved.mediaAssetId, {
+            durationSeconds: resolved.durationSeconds,
+          });
+        }
+      }
+    }
+    return;
+  }
   const patch: Partial<typeof pastoralContents.$inferInsert> = {
     updatedBy: ctx.actor.userAccountId,
     updatedAt: new Date(),
@@ -619,6 +747,9 @@ export async function softDeletePastoralContent(
   ctx: Ctx,
   id: string,
 ): Promise<boolean> {
+  if (useTwiggaDocs()) {
+    return twigga.softDeletePastoralContentTwigga(ctx, id);
+  }
   const updated = await db
     .update(pastoralContents)
     .set({
@@ -649,6 +780,10 @@ export async function setPastoralContentStatus(
     editedAt?: Date | null;
   },
 ) {
+  if (useTwiggaDocs()) {
+    await twigga.setPastoralContentStatusTwigga(ctx, id, status, opts);
+    return;
+  }
   await db
     .update(pastoralContents)
     .set({
@@ -684,6 +819,9 @@ export async function publishPastoralContentRow(db: Db, ctx: Ctx, id: string) {
 
 /** Promote due scheduled rows to published (member-facing reads). */
 export async function promoteDueScheduledPastoral(db: Db, ctx: Ctx) {
+  if (useTwiggaDocs()) {
+    return twigga.promoteDueScheduledPastoralTwigga(ctx);
+  }
   const now = new Date();
   const due = await db
     .select()
@@ -767,6 +905,22 @@ export async function listPublishedPastoralForMember(
     );
   const unitIdSet = new Set(unitRows.map((r) => r.organisationalUnitId));
 
+  if (useTwiggaDocs()) {
+    const docs = await twigga.listPublishedPastoralDocsTwigga(ctx, opts);
+    const visible = docs.filter((doc) =>
+      isAudienceVisibleToMember(
+        twigga.audienceRowsFromDoc(doc).map((a) => ({
+          audienceType: a.audienceType,
+          organisationalUnitId: a.organisationalUnitId,
+        })),
+        unitIdSet,
+      ),
+    );
+    return visible
+      .slice(0, opts.limit ?? 50)
+      .map((d) => twigga.contentRowFromDoc(d));
+  }
+
   const conditions = [
     eq(pastoralContents.churchId, ctx.churchId),
     eq(pastoralContents.status, 'published'),
@@ -824,6 +978,29 @@ export async function isPastoralVisibleToMember(
   personId: string,
   contentId: string,
 ): Promise<boolean> {
+  if (useTwiggaDocs()) {
+    const doc = await twigga.getPastoralContentTwigga(ctx, contentId);
+    if (!doc || doc.status !== 'published') return false;
+    const unitRows = await db
+      .select({ organisationalUnitId: participations.organisationalUnitId })
+      .from(participations)
+      .where(
+        and(
+          eq(participations.churchId, ctx.churchId),
+          eq(participations.personId, personId),
+          eq(participations.status, 'active'),
+          isNull(participations.deletedAt),
+        ),
+      );
+    const unitIdSet = new Set(unitRows.map((r) => r.organisationalUnitId));
+    return isAudienceVisibleToMember(
+      twigga.audienceRowsFromDoc(doc).map((a) => ({
+        audienceType: a.audienceType,
+        organisationalUnitId: a.organisationalUnitId,
+      })),
+      unitIdSet,
+    );
+  }
   const audienceOpen = notExists(
     db
       .select({ id: pastoralContentAudiences.id })
@@ -906,6 +1083,15 @@ export async function schedulePastoralContentRow(
 }
 
 export async function nextVersionNo(db: Db, ctx: Ctx, contentId: string) {
+  if (useTwiggaDocs()) {
+    const doc = await twigga.getPastoralContentTwigga(ctx, contentId);
+    if (!doc) return 1;
+    const max = Math.max(
+      0,
+      ...twigga.versionRowsFromDoc(doc).map((v) => v.versionNo),
+    );
+    return max + 1;
+  }
   const rows = await db
     .select({ versionNo: pastoralContentVersions.versionNo })
     .from(pastoralContentVersions)
@@ -927,6 +1113,9 @@ export async function insertContentVersion(
   contentId: string,
   snapshot: Record<string, unknown>,
 ) {
+  if (useTwiggaDocs()) {
+    return twigga.insertContentVersionTwigga(ctx, contentId, snapshot);
+  }
   const versionNo = await nextVersionNo(db, ctx, contentId);
   const id = newId();
   await db.insert(pastoralContentVersions).values({
@@ -942,6 +1131,10 @@ export async function insertContentVersion(
 }
 
 export async function listContentVersions(db: Db, ctx: Ctx, contentId: string) {
+  if (useTwiggaDocs()) {
+    const doc = await twigga.getPastoralContentTwigga(ctx, contentId);
+    return doc ? twigga.versionRowsFromDoc(doc).slice(0, 50) : [];
+  }
   return db
     .select()
     .from(pastoralContentVersions)
@@ -962,6 +1155,13 @@ export async function getContentVersion(
   contentId: string,
   versionId: string,
 ) {
+  if (useTwiggaDocs()) {
+    const doc = await twigga.getPastoralContentTwigga(ctx, contentId);
+    if (!doc) return null;
+    return (
+      twigga.versionRowsFromDoc(doc).find((v) => v.id === versionId) ?? null
+    );
+  }
   const [row] = await db
     .select()
     .from(pastoralContentVersions)
@@ -982,6 +1182,10 @@ export async function listPastoralContentTranslations(
   ctx: Ctx,
   contentId: string,
 ) {
+  if (useTwiggaDocs()) {
+    const doc = await twigga.getPastoralContentTwigga(ctx, contentId);
+    return doc ? twigga.translationRowsFromDoc(doc) : [];
+  }
   return db
     .select()
     .from(pastoralContentTranslations)
@@ -999,6 +1203,10 @@ export async function listPastoralContentMinistryTags(
   ctx: Ctx,
   contentId: string,
 ) {
+  if (useTwiggaDocs()) {
+    const doc = await twigga.getPastoralContentTwigga(ctx, contentId);
+    return doc ? twigga.ministryTagRowsFromDoc(doc) : [];
+  }
   return db
     .select()
     .from(pastoralContentMinistryTags)
