@@ -1,13 +1,4 @@
 export {
-  organisationalUnits,
-  programmes,
-  positions,
-  appointments,
-  appointmentHistory,
-  delegations,
-  churchCodeSequences,
-} from './db-schema';
-export {
   UNIT_KINDS,
   UNIT_STATUSES,
   PROGRAMME_STATUSES,
