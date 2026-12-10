@@ -1,11 +1,4 @@
 export {
-  memberships,
-  membershipApplications,
-  membershipDecisions,
-  membershipStatusHistory,
-  churchJoinRequests,
-} from './db-schema';
-export {
   searchPublicChurches,
   createPublicJoinRequest,
   getPublicJoinRequestStatus,
