@@ -8,8 +8,9 @@ Outbound and inbound third-party seams for the church CMS. **Secrets stay in env
 |---|---|---|
 | **SMSGate** | Real SMS while testing (Android SIM / cloud API) | **Wired** — same API as RentFlow |
 | **Briq (Karibu)** | SMS + WhatsApp leadership blasts | Production candidate — adapter + webhook live |
-| Auth IdP | Login / session | ADR-0002 Better Auth |
-| Object storage | Media / import files | Env names reserved (`STORAGE_*`) — not wired |
+| Auth IdP | Login / session | ADR-0002 Better Auth (Twigga bridge: ADR-0005, `AUTH_PROVIDER`) |
+| Object storage | Media / import files | **Wired** — `STORAGE_PROVIDER=local\|twigga` (Twigga bucket `3N9nREvgbNZnFKS3VNjZHUpNt9d`) |
+| Twigga (BongoCloud) | Auth / Document DB / Storage / Hosting | ADR-0005 — `platform/twigga` + env `TWIGGA_*` |
 | Mobile money | Offering/pledge settlement | Seam only (`/api/v1/webhooks/mobile-money/*` later) |
 | Sentry | Errors | Env name reserved |
 
