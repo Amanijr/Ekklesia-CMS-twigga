@@ -1,6 +1,28 @@
 import { getTwiggaConfig } from './config';
 import { getTwiggaAccessToken } from './token';
 
+function retryable(status: number): boolean {
+  return status === 429 || status === 502 || status === 503;
+}
+
+async function twiggaFetch(
+  url: string,
+  init: RequestInit,
+): Promise<Response> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    try {
+      const res = await fetch(url, init);
+      if (!retryable(res.status) || attempt === 4) return res;
+    } catch (error) {
+      lastError = error;
+      if (attempt === 4) throw error;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 300 * (attempt + 1)));
+  }
+  throw lastError instanceof Error ? lastError : new Error('Twigga request failed');
+}
+
 function docsBase(collectionPath: string): string {
   const cfg = getTwiggaConfig();
   const encoded = collectionPath
@@ -17,7 +39,7 @@ export async function twiggaGetDocument(
   documentId: string,
 ): Promise<Record<string, unknown> | null> {
   const token = await getTwiggaAccessToken();
-  const res = await fetch(
+  const res = await twiggaFetch(
     `${docsBase(collectionPath)}/docs/${encodeURIComponent(documentId)}`,
     {
       method: 'GET',
@@ -42,7 +64,7 @@ export async function twiggaSetDocument(
   fields: Record<string, unknown>,
 ): Promise<void> {
   const token = await getTwiggaAccessToken();
-  const res = await fetch(
+  const res = await twiggaFetch(
     `${docsBase(collectionPath)}/docs/${encodeURIComponent(documentId)}`,
     {
       method: 'PUT',
@@ -64,7 +86,7 @@ export async function twiggaDeleteDocument(
   documentId: string,
 ): Promise<void> {
   const token = await getTwiggaAccessToken();
-  const res = await fetch(
+  const res = await twiggaFetch(
     `${docsBase(collectionPath)}/docs/${encodeURIComponent(documentId)}`,
     {
       method: 'DELETE',
@@ -93,7 +115,7 @@ export async function twiggaQueryDocuments(
   },
 ): Promise<Array<{ id: string; fields: Record<string, unknown> }>> {
   const token = await getTwiggaAccessToken();
-  const res = await fetch(`${docsBase(collectionPath)}:runQuery`, {
+  const res = await twiggaFetch(`${docsBase(collectionPath)}:runQuery`, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${token}`,
