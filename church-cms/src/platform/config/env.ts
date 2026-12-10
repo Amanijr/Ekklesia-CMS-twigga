@@ -33,8 +33,8 @@ const envSchema = z.object({
   ALLOW_DEV_AUTH: z.enum(['0', '1']).default('1'),
 
   /**
-   * Twigga platform (BongoCloud). Optional until STORAGE_PROVIDER/AUTH_PROVIDER/DB_PROVIDER
-   * flip off legacy Neon/Better Auth/local media. Secrets stay server-only.
+   * Twigga platform (BongoCloud). Defaults use Twigga storage, auth, and Document DB.
+   * Secrets stay server-only.
    */
   TWIGGA_PROJECT_ID: z.string().min(1).default('ekklessia-cms'),
   TWIGGA_APP_ID: z.string().min(1).default('3N9nR9KZ6Xb0oGt5CFWVCKwYVqy'),
@@ -59,15 +59,17 @@ const envSchema = z.object({
   TWIGGA_ACCESS_TOKEN: z.string().min(1).optional(),
   TWIGGA_SERVICE_EMAIL: z.string().email().optional(),
   TWIGGA_SERVICE_PASSWORD: z.string().min(1).optional(),
-  /** Legacy local disk until Twigga Object Storage cutover. */
-  STORAGE_PROVIDER: z.enum(['local', 'twigga']).default('local'),
-  /** Legacy Better Auth until Twigga Auth bridge ships. */
-  AUTH_PROVIDER: z.enum(['better-auth', 'twigga']).default('better-auth'),
-  /** Legacy Neon/Postgres until Document DB repos ship. */
-  DB_PROVIDER: z.enum(['postgres', 'twigga']).default('postgres'),
+  /** Twigga Object Storage by default; set local for disk media. */
+  STORAGE_PROVIDER: z.enum(['local', 'twigga']).default('twigga'),
+  /** Twigga CMS session bridge by default; set better-auth for the legacy IdP. */
+  AUTH_PROVIDER: z.enum(['better-auth', 'twigga']).default('twigga'),
+  /** Twigga Document DB by default; set postgres for the legacy database. */
+  DB_PROVIDER: z.enum(['postgres', 'twigga']).default('twigga'),
 
-  /** stub (default) | smsgate (testing) | briq (prod) | http (generic) */
-  NOTIFY_PROVIDER: z.enum(['stub', 'smsgate', 'briq', 'http']).default('stub'),
+  /** stub (default) | smsgate (testing) | sendly (live SMS) | briq (prod) | http (generic) */
+  NOTIFY_PROVIDER: z
+    .enum(['stub', 'smsgate', 'sendly', 'briq', 'http'])
+    .default('stub'),
   NOTIFY_SMS_URL: z.string().url().optional(),
   NOTIFY_WHATSAPP_URL: z.string().url().optional(),
   NOTIFY_API_KEY: z.string().min(1).optional(),
@@ -90,6 +92,22 @@ const envSchema = z.object({
   /** Comma-separated emails or `*` (allow all) for platform messaging test emails. */
   EMAIL_TEST_RECIPIENTS: z.string().min(1).optional(),
 
+  /** Sendly — https://docs.usesendly.cc */
+  SENDLY_API_KEY: z.string().min(1).optional(),
+  SENDLY_KEY: z.string().min(1).optional(),
+  SENDLY_BASE_URL: z.string().url().default('https://api.usesendly.cc'),
+  /** Optional approved sender name (`from`). Omit to use the workspace default. */
+  SENDLY_SENDER_ID: z.string().min(1).optional(),
+  /** Optional verified email sender. Omit to use the workspace default. */
+  SENDLY_EMAIL_FROM: z.string().min(1).optional(),
+  /** Standard Webhooks secret (`whsec_…`). Falls back to NOTIFY_WEBHOOK_SECRET. */
+  SENDLY_WEBHOOK_SECRET: z.string().min(1).optional(),
+
+  /** Resend transactional email — https://resend.com/docs */
+  RESEND_API_KEY: z.string().min(1).optional(),
+  RESEND_FROM: z.string().min(1).optional(),
+  RESEND_WEBHOOK_SECRET: z.string().min(1).optional(),
+
   /** Briq Karibu — https://docs.briq.tz */
   BRIQ_API_KEY: z.string().min(1).optional(),
   BRIQ_BASE_URL: z.string().url().default('https://karibu.briq.tz'),
@@ -104,10 +122,33 @@ export type Env = z.infer<typeof envSchema>;
 
 let cached: Env | null = null;
 
+const TWIGGA_ENV_ALIASES: ReadonlyArray<readonly [string, string]> = [
+  ['TWIGGA_AUTH_ENDPOINT', 'TWIGGA_AUTH_URL'],
+  ['TWIGGA_DATABASE_ENDPOINT', 'TWIGGA_DATABASE_URL'],
+  ['TWIGGA_STORAGE_ENDPOINT', 'TWIGGA_STORAGE_URL'],
+  ['TWIGGA_AUTH_ID', 'TWIGGA_AUTH_RESOURCE_ID'],
+  ['TWIGGA_DATABASE_ID', 'TWIGGA_DATABASE_RESOURCE_ID'],
+  ['TWIGGA_BUCKET_ID', 'TWIGGA_STORAGE_RESOURCE_ID'],
+  ['TWIGGA_SITE_ID', 'TWIGGA_HOSTING_RESOURCE_ID'],
+];
+
+/** Copy console credential names onto the canonical Twigga env keys. */
+function withTwiggaAliases(
+  source: NodeJS.ProcessEnv,
+): NodeJS.ProcessEnv {
+  const env = { ...source };
+  for (const [canonical, alias] of TWIGGA_ENV_ALIASES) {
+    if (!env[canonical] && env[alias]) {
+      env[canonical] = env[alias];
+    }
+  }
+  return env;
+}
+
 /** Validate process.env once. Call from server entrypoints only. */
 export function getEnv(): Env {
   if (cached) return cached;
-  const parsed = envSchema.safeParse(process.env);
+  const parsed = envSchema.safeParse(withTwiggaAliases(process.env));
   if (!parsed.success) {
     throw new Error(`Invalid environment: ${parsed.error.message}`);
   }
