@@ -12,6 +12,12 @@ export {
 } from './require-ctx';
 export { readDevSession } from './dev-session';
 export { resolveSessionClaims } from './resolve-session';
+export {
+  getSessionBackend,
+  setSessionBackendForTests,
+  type RawAuthSession,
+  type SessionBackend,
+} from './session-backend';
 export { findActivePlatformOperator } from './platform-operator';
 export {
   getAuthMe,
