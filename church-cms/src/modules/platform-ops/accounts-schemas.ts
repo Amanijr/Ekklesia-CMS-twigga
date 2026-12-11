@@ -107,3 +107,98 @@ export const revokeServiceAccountBodySchema = z
 export type RevokeServiceAccountBody = z.infer<
   typeof revokeServiceAccountBodySchema
 >;
+
+export const listDirectoryAccountsQuerySchema = z
+  .object({
+    q: z.string().trim().max(120).optional(),
+    status: z
+      .enum([
+        'active',
+        'pending',
+        'locked',
+        'frozen',
+        'suspended',
+        'disabled',
+        'pending_deletion',
+      ])
+      .optional(),
+    churchId: z.guid().optional(),
+    includeDeleted: z
+      .enum(['0', '1'])
+      .optional()
+      .transform((value) => value === '1'),
+    limit: z.coerce.number().int().min(1).max(200).default(100),
+  })
+  .strict();
+
+export type ListDirectoryAccountsQuery = z.infer<
+  typeof listDirectoryAccountsQuerySchema
+>;
+
+export const patchDirectoryAccountBodySchema = z
+  .object({
+    status: z.enum([
+      'active',
+      'locked',
+      'frozen',
+      'suspended',
+      'disabled',
+      'pending_deletion',
+    ]),
+    reason: z
+      .string()
+      .trim()
+      .min(8, 'Write a short reason (at least 8 characters).')
+      .max(500),
+  })
+  .strict();
+
+export type PatchDirectoryAccountBody = z.infer<
+  typeof patchDirectoryAccountBodySchema
+>;
+
+export const accountReasonBodySchema = z
+  .object({
+    reason: z
+      .string()
+      .trim()
+      .min(8, 'Write a short reason (at least 8 characters).')
+      .max(500),
+  })
+  .strict();
+
+export type AccountReasonBody = z.infer<typeof accountReasonBodySchema>;
+
+export const verifyDirectoryAccountBodySchema = z
+  .object({
+    reason: z
+      .string()
+      .trim()
+      .min(8, 'Write a short reason (at least 8 characters).')
+      .max(500),
+    evidence: z
+      .string()
+      .trim()
+      .min(8, 'Record the verification evidence (at least 8 characters).')
+      .max(1000),
+  })
+  .strict();
+
+export type VerifyDirectoryAccountBody = z.infer<
+  typeof verifyDirectoryAccountBodySchema
+>;
+
+export const deleteDirectoryAccountBodySchema = z
+  .object({
+    reason: z
+      .string()
+      .trim()
+      .min(8, 'Write a short reason (at least 8 characters).')
+      .max(500),
+    confirm: z.literal('DELETE'),
+  })
+  .strict();
+
+export type DeleteDirectoryAccountBody = z.infer<
+  typeof deleteDirectoryAccountBodySchema
+>;
