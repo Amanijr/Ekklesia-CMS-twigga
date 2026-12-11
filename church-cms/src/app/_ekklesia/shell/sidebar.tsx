@@ -52,6 +52,8 @@ export interface SidebarProps {
   groups: readonly NavGroup[];
   /** Active church name shown under the brand mark. */
   churchName?: string;
+  /** Brand link target. Defaults to the church admin dashboard. */
+  brandHref?: string;
   /** Optional slot at the bottom (e.g. account summary). */
   footer?: ReactNode;
 }
@@ -64,6 +66,7 @@ export function Sidebar({
   groups,
   churchName,
   footer,
+  brandHref = '/admin/dashboard',
 }: SidebarProps): React.ReactElement {
   const t = useTranslations('Common');
   // External store keeps SSR (expanded) and client localStorage in sync
@@ -107,7 +110,7 @@ export function Sidebar({
         )}
       >
         <BrandMark
-          href="/admin/dashboard"
+          href={brandHref}
           size={collapsed ? 28 : 32}
           withWordmark={!collapsed}
           subline={collapsed ? undefined : churchName}

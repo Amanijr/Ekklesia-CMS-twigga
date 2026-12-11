@@ -67,6 +67,8 @@ interface AuthMeResponse {
   organisationUser?: {
     onboardingCompleted?: boolean;
   } | null;
+  isPlatformOperator?: boolean;
+  user?: { isPlatformOperator?: boolean };
 }
 
 /**
@@ -236,6 +238,10 @@ export function MemberShellMount({ children }: MemberShellMountProps): React.Rea
       try {
         const me = await apiFetch<AuthMeResponse>('/api/v1/auth/me');
         if (!alive) return;
+        if (me.user?.isPlatformOperator === true || me.isPlatformOperator === true) {
+          window.location.replace('/platform');
+          return;
+        }
         setSession(toSession(me, tShell('you'), tShell('yourChurch')));
         // Profile locale is source of truth when signed in.
         const localeChanged = await syncLocaleCookie(me.locale);

@@ -30,6 +30,8 @@ export function toUiSession(me: AuthMeResponse): Session {
     phoneE164,
     initials,
     locale: me.locale,
+    isPlatformOperator:
+      me.user?.isPlatformOperator === true || me.isPlatformOperator === true,
   };
 
   const church: SessionChurch | null = me.church?.id

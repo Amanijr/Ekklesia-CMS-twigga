@@ -420,6 +420,9 @@ function auditHref(input: {
   ) {
     return `/platform/access/operators/${input.entityId}`;
   }
+  if (input.entityType === 'user_account' && input.entityId) {
+    return `/platform/accounts/${input.entityId}`;
+  }
   if (input.churchId) {
     return `/platform/churches/${input.churchId}`;
   }

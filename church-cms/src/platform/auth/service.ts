@@ -276,6 +276,8 @@ export async function getAuthMe(ctx: Ctx) {
     locale,
     authMode,
     mfaRequired,
+    isPlatformOperator: ctx.isPlatformOperator === true,
+    user: { isPlatformOperator: ctx.isPlatformOperator === true },
   };
 }
 

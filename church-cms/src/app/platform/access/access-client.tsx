@@ -606,7 +606,14 @@ export function AccessClient() {
               {tenantAccounts.map((a) => (
                 <tr key={a.userAccountId}>
                   <td>
-                    <div>{a.displayName ?? a.email ?? '—'}</div>
+                    <div>
+                      <Link
+                        href={`/platform/accounts/${a.userAccountId}`}
+                        className="font-medium hover:underline"
+                      >
+                        {a.displayName ?? a.email ?? '—'}
+                      </Link>
+                    </div>
                     <div className="platform-muted text-xs">{a.email}</div>
                   </td>
                   <td>

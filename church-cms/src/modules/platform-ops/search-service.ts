@@ -98,7 +98,7 @@ async function searchPlatformTwigga(ctx: PlatformCtx, q: string) {
           secondary: [email, phone].filter(Boolean).join(' · '),
           status:
             typeof row.fields.status === 'string' ? row.fields.status : undefined,
-          href: `/platform/access`,
+          href: `/platform/accounts/${id}`,
         });
       });
   }

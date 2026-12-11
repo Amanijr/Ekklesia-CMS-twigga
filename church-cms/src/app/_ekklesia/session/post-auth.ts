@@ -9,10 +9,24 @@ interface AuthMeForRedirect {
   mfaRequired?: boolean;
   permissions?: ReadonlyArray<string>;
   roles?: ReadonlyArray<{ code: string }>;
+  isPlatformOperator?: boolean;
   user?: { isPlatformOperator?: boolean };
   organisationUser?: {
     onboardingCompleted?: boolean;
   } | null;
+}
+
+function isPlatformOperatorSession(me: AuthMeForRedirect): boolean {
+  return me.user?.isPlatformOperator === true || me.isPlatformOperator === true;
+}
+
+async function signedInPlatformOperator(): Promise<boolean> {
+  try {
+    await apiFetch('/api/v1/platform/me', { skipDevAuth: true });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** Permissions that indicate admin dashboard access (not role titles). */
@@ -60,7 +74,7 @@ export function sanitizeAppRedirect(raw: string | null | undefined): string | nu
  * Permission hints are a fallback only when role rows are missing (dev headers).
  */
 export function hasAdminShellAccess(me: AuthMeForRedirect): boolean {
-  if (me.user?.isPlatformOperator) return true;
+  if (isPlatformOperatorSession(me)) return true;
   const roles = me.roles ?? [];
   if (roles.length > 0) {
     // Explicit member-only assignment must never enter the admin shell,
@@ -96,20 +110,30 @@ export async function resolvePostAuthPath(
     const me = await apiFetch<AuthMeForRedirect>('/api/v1/auth/me', {
       skipDevAuth: true,
     });
-    const admin = hasAdminShellAccess(me);
+    const operator =
+      isPlatformOperatorSession(me) || (await signedInPlatformOperator());
+    const admin = hasAdminShellAccess(me) || operator;
+
+    if (operator) {
+      if (safe?.startsWith('/platform')) return safe;
+      return '/platform';
+    }
 
     if (safe) {
       if (safe.startsWith('/admin') && !admin) return memberFallbackPath(me);
-      if (safe.startsWith('/platform') && !me.user?.isPlatformOperator) {
+      if (safe.startsWith('/platform')) {
         return admin ? '/admin/dashboard' : memberFallbackPath(me);
       }
       return safe;
     }
 
-    if (me.user?.isPlatformOperator) return '/platform';
     if (admin) return '/admin/dashboard';
     return memberFallbackPath(me);
   } catch {
+    if (await signedInPlatformOperator()) {
+      if (safe?.startsWith('/platform')) return safe;
+      return '/platform';
+    }
     // Without /me we cannot trust an /admin redirect for a member session.
     if (safe && !safe.startsWith('/admin') && !safe.startsWith('/platform')) {
       return safe;

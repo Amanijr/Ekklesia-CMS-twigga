@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Icon } from '@/app/_ekklesia/icons';
 import { cn } from '@/app/_ekklesia/ui/utils';
@@ -38,6 +39,7 @@ function toneDot(tone: NotificationItem['tone']): string {
  * Platform topbar bell — alerts for KYC queue, failed provisioning, open incidents.
  */
 export function PlatformNotificationBell() {
+  const t = useTranslations('PlatformChrome');
   const [open, setOpen] = useState(false);
   const [data, setData] = useState<NotificationsPayload | null>(null);
   const [loading, setLoading] = useState(true);
@@ -94,8 +96,8 @@ export function PlatformNotificationBell() {
         type="button"
         aria-label={
           unread > 0
-            ? `Notifications, ${unread} needing attention`
-            : 'Notifications'
+            ? t('notificationsCount', { count: unread })
+            : t('notifications')
         }
         aria-haspopup="dialog"
         aria-expanded={open}
@@ -124,18 +126,18 @@ export function PlatformNotificationBell() {
         <div
           id={panelId}
           role="dialog"
-          aria-label="Operator alerts"
+          aria-label={t('alerts')}
           className="absolute right-0 top-full z-40 mt-1 w-[22rem] max-w-[calc(100vw-2rem)] overflow-hidden rounded-md border border-border bg-surface shadow-pop"
         >
           <div className="flex items-center justify-between border-b border-border px-3 py-2.5">
-            <p className="text-sm font-semibold text-foreground">Alerts</p>
+            <p className="text-sm font-semibold text-foreground">{t('alerts')}</p>
             {data?.summary.applicationsPending ? (
               <Link
                 href="/platform/churches/applications"
                 onClick={() => setOpen(false)}
                 className="text-xs font-medium text-[color:var(--brand-gold)] hover:underline"
               >
-                Verification queue
+                {t('verificationQueue')}
               </Link>
             ) : null}
           </div>
@@ -143,11 +145,11 @@ export function PlatformNotificationBell() {
           <div className="max-h-[24rem] overflow-y-auto">
             {loading && !data ? (
               <p className="px-3 py-6 text-center text-sm text-muted-foreground">
-                Checking for alerts…
+                {t('checkingAlerts')}
               </p>
             ) : items.length === 0 ? (
               <p className="px-3 py-6 text-center text-sm text-muted-foreground">
-                Nothing needs attention right now.
+                {t('noAlerts')}
               </p>
             ) : (
               <ul className="divide-y divide-border">
@@ -186,7 +188,7 @@ export function PlatformNotificationBell() {
               onClick={() => setOpen(false)}
               className="text-xs font-medium text-muted-foreground hover:text-foreground"
             >
-              Open application verification →
+              {t('openVerification')}
             </Link>
           </div>
         </div>
