@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { FormEvent, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useState } from 'react';
 import {
   Badge,
   Button,
@@ -27,14 +27,14 @@ export function SearchClient() {
   const [searched, setSearched] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  async function onSearch(e: FormEvent) {
-    e.preventDefault();
-    if (q.trim().length < 2) return;
+  const runSearch = useCallback(async (raw: string) => {
+    const next = raw.trim();
+    if (next.length < 2) return;
     setBusy(true);
     setError(null);
     try {
       const res = await platformApi<{ results: Hit[] }>(
-        `/api/v1/platform/search?q=${encodeURIComponent(q.trim())}`,
+        `/api/v1/platform/search?q=${encodeURIComponent(next)}`,
       );
       setResults(res.results);
       setSearched(true);
@@ -43,6 +43,23 @@ export function SearchClient() {
     } finally {
       setBusy(false);
     }
+  }, []);
+
+  useEffect(() => {
+    const initial = new URLSearchParams(window.location.search).get('q')?.trim() ?? '';
+    if (initial.length < 2) return;
+    setQ(initial);
+    void runSearch(initial);
+  }, [runSearch]);
+
+  async function onSearch(e: FormEvent) {
+    e.preventDefault();
+    const next = q.trim();
+    if (next.length < 2) return;
+    const url = new URL(window.location.href);
+    url.searchParams.set('q', next);
+    window.history.replaceState(null, '', url);
+    await runSearch(next);
   }
 
   return (
