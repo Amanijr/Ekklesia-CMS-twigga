@@ -218,6 +218,7 @@ export function OverviewClient() {
                 icon="heart"
                 tone="sage"
                 hint="Composite from findings & faults"
+                href="/platform/security"
               />
               <Metric
                 label="Open findings"
@@ -245,12 +246,14 @@ export function OverviewClient() {
                 value={data?.growth.peopleTotal ?? '—'}
                 icon="users"
                 tone="lavender"
+                href="/platform/accounts"
               />
               <Metric
                 label="Active members"
                 value={data?.growth.membershipsActive ?? '—'}
                 icon="users"
                 tone="gold"
+                href="/platform/accounts?status=active"
               />
               {data?.pendingApplications ? (
                 <Metric
@@ -348,10 +351,24 @@ export function OverviewClient() {
       >
         <Icon name="chart" size={18} className="text-[color:var(--brand-gold-ink)]" />
         <p className="min-w-0 flex-1 text-sm text-[color:var(--brand-gold-ink)]">
-          Auth fails (7d): {data?.fault.authFailures7d ?? '—'} · Failed jobs:{' '}
-          {data?.fault.failedMessageJobs7d ?? '—'} · Check-ins:{' '}
-          {data?.growth.attendanceCheckins7d ?? '—'} · Messages:{' '}
-          {data?.growth.messagesSent7d ?? '—'}
+          <Link href="/platform/audit" className="underline-offset-2 hover:underline">
+            Auth fails (7d): {data?.fault.authFailures7d ?? '—'}
+          </Link>
+          {' · '}
+          <Link
+            href="/platform/messaging/delivery?status=failed"
+            className="underline-offset-2 hover:underline"
+          >
+            Failed jobs: {data?.fault.failedMessageJobs7d ?? '—'}
+          </Link>
+          {' · '}
+          Check-ins: {data?.growth.attendanceCheckins7d ?? '—'} · Messages:{' '}
+          <Link
+            href="/platform/messaging/delivery"
+            className="underline-offset-2 hover:underline"
+          >
+            {data?.growth.messagesSent7d ?? '—'}
+          </Link>
         </p>
         <Link
           href="/platform/fault"
@@ -399,6 +416,7 @@ export function OverviewClient() {
                 value={n}
                 icon="church"
                 tone="lavender"
+                href={`/platform/churches?status=${encodeURIComponent(status)}`}
               />
             ))}
           </div>
