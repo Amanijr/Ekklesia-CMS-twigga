@@ -354,6 +354,8 @@ export interface AuthMeResponse {
   locale: string;
   authMode: string;
   mfaRequired: boolean;
+  isPlatformOperator?: boolean;
+  user?: { isPlatformOperator?: boolean };
 }
 
 /** Church row returned by `/api/v1/churches`. */
