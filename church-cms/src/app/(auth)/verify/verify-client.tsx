@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   ApiError,
   apiFetch,
+  resolvePostAuthPath,
   sanitizeAppRedirect,
 } from '@/app/_ekklesia/session';
 import {
@@ -108,11 +109,10 @@ export function VerifyClient(): React.ReactElement {
         json: { code: trimmed, trustDevice },
         skipDevAuth: true,
       });
-      // MFA is admin-only. Prefer an explicit redirect, else admin home.
       // Hard navigation so the new session cookie is visible to RSC/shell
       // (soft router.push under Cache Components can land unsigned-in).
-      const safe = sanitizeAppRedirect(requestedRedirect);
-      window.location.assign(safe ?? '/admin/dashboard');
+      const destination = await resolvePostAuthPath(requestedRedirect);
+      window.location.assign(destination);
     } catch (e) {
       if (e instanceof ApiError) {
         if (e.status === 400 || e.status === 401 || e.status === 422) {
