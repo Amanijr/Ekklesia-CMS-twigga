@@ -75,6 +75,52 @@ export function IntegrationsClient() {
   const [detail, setDetail] = useState<WebhookDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [testNote, setTestNote] = useState<string | null>(null);
+  const [tests, setTests] = useState<
+    Array<{
+      id: string;
+      provider: string;
+      ok: boolean;
+      summary: string;
+      responseTimeMs: number;
+      startedAt: string;
+    }>
+  >([]);
+
+  const refreshTests = useCallback(async () => {
+    const res = await platformApi<{
+      items: Array<{
+        id: string;
+        provider: string;
+        ok: boolean;
+        summary: string;
+        responseTimeMs: number;
+        startedAt: string;
+      }>;
+    }>('/api/v1/platform/integrations/tests');
+    setTests(res.items);
+  }, []);
+
+  async function runTest(code: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await platformApi<{ summary: string; ok: boolean }>(
+        '/api/v1/platform/integrations/tests',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code }),
+        },
+      );
+      setTestNote(result.summary);
+      await refreshTests();
+    } catch (err: unknown) {
+      setError(humanizePlatformError(err));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   const refreshDirectory = useCallback(async () => {
     const res = await platformApi<{ items: Integration[]; note: string }>(
@@ -158,6 +204,50 @@ export function IntegrationsClient() {
       {tab === 'directory' ? (
         <section className="platform-panel space-y-3 p-4">
           {note ? <p className="text-sm platform-muted">{note}</p> : null}
+          {testNote ? <p className="text-sm">{testNote}</p> : null}
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              disabled={busy}
+              onClick={() => void runTest('database.twigga')}
+            >
+              Test document database
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              disabled={busy}
+              onClick={() => void runTest('storage.twigga')}
+            >
+              Test storage configuration
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              disabled={busy}
+              onClick={() =>
+                void refreshTests().catch((err: unknown) =>
+                  setError(humanizePlatformError(err)),
+                )
+              }
+            >
+              Load test history
+            </Button>
+          </div>
+          {tests.length > 0 ? (
+            <ul className="space-y-2 text-sm">
+              {tests.map((test) => (
+                <li key={test.id}>
+                  {test.provider} · {test.ok ? 'passed' : 'failed'} ·{' '}
+                  {test.responseTimeMs} ms · {test.summary}
+                </li>
+              ))}
+            </ul>
+          ) : null}
           <Button
             type="button"
             variant="secondary"
@@ -177,6 +267,7 @@ export function IntegrationsClient() {
                 <th>Health</th>
                 <th>Evidence (24h)</th>
                 <th>Config</th>
+                <th>Test</th>
               </tr>
             </thead>
             <tbody>
@@ -212,6 +303,17 @@ export function IntegrationsClient() {
                   </td>
                   <td className="platform-muted text-xs max-w-xs">
                     <code>{JSON.stringify(row.configSummary)}</code>
+                  </td>
+                  <td>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      disabled={busy}
+                      onClick={() => void runTest(row.code)}
+                    >
+                      Test
+                    </Button>
                   </td>
                 </tr>
               ))}
