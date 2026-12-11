@@ -15,6 +15,8 @@ export interface AdminShellProps {
   groups: readonly NavGroup[];
   /** Active church name for the sidebar + drawer brand subline. */
   churchName?: string;
+  /** Brand link target. Platform console uses `/platform`. */
+  brandHref?: string;
   /** Slot rendered on the right side of the topbar (e.g. account menu). */
   topbarEnd?: ReactNode;
   /** Slot rendered in the middle of the topbar on `lg+` viewports. */
@@ -38,6 +40,7 @@ export interface AdminShellProps {
 export function AdminShell({
   groups,
   churchName,
+  brandHref,
   topbarEnd,
   topbarCenter,
   banner,
@@ -49,7 +52,12 @@ export function AdminShell({
   return (
     <div className="flex min-h-screen bg-background text-foreground">
       <SkipLink />
-      <Sidebar groups={groups} churchName={churchName} footer={sidebarFooter} />
+      <Sidebar
+        groups={groups}
+        churchName={churchName}
+        footer={sidebarFooter}
+        brandHref={brandHref}
+      />
       <div className="flex min-w-0 flex-1 flex-col">
         {banner ? <div className="border-b border-border bg-surface">{banner}</div> : null}
         <Topbar
@@ -57,6 +65,7 @@ export function AdminShell({
           centerSlot={topbarCenter}
           endSlot={topbarEnd}
           variant="admin"
+          brandHref={brandHref}
         />
         <main
           id="main-content"

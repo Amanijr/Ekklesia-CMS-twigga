@@ -24,6 +24,8 @@ export interface TopbarProps {
   brandSubline?: string;
   /** Tenant church logo URL — shown as a round mark next to the product brand. */
   churchLogoUrl?: string | null;
+  /** Brand link target for the mobile admin mark. */
+  brandHref?: string;
   /** Variant swaps the padding + border treatment. */
   variant?: 'admin' | 'member';
   className?: string;
@@ -43,6 +45,7 @@ export function Topbar({
   hideMobileBrand = false,
   brandSubline,
   churchLogoUrl,
+  brandHref,
   variant = 'admin',
   className,
 }: TopbarProps): React.ReactElement {
@@ -66,7 +69,7 @@ export function Topbar({
         </button>
       ) : null}
       {hideMobileBrand ? null : (
-        <div className="flex min-w-0 flex-1 items-center gap-2 lg:hidden">
+        <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden lg:hidden [&>a]:shrink-0">
           {variant === 'member' && churchLogoUrl ? (
             <Link
               href="/church"
@@ -82,11 +85,20 @@ export function Topbar({
             </Link>
           ) : (
             <BrandMark
-              href={variant === 'admin' ? '/admin/dashboard' : '/home'}
+              href={
+                variant === 'admin'
+                  ? (brandHref ?? '/admin/dashboard')
+                  : '/home'
+              }
               size={variant === 'member' ? 34 : 28}
               variant={variant === 'member' ? 'logo' : 'symbol'}
               surface="light"
               withWordmark={variant !== 'member'}
+              className={
+                variant === 'admin'
+                  ? 'max-[30rem]:[&>span:last-child]:hidden'
+                  : undefined
+              }
             />
           )}
           {brandSubline ? (
