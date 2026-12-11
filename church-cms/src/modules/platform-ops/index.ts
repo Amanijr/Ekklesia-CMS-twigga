@@ -76,6 +76,10 @@ export {
   syncIntegrationDirectory,
 } from './integrations-service';
 export {
+  runIntegrationTest,
+  listIntegrationTests,
+} from './integration-test-service';
+export {
   getMonitoringOverview,
   listMonitoringJobs,
   correlateMonitoring,
