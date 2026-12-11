@@ -125,7 +125,9 @@ export async function getOrganisationUserTwigga(
   );
   const match = rows.find(
     (r) =>
-      !r.fields.deletedAt && String(r.fields.status ?? 'active') === 'active',
+      !r.fields.deletedAt &&
+      String(r.fields.status ?? 'active') === 'active' &&
+      String(r.fields.userAccountId ?? '') === userAccountId,
   );
   if (!match) return null;
   assertTenantDoc(ctx, match.fields);
@@ -541,7 +543,8 @@ export async function findActiveOrganisationUserTwigga(
     (r) =>
       !r.fields.deletedAt &&
       String(r.fields.status ?? 'active') === 'active' &&
-      String(r.fields.churchId) === churchId,
+      String(r.fields.churchId) === churchId &&
+      String(r.fields.userAccountId ?? '') === userAccountId,
   );
   if (!match) return null;
   return {

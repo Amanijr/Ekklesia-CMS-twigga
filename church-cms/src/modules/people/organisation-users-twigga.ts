@@ -66,6 +66,7 @@ export async function findOrganisationUserTwigga(
   });
   const match = rows.find((r) => {
     if (r.fields.deletedAt) return false;
+    if (String(r.fields.userAccountId ?? '') !== userAccountId) return false;
     if (opts?.activeOnly && String(r.fields.status ?? 'active') !== 'active') {
       return false;
     }
