@@ -52,6 +52,22 @@ export {
   listChurchesForAccounts,
 } from './accounts-service';
 export {
+  listDirectoryAccounts,
+  getDirectoryAccount,
+  patchDirectoryAccount,
+  revokeDirectoryAccountSessions,
+  initiateDirectoryAccountRecovery,
+  verifyDirectoryAccountEmail,
+  softDeleteDirectoryAccount,
+} from './account-directory-service';
+export {
+  listDirectoryAccountsQuerySchema,
+  patchDirectoryAccountBodySchema,
+  accountReasonBodySchema,
+  verifyDirectoryAccountBodySchema,
+  deleteDirectoryAccountBodySchema,
+} from './accounts-schemas';
+export {
   listIntegrations,
   listWebhookEvents,
   getWebhookEvent,
