@@ -726,10 +726,12 @@ export async function listPastoralContentsTwigga(
     })
     .filter((d) => !d.deletedAt);
 
-  if (query.status && query.status.length > 1) {
+  if (query.status?.length) {
     const allowed = new Set<string>(query.status);
     docs = docs.filter((d) => allowed.has(d.status));
   }
+  if (query.contentType) docs = docs.filter((d) => d.contentType === query.contentType);
+  if (query.seriesId) docs = docs.filter((d) => d.seriesId === query.seriesId);
   if (query.authoringUnitId) {
     const unitId = query.authoringUnitId;
     docs = docs.filter(
@@ -1030,7 +1032,7 @@ export async function listPublishedPastoralDocsTwigga(
       assertTenantDoc(ctx, r.fields);
       return toContentDoc(r.fields);
     })
-    .filter((d) => !d.deletedAt);
+    .filter((d) => !d.deletedAt && d.status === 'published');
   if (opts.showInHome) docs = docs.filter((d) => d.showInHome);
   if (opts.showInSpiritualGrowth) {
     docs = docs.filter((d) => d.showInSpiritualGrowth);
