@@ -34,3 +34,12 @@ Provisioning stays succeeded after the tenant, administrator and invitation toke
 Operators with application decision permission can replace a failed or expired activation invitation from the provisioning workspace. The action requires PIN confirmation and an audited reason. Only the original verified administrator of a pending tenant is eligible. Replacing the token hash invalidates the previous link. The timeline records provider acceptance or failure, and a one-minute interval applies between sequential reissues.
 
 Atomic worker claims, simultaneous invitation rotation and redemption, and reconciliation of partially created tenants remain open.
+
+
+## Deployment verification
+
+The verified local build path uses `pnpm build --webpack` from `church-cms/`. The release smoke uses `BASE_URL=<preview-origin> pnpm db:smoke:openapi` and checks liveness with request ID propagation, anonymous denial on platform endpoints, and HTTP access to the API contract. `SMOKE_TIMEOUT_MS` can be increased for a cold local server. These probes make no provider calls and do not create fixtures.
+
+Support operators can inspect pastoral and member-post metadata through their own active session linked to an open case. The response includes record ID, status and timestamps. Access is recorded in the platform audit trail. Content correction still uses church-side permissions and workflows.
+
+Staging checks still need an isolated Twigga project and preview origin. Provider sends and recovery should use dedicated staging recipients. Restore verification needs a backup and a separate restore target. Record their observed results before production promotion.

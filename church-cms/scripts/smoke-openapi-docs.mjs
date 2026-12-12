@@ -37,10 +37,14 @@ function main() {
     if (!['http:', 'https:'].includes(origin.protocol) || origin.username || origin.password) {
       throw new Error('BASE_URL must be an HTTP(S) URL without credentials');
     }
+    const timeoutMs = Number(process.env.SMOKE_TIMEOUT_MS ?? 10_000);
+    if (!Number.isInteger(timeoutMs) || timeoutMs < 1_000 || timeoutMs > 120_000) {
+      throw new Error('SMOKE_TIMEOUT_MS must be an integer between 1000 and 120000');
+    }
     const get = (path, headers) => fetch(new URL(path, origin), {
       headers,
       redirect: 'manual',
-      signal: AbortSignal.timeout(10_000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     const requestId = 'smoke_release_liveness';
     const health = await get('/api/v1/health', { 'X-Request-Id': requestId });
