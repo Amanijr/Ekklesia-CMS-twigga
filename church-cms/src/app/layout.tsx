@@ -4,7 +4,6 @@ import { DM_Sans, Fraunces } from "next/font/google";
 import { getTranslations } from "next-intl/server";
 import { IntlProvider } from "@/app/_ekklesia/i18n/intl-provider";
 import { DEFAULT_LOCALE } from "@/i18n/config";
-import { InitialSplash } from "@/app/_ekklesia/brand/initial-splash";
 import "./globals.css";
 
 // DM Sans: all UI. Fraunces: scripture/devotional quote class only (not chrome).
@@ -69,7 +68,6 @@ export default function RootLayout({
         <Suspense fallback={null}>
           <IntlProvider>{children}</IntlProvider>
         </Suspense>
-        <InitialSplash />
       </body>
     </html>
   );
