@@ -113,23 +113,13 @@ export function AdminProviders({ children }: AdminProvidersProps): React.ReactEl
       window.location.replace(`/sign-in?redirect=${next}`);
       return;
     }
-    // Pure member-portal accounts belong on /home, not the admin shell.
-    // Member role still carries some *:read perms that used to light up admin nav.
     if (!sessionHasAdminShellAccess(session)) {
-      window.location.replace('/home');
+      window.location.replace('/access-denied');
       return;
-    }
-    // Platform operators without an entered church have no tenant dashboard.
-    // Church APIs return 401, so the admin dashboard stays empty.
-    if (session.user.isPlatformOperator && !session.church) {
-      window.location.replace('/platform');
     }
   }, [loading, session]);
 
   const adminAllowed = sessionHasAdminShellAccess(session);
-  const churchlessPlatformOperator = Boolean(
-    session?.user.isPlatformOperator && !session.church,
-  );
 
   // Finance-only users stay inside the finance workspace (UI scoping; the API
   // still enforces permissions). Hold rendering while redirecting so no
@@ -150,7 +140,6 @@ export function AdminProviders({ children }: AdminProvidersProps): React.ReactEl
         {loading ||
         !session ||
         !adminAllowed ||
-        churchlessPlatformOperator ||
         outsideFinanceWorkspace ? (
           <div className="flex min-h-dvh items-center justify-center bg-[color:var(--ek-ivory)] text-sm text-[color:var(--ek-charcoal-muted)]">
             {loading ? 'Loading…' : null}

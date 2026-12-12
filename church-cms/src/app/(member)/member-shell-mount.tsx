@@ -238,8 +238,12 @@ export function MemberShellMount({ children }: MemberShellMountProps): React.Rea
       try {
         const me = await apiFetch<AuthMeResponse>('/api/v1/auth/me');
         if (!alive) return;
-        if (me.user?.isPlatformOperator === true || me.isPlatformOperator === true) {
-          window.location.replace('/platform');
+        if (!me.church?.id) {
+          const reason =
+            me.user?.isPlatformOperator === true || me.isPlatformOperator === true
+              ? 'no_membership'
+              : 'plane';
+          window.location.replace(`/access-denied?reason=${reason}`);
           return;
         }
         setSession(toSession(me, tShell('you'), tShell('yourChurch')));
