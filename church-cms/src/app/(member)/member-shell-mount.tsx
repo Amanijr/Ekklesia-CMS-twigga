@@ -167,14 +167,21 @@ export function MemberShellMount({ children }: MemberShellMountProps): React.Rea
     [tNav],
   );
 
+  /** Desktop side rail — Instagram-style primary destinations. */
   const desktopItems = useMemo<readonly BottomNavItem[]>(
     () => [
       { label: tNav('home'), href: '/home', icon: 'home' },
       { label: tNav('events'), href: '/events', icon: 'calendar' },
       { label: tNav('community'), href: '/community', icon: 'users' },
+      {
+        label: tNav('spiritualGrowth'),
+        href: '/spiritual-growth',
+        icon: 'book',
+      },
       { label: tNav('giving'), href: '/giving', icon: 'hand' },
       { label: tNav('projects'), href: '/projects', icon: 'briefcase' },
       { label: tNav('attendance'), href: '/attendance', icon: 'calendar-check' },
+      { label: tNav('profile'), href: '/profile', icon: 'user' },
     ],
     [tNav],
   );
@@ -351,9 +358,7 @@ export function MemberShellMount({ children }: MemberShellMountProps): React.Rea
 
   const topbarEnd = (
     <>
-      <div className="hidden lg:block">
-        <LocaleSwitcher tone="light" persistProfile />
-      </div>
+      <LocaleSwitcher tone="light" persistProfile />
       <Link
         href="/notifications"
         aria-label={tNav('notificationSettings')}

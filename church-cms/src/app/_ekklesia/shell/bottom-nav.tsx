@@ -26,8 +26,8 @@ export interface BottomNavProps {
 /**
  * Phone-first bottom tab bar for the member shell.
  *
- * Matches the Ekklesia "gold dot indicator" active treatment. Hidden on
- * desktop widths; member screens typically use a top sticky header there.
+ * Matches the Ekklesia "gold dot indicator" active treatment. Hidden once the
+ * Instagram-style side rail appears (`lg+`).
  */
 export function BottomNav({ items, className }: BottomNavProps): React.ReactElement {
   const t = useTranslations('Common');
@@ -35,7 +35,7 @@ export function BottomNav({ items, className }: BottomNavProps): React.ReactElem
     <nav
       aria-label={t('primary')}
       className={cn(
-        'sticky bottom-0 z-30 flex items-stretch border-t border-border bg-surface md:hidden',
+        'sticky bottom-0 z-30 flex items-stretch border-t border-border bg-surface lg:hidden',
         'pb-[env(safe-area-inset-bottom)]',
         className,
       )}
