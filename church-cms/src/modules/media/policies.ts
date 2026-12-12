@@ -10,11 +10,11 @@ export function assertCanUploadMedia(ctx: Ctx, kind?: string): void {
     !can(ctx, 'church:update')
   ) {
     // Members may upload their own profile photo only.
-    if (kind === 'person_photo' && can(ctx, 'preferences:self')) {
+    if (kind === 'person_photo' && can(ctx, 'preferences:self', { personId: ctx.actor.personId })) {
       return;
     }
     // Eligible members may attach images to moderated member posts (Phase E).
-    if (kind === 'member_post_image' && can(ctx, 'preferences:self')) {
+    if (kind === 'member_post_image' && can(ctx, 'preferences:self', { personId: ctx.actor.personId })) {
       return;
     }
     // Staff & stewards may attach supporting receipts, count sheets, slips, or PDFs.
@@ -63,7 +63,7 @@ export function assertCanReadMedia(ctx: Ctx): void {
     !can(ctx, 'events:write') &&
     !can(ctx, 'people:read') &&
     !can(ctx, 'church:read') &&
-    !can(ctx, 'preferences:self') &&
+    !can(ctx, 'preferences:self', { personId: ctx.actor.personId }) &&
     !can(ctx, 'disbursements:request') &&
     !can(ctx, 'disbursements:approve') &&
     !can(ctx, 'disbursements:pay') &&
