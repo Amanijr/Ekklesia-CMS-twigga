@@ -37,6 +37,7 @@ import {
 } from '@/app/_ekklesia/ui';
 import { Icon } from '@/app/_ekklesia/icons';
 import { cn } from '@/app/_ekklesia/ui/utils';
+import { ChurchThemePreview } from '@/app/_ekklesia/brand/church-theme-preview';
 
 interface ChurchProfile {
   id: string;
@@ -1459,36 +1460,44 @@ export function ChurchProfileForm(): React.ReactElement {
                   />
                 </Field>
                 <div className="grid gap-4 sm:grid-cols-3">
-                  <Field label={ts('primaryColour')} hint={ts('colourHint')}>
+                  <Field label={ts('primaryColour')} hint={ts('primaryColourHint')}>
                     <Input
                       value={primaryColor}
                       onChange={(e) => {
                         setPrimaryColor(e.target.value);
                         markDirty();
                       }}
-                      placeholder="#1B3A4B"
+                      placeholder="#C4A35A"
                     />
                   </Field>
-                  <Field label={ts('secondaryColour')}>
+                  <Field label={ts('secondaryColour')} hint={ts('secondaryColourHint')}>
                     <Input
                       value={secondaryColor}
                       onChange={(e) => {
                         setSecondaryColor(e.target.value);
                         markDirty();
                       }}
-                      placeholder="#C4A35A"
+                      placeholder="#171717"
                     />
                   </Field>
-                  <Field label={ts('accentColour')}>
+                  <Field label={ts('accentColour')} hint={ts('accentColourHint')}>
                     <Input
                       value={accentColor}
                       onChange={(e) => {
                         setAccentColor(e.target.value);
                         markDirty();
                       }}
+                      placeholder="#8CA9C7"
                     />
                   </Field>
                 </div>
+                <ChurchThemePreview
+                  branding={{
+                    primaryColor: primaryColor.trim() || null,
+                    secondaryColor: secondaryColor.trim() || null,
+                    accentColor: accentColor.trim() || null,
+                  }}
+                />
               </div>
             </Panel>
           </TabPanel>

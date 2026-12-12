@@ -32,7 +32,7 @@ Human-readable codes (server-generated, immutable): `ORG-######`, `MIN-######`, 
 
 | Namespace | Purpose |
 |---|---|
-| `branding` | `productName`, logos, colours |
+| `branding` | `productName`, logos, cover, colours (`primaryColor`, `secondaryColor`, `accentColor`) |
 | `identity` | description, vision, mission, mandate, motto, values, history |
 | `contact` | email, phone, primary contact |
 | `location` | country, region, city, address |
@@ -59,6 +59,7 @@ Defaults are applied on read via `resolveChurchSettings`. Updates are validated 
 ## Admin UI
 
 - **Church profile** (`/admin/settings`) — sectioned General / Identity / Branding / Contact / Location / Online / Experience; Roles/Access separate panel  
+- **Church theme colours** — `branding.primaryColor` drives the scoped gold/accent token family on **admin + member** shells (same mechanism as logo/hero from `auth/me`). Ivory/white canvas stays fixed per `brand-usage.md`; `secondaryColor` (dark only) may override primary buttons; `accentColor` maps to the sky supporting tone. Platform `/platform` is not church-themed. See `church-cms/src/app/_ekklesia/brand/church-theme-vars.ts`.  
 - **Organisation** (`/admin/organisation`) — hierarchy tree  
 - **Ministries** (`/admin/ministries`) — unit participation  
 - **Leadership** (`/admin/leadership`) — positions & reporting (appointments ≠ RBAC)

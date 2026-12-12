@@ -31,6 +31,7 @@ import {
 } from '@/app/_ekklesia/ui';
 import { Icon } from '@/app/_ekklesia/icons';
 import { syncLocaleCookie } from '@/i18n/sync-locale-cookie';
+import { ChurchThemeScope } from '@/app/_ekklesia/brand/church-theme-scope';
 import { MediaPlayerProvider } from './_shared/media-player-context';
 
 /** Shape returned by `/api/v1/auth/me`. */
@@ -54,6 +55,7 @@ interface AuthMeResponse {
     logoUrl?: string | null;
     coverMediaId?: string | null;
     coverUrl?: string | null;
+    config?: SessionChurch['config'];
   };
   roles: Array<{
     assignmentId: string;
@@ -96,6 +98,7 @@ function toSession(me: AuthMeResponse, youLabel: string, yourChurchLabel: string
         logoUrl: me.church.logoUrl ?? null,
         coverMediaId: me.church.coverMediaId ?? null,
         coverUrl: me.church.coverUrl ?? null,
+        config: me.church.config ?? null,
       }
     : null;
   return {
@@ -453,6 +456,7 @@ export function MemberShellMount({ children }: MemberShellMountProps): React.Rea
             </div>
           </div>
         ) : (
+          <ChurchThemeScope branding={session?.church?.config?.branding}>
           <MemberShell
             drawerGroups={drawerGroups}
             bottomItems={bottomItems}
@@ -479,6 +483,7 @@ export function MemberShellMount({ children }: MemberShellMountProps): React.Rea
           >
             <MediaPlayerProvider>{children}</MediaPlayerProvider>
           </MemberShell>
+          </ChurchThemeScope>
         )}
       </ToastProvider>
     </SessionProvider>
