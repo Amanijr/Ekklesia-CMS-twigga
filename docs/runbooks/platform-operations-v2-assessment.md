@@ -31,4 +31,6 @@ This source review covers the `feat/twigga-platform` working tree, including exi
 
 Provisioning stays succeeded after the tenant, administrator and invitation token hash have been saved. Application linking, the provisioned timeline entry and invitation delivery run as follow-up operations. The application timeline records whether the email provider accepted the invitation or the send failed. Provider acceptance does not establish inbox delivery. Invitation links are kept out of the worker logs.
 
-Atomic worker claims, reconciliation of partially created tenants, and a controlled way to reissue failed or expired invitations remain open.
+Operators with application decision permission can replace a failed or expired activation invitation from the provisioning workspace. The action requires PIN confirmation and an audited reason. Only the original verified administrator of a pending tenant is eligible. Replacing the token hash invalidates the previous link. The timeline records provider acceptance or failure, and a one-minute interval applies between sequential reissues.
+
+Atomic worker claims, simultaneous invitation rotation and redemption, and reconciliation of partially created tenants remain open.

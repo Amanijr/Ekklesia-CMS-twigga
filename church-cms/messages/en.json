@@ -1426,6 +1426,14 @@
     "driftSummary": "{drift} drifted · {missing} missing · {inSync} in sync",
     "refreshCompare": "Refresh comparison"
   },
+  "PlatformAdminInvite": {
+    "instructions": "Send a new activation link to the verified administrator. The previous link will expire immediately.",
+    "reason": "Reason for replacing the invitation",
+    "pin": "Your operator PIN",
+    "replace": "Replace activation link",
+    "accepted": "The email provider accepted the replacement invitation.",
+    "failed": "The provider could not send the replacement invitation. Try again after one minute."
+  },
   "PlatformChrome": {
     "controlPlane": "Ekklesia platform control plane",
     "separateFromChurch": "Separate from church governance",

@@ -1426,6 +1426,14 @@
     "driftSummary": "{drift} yamebadilika · {missing} hayapo · {inSync} yanalingana",
     "refreshCompare": "Onyesha tena ulinganisho"
   },
+  "PlatformAdminInvite": {
+    "instructions": "Tuma kiungo kipya cha uanzishaji kwa msimamizi aliyethibitishwa. Kiungo cha awali kitaisha mara moja.",
+    "reason": "Sababu ya kubadilisha mwaliko",
+    "pin": "PIN yako ya mwendeshaji",
+    "replace": "Badilisha kiungo cha uanzishaji",
+    "accepted": "Mtoa huduma wa barua pepe amekubali mwaliko mpya.",
+    "failed": "Mtoa huduma ameshindwa kutuma mwaliko mpya. Jaribu tena baada ya dakika moja."
+  },
   "PlatformChrome": {
     "controlPlane": "Kituo cha udhibiti wa jukwaa la Ekklesia",
     "separateFromChurch": "Tofauti na utawala wa kanisa",
