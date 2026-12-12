@@ -1434,6 +1434,20 @@
     "accepted": "The email provider accepted the replacement invitation.",
     "failed": "The provider could not send the replacement invitation. Try again after one minute."
   },
+  "PlatformContentInspection": {
+    "back": "Back to support sessions",
+    "title": "Inspect content metadata",
+    "kind": "Content type",
+    "pastoral": "Pastoral content",
+    "memberPost": "Member post",
+    "contentId": "Content ID",
+    "inspect": "Inspect",
+    "sessionRequired": "Open this tool from one of your active support sessions.",
+    "status": "Status",
+    "created": "Created",
+    "updated": "Updated",
+    "published": "Published"
+  },
   "PlatformEvidence": {
     "incidentTimeline": "Incident timeline",
     "noStatusChanges": "No recorded status changes.",

@@ -1,5 +1,7 @@
 'use client';
 
+import Link from 'next/link';
+import { useTranslations } from 'next-intl';
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { useLoadEffect } from '@/app/_ekklesia/session';
 import { Button } from '@/app/_ekklesia/ui';
@@ -23,6 +25,7 @@ type SupportSession = {
   churchName: string;
   purpose: string;
   accessLevel: string;
+  canInspectContent: boolean;
   status: string;
   startedAt: string;
   expiresAt: string;
@@ -33,6 +36,7 @@ type Church = { id: string; name: string; slug: string };
 const SUPPORT_TABS = ['cases', 'sessions'] as const;
 
 export function SupportClient() {
+  const t = useTranslations('PlatformContentInspection');
   const [tab] = useConsoleTab(SUPPORT_TABS, 'cases');
   const [cases, setCases] = useState<SupportCase[]>([]);
   const [sessions, setSessions] = useState<SupportSession[]>([]);
@@ -400,6 +404,11 @@ export function SupportClient() {
                       {new Date(s.expiresAt).toLocaleString()}
                     </td>
                     <td>
+                      {s.canInspectContent ? (
+                        <Link className="mr-2 text-sm underline" href={`/platform/support/content?sessionId=${encodeURIComponent(s.id)}`}>
+                          {t('title')}
+                        </Link>
+                      ) : null}
                       {s.status === 'active' ? (
                         <Button
                           type="button"

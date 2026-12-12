@@ -238,3 +238,4 @@ export {
   assertPlatformConfigRead,
   assertPlatformConfigWrite,
 } from './policies';
+export { inspectSupportContent, inspectSupportContentQuerySchema } from './support-content';

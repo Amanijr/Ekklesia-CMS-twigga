@@ -406,6 +406,7 @@ Regenerate: `pnpm openapi:generate`
 | `POST` | `/api/v1/platform/support/cases` | Platform | platform |
 | `GET` | `/api/v1/platform/support/cases/{id}` | Platform | platform |
 | `PATCH` | `/api/v1/platform/support/cases/{id}` | Platform | platform |
+| `GET` | `/api/v1/platform/support/content` | Platform | platform |
 | `GET` | `/api/v1/platform/support/sessions` | Platform | platform |
 | `POST` | `/api/v1/platform/support/sessions` | Platform | platform |
 | `POST` | `/api/v1/platform/support/sessions/{id}/revoke` | Platform | platform |

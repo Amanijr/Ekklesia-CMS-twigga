@@ -1434,6 +1434,20 @@
     "accepted": "Mtoa huduma wa barua pepe amekubali mwaliko mpya.",
     "failed": "Mtoa huduma ameshindwa kutuma mwaliko mpya. Jaribu tena baada ya dakika moja."
   },
+  "PlatformContentInspection": {
+    "back": "Rudi kwenye vipindi vya usaidizi",
+    "title": "Kagua taarifa za maudhui",
+    "kind": "Aina ya maudhui",
+    "pastoral": "Maudhui ya kichungaji",
+    "memberPost": "Chapisho la mshiriki",
+    "contentId": "Kitambulisho cha maudhui",
+    "inspect": "Kagua",
+    "sessionRequired": "Fungua zana hii kutoka kwenye kipindi chako cha usaidizi kinachoendelea.",
+    "status": "Hali",
+    "created": "Iliundwa",
+    "updated": "Ilisasishwa",
+    "published": "Ilichapishwa"
+  },
   "PlatformEvidence": {
     "incidentTimeline": "Mfuatano wa tukio",
     "noStatusChanges": "Hakuna mabadiliko ya hali yaliyorekodiwa.",

@@ -294,6 +294,8 @@ export async function listSupportSessions(
       churchName: labelOrDash(names, r.churchId),
       purpose: r.purpose,
       accessLevel: r.accessLevel,
+      canInspectContent: r.operatorUserId === ctx.actor.userAccountId &&
+        r.status === 'active' && Boolean(r.caseId),
       status: r.status,
       startedAt: r.startedAt.toISOString(),
       expiresAt: r.expiresAt.toISOString(),
