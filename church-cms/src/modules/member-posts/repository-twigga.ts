@@ -189,7 +189,7 @@ export async function listMemberPostsByPersonTwigga(
       assertTenantDoc(ctx, r.fields);
       return toPostDoc(r.fields);
     })
-    .filter((p) => !p.deletedAt);
+    .filter((p) => !p.deletedAt && p.personId === personId && (!opts.status || p.status === opts.status));
 }
 
 export async function listPendingMemberPostsTwigga(
@@ -206,7 +206,7 @@ export async function listPendingMemberPostsTwigga(
       assertTenantDoc(ctx, r.fields);
       return toPostDoc(r.fields);
     })
-    .filter((p) => !p.deletedAt);
+    .filter((p) => !p.deletedAt && p.status === 'pending');
 }
 
 export async function listPublishedMemberPostsTwigga(
@@ -223,7 +223,7 @@ export async function listPublishedMemberPostsTwigga(
       assertTenantDoc(ctx, r.fields);
       return toPostDoc(r.fields);
     })
-    .filter((p) => !p.deletedAt);
+    .filter((p) => !p.deletedAt && p.status === 'published');
 }
 
 export async function countMemberPostsSinceTwigga(
@@ -239,7 +239,7 @@ export async function countMemberPostsSinceTwigga(
   let total = 0;
   for (const row of rows) {
     assertTenantDoc(ctx, row.fields);
-    if (row.fields.deletedAt) continue;
+    if (row.fields.deletedAt || String(row.fields.personId) !== personId) continue;
     const createdAt = String(row.fields.createdAt ?? '');
     if (Date.parse(createdAt) >= sinceMs) total += 1;
   }
