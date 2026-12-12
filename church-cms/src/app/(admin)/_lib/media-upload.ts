@@ -1,6 +1,6 @@
 import { apiFetch } from '@/app/_ekklesia/session';
 
-const SINGLE_REQUEST_MAX = 8 * 1024 * 1024;
+const SINGLE_REQUEST_MAX = 2 * 1024 * 1024;
 const MAX_IMAGE_EDGE = 2048;
 const IMAGE_QUALITY = 0.82;
 
@@ -263,7 +263,7 @@ async function uploadResumable(
 }
 
 /**
- * Upload a pastoral media file. Uses a single request for ≤8 MB;
+ * Upload a pastoral media file. Uses a single request for ≤2 MiB;
  * otherwise opens a resumable session with per-chunk retry/resume.
  */
 export async function uploadFile(

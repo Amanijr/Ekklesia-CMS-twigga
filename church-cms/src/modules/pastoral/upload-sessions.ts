@@ -12,7 +12,7 @@ import { assertCanManagePastoralMedia } from './policies';
 import { uploadPastoralMediaFile } from './media-library';
 import { PASTORAL_MAX_BYTES } from './file-detect';
 
-export const UPLOAD_CHUNK_BYTES = 5_242_880;
+export const UPLOAD_CHUNK_BYTES = 2_097_152;
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 
 function maxAllowedBytes(): number {

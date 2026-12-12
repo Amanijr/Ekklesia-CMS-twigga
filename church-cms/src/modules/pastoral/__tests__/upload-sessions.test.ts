@@ -12,13 +12,13 @@ import {
 } from '../../media/upload-session-store.ts';
 
 describe('upload session chunk math', () => {
-  it('uses 5 MiB chunks and computes totals', () => {
-    assert.equal(UPLOAD_CHUNK_BYTES, 5_242_880);
+  it('uses 2 MiB chunks and computes totals', () => {
+    assert.equal(UPLOAD_CHUNK_BYTES, 2_097_152);
     const totalBytes = 12_000_000;
     const chunksTotal = Math.ceil(totalBytes / UPLOAD_CHUNK_BYTES);
-    assert.equal(chunksTotal, 3);
+    assert.equal(chunksTotal, 6);
     const last = totalBytes - UPLOAD_CHUNK_BYTES * (chunksTotal - 1);
-    assert.equal(last, totalBytes - 2 * UPLOAD_CHUNK_BYTES);
+    assert.equal(last, totalBytes - 5 * UPLOAD_CHUNK_BYTES);
   });
 
   it('merges received indexes idempotently', () => {
