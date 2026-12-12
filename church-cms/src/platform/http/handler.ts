@@ -4,6 +4,11 @@ import {
   requirePlatformCtx,
   resolveSessionClaims,
 } from '@/platform/auth';
+import {
+  classifyAppPlaneFromRequest,
+  isPlatformApiPath,
+} from '@/platform/auth/app-plane';
+import { forbidden } from '@/platform/errors';
 import { resolveRequestId, REQUEST_ID_HEADER } from './request-id';
 import { toProblemResponse } from './problem';
 
@@ -54,6 +59,14 @@ export function withPlatformApiHandler(handler: PlatformHandler) {
   return async (request: Request, routeCtx: RouteContext): Promise<Response> => {
     const requestId = resolveRequestId(request);
     try {
+      const url = new URL(request.url);
+      const plane = classifyAppPlaneFromRequest(request);
+      if (
+        isPlatformApiPath(url.pathname) &&
+        (plane === 'member' || plane === 'church_admin')
+      ) {
+        throw forbidden();
+      }
       const session = await resolveSessionClaims(request);
       const ctx = requirePlatformCtx({
         requestId,
