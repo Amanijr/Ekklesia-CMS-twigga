@@ -21,7 +21,6 @@ import {
 } from './policies';
 import * as repo from './repository';
 import { runSecurityDetectors } from './detectors';
-import { DEFAULT_PLATFORM_PERMISSIONS } from './constants';
 import { slugifyChurchName } from './slug';
 import type {
   AddOperatorBody,
@@ -778,9 +777,7 @@ export async function addOperator(ctx: PlatformCtx, body: AddOperatorBody) {
 
   const id = await repo.insertOperator(db, {
     userAccountId: account.id,
-    permissions: body.permissions
-      ? [...body.permissions]
-      : [...DEFAULT_PLATFORM_PERMISSIONS],
+    permissions: [...body.permissions],
     actorUserId: ctx.actor.userAccountId,
   });
 

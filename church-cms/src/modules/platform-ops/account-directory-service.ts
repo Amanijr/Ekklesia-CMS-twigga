@@ -5,7 +5,21 @@ import { getDb } from '@/platform/db/client';
 import { churchCollection } from '@/platform/db/tenant-docs';
 import { writePlatformAudit } from '@/platform/audit';
 import { sanitizeAuditMetadata } from '@/platform/audit/sanitize';
+import {
+  issueMfaOtpForSessionId,
+  MFA_OTP_RESEND_COOLDOWN_MS,
+} from '@/platform/auth/service';
+import {
+  deleteTwiggaCmsSession,
+  loadTwiggaCmsSession,
+} from '@/platform/auth/twigga-cms-session';
 import { conflict, notFound, validationFailed } from '@/platform/errors';
+import { twiggaDeleteDocument } from '@/platform/twigga/document';
+import { confirmOperatorPin } from './reauth-service';
+import {
+  decideMfaAssist,
+  withoutAuthSecrets,
+} from './mfa-assist-rules';
 import { getChurchByIdTwigga } from '@/modules/churches/repository-twigga';
 import { insertPinRecoveryTokenTwigga } from '@/platform/auth/pin-recovery-twigga';
 import { isUsableUserAccountStatus } from '@/platform/auth/account-status';
@@ -26,12 +40,25 @@ import {
 } from './policies';
 import * as accountsRepo from './accounts-repository';
 import type {
+  AccountMfaAssistBody,
   AccountReasonBody,
   DeleteDirectoryAccountBody,
   ListDirectoryAccountsQuery,
   PatchDirectoryAccountBody,
   VerifyDirectoryAccountBody,
 } from './accounts-schemas';
+
+const MFA_CHALLENGES = 'identity/mfa_challenges';
+
+/** Exported for unit tests — seconds until MFA resend is allowed. */
+export function mfaResendBlockedMs(
+  lastSentAtMs: number | null | undefined,
+  nowMs: number,
+): number {
+  if (!lastSentAtMs || lastSentAtMs <= 0) return 0;
+  const remaining = MFA_OTP_RESEND_COOLDOWN_MS - (nowMs - lastSentAtMs);
+  return remaining > 0 ? remaining : 0;
+}
 
 const ACCOUNTS = 'identity/user_accounts';
 const OPERATORS = 'platform/operators';
@@ -185,23 +212,73 @@ async function recoveryHistory(userAccountId: string) {
 }
 
 async function challengeHistory(userAccountId: string) {
-  const rows = await twiggaQueryDocuments('identity/mfa_challenges', {
+  const rows = await twiggaQueryDocuments(MFA_CHALLENGES, {
     limit: 200,
   });
-  return rows
-    .filter((row) => String(row.fields.userAccountId ?? '') === userAccountId)
-    .map((row) => ({
-      sessionRef: String(row.id).slice(0, 8),
-      expiresAt:
-        typeof row.fields.expiresAtMs === 'number'
-          ? new Date(row.fields.expiresAtMs).toISOString()
-          : null,
-      expired:
-        typeof row.fields.expiresAtMs === 'number'
-          ? row.fields.expiresAtMs <= Date.now()
-          : null,
+  const now = Date.now();
+  const items = [];
+  for (const row of rows.filter(
+    (r) => String(r.fields.userAccountId ?? '') === userAccountId,
+  )) {
+    const sessionId = String(row.id);
+    const session = await loadTwiggaCmsSession(sessionId);
+    const expiresAtMs =
+      typeof row.fields.expiresAtMs === 'number' ? row.fields.expiresAtMs : null;
+    const expired = expiresAtMs !== null ? expiresAtMs <= now : null;
+    const lastSentAtMs =
+      typeof row.fields.lastSentAtMs === 'number' ? row.fields.lastSentAtMs : null;
+    const pendingMfa = Boolean(
+      session &&
+        session.twoFactorEnabled &&
+        !session.mfaCompleted &&
+        session.expiresAtMs > now,
+    );
+    const resendBlockedMs = mfaResendBlockedMs(lastSentAtMs, now);
+    items.push({
+      id: sessionId,
+      sessionRef: sessionId.slice(0, 8),
+      expiresAt: expiresAtMs !== null ? new Date(expiresAtMs).toISOString() : null,
+      expired,
       deliveryTracked: typeof row.fields.sendlyVerificationId === 'string',
-    }));
+      lastSentAt:
+        lastSentAtMs !== null ? new Date(lastSentAtMs).toISOString() : null,
+      pendingMfa,
+      canResend: pendingMfa && resendBlockedMs === 0,
+      resendBlockedSeconds:
+        resendBlockedMs > 0 ? Math.ceil(resendBlockedMs / 1000) : 0,
+      canInvalidate:
+        Boolean(session && session.twoFactorEnabled && !session.mfaCompleted),
+    });
+  }
+  return items.sort((a, b) =>
+    String(b.lastSentAt ?? b.expiresAt ?? '').localeCompare(
+      String(a.lastSentAt ?? a.expiresAt ?? ''),
+    ),
+  );
+}
+
+async function assertMfaSessionForAccount(
+  sessionId: string,
+  userAccountId: string,
+  action: 'resend' | 'invalidate',
+) {
+  const challenge = await twiggaGetDocument(MFA_CHALLENGES, sessionId);
+  const session = await loadTwiggaCmsSession(sessionId);
+  const decision = decideMfaAssist({
+    accountId: userAccountId,
+    challengeUserAccountId:
+      challenge && typeof challenge.userAccountId === 'string'
+        ? challenge.userAccountId
+        : null,
+    session,
+    nowMs: Date.now(),
+    action,
+  });
+  if (!decision.allowed) {
+    if (decision.status === 'not_found') throw notFound();
+    throw conflict(decision.message);
+  }
+  return { session, challenge };
 }
 
 async function auditForAccount(userAccountId: string) {
@@ -284,6 +361,9 @@ export async function getDirectoryAccount(
     recovery,
     challenges,
     audit,
+    mfaInterventions: audit.filter((row) =>
+      row.action.startsWith('platform.account.mfa.'),
+    ),
     verification: {
       method: fields.emailVerified === false ? 'pending' : 'email',
       verifiedAt: asString(fields.emailVerifiedAt) ?? asString(fields.verifiedAt),
@@ -538,4 +618,104 @@ export async function softDeleteDirectoryAccount(
     revoked,
     retainedMemberships: linked.length,
   };
+}
+
+export async function resendDirectoryAccountMfaOtp(
+  ctx: PlatformCtx,
+  userAccountId: string,
+  body: AccountMfaAssistBody,
+) {
+  assertPlatformAccountsWrite(ctx);
+  await loadAccount(userAccountId);
+  await confirmOperatorPin(ctx, { pin: body.pin });
+  await assertMfaSessionForAccount(body.sessionId, userAccountId, 'resend');
+
+  try {
+    const issued = await issueMfaOtpForSessionId(body.sessionId);
+    await writePlatformAudit(getDb(), ctx, {
+      action: 'platform.account.mfa.resend',
+      entityType: 'user_account',
+      entityId: userAccountId,
+      outcome: issued.delivered ? 'success' : 'failure',
+      reason: body.reason,
+      metadata: sanitizeAuditMetadata({
+        sessionRef: body.sessionId.slice(0, 8),
+        delivered: issued.delivered,
+        deliveryError: issued.deliveryError ?? null,
+        expiresAtMs: issued.expiresAtMs,
+      }),
+    });
+    return withoutAuthSecrets({
+      id: userAccountId,
+      sessionRef: body.sessionId.slice(0, 8),
+      resent: true,
+      delivered: issued.delivered,
+      deliveryError: issued.deliveryError ?? null,
+      expiresAt: new Date(issued.expiresAtMs).toISOString(),
+    });
+  } catch (error) {
+    await writePlatformAudit(getDb(), ctx, {
+      action: 'platform.account.mfa.resend',
+      entityType: 'user_account',
+      entityId: userAccountId,
+      outcome: 'failure',
+      reason: body.reason,
+      metadata: sanitizeAuditMetadata({
+        sessionRef: body.sessionId.slice(0, 8),
+        error:
+          error instanceof Error ? error.message.slice(0, 200) : 'resend_failed',
+      }),
+    });
+    throw error;
+  }
+}
+
+export async function invalidateDirectoryAccountMfaSession(
+  ctx: PlatformCtx,
+  userAccountId: string,
+  body: AccountMfaAssistBody,
+) {
+  assertPlatformAccountsWrite(ctx);
+  await loadAccount(userAccountId);
+  await confirmOperatorPin(ctx, { pin: body.pin });
+  try {
+    await assertMfaSessionForAccount(body.sessionId, userAccountId, 'invalidate');
+
+    await twiggaDeleteDocument(MFA_CHALLENGES, body.sessionId).catch(
+      () => undefined,
+    );
+    await deleteTwiggaCmsSession(body.sessionId);
+
+    await writePlatformAudit(getDb(), ctx, {
+      action: 'platform.account.mfa.invalidate',
+      entityType: 'user_account',
+      entityId: userAccountId,
+      reason: body.reason,
+      metadata: sanitizeAuditMetadata({
+        sessionRef: body.sessionId.slice(0, 8),
+        clearedChallenge: true,
+        clearedSession: true,
+      }),
+    });
+
+    return withoutAuthSecrets({
+      id: userAccountId,
+      sessionRef: body.sessionId.slice(0, 8),
+      invalidated: true,
+    });
+  } catch (error) {
+    await writePlatformAudit(getDb(), ctx, {
+      action: 'platform.account.mfa.invalidate',
+      entityType: 'user_account',
+      entityId: userAccountId,
+      outcome: 'failure',
+      reason: body.reason,
+      metadata: sanitizeAuditMetadata({
+        sessionRef: body.sessionId.slice(0, 8),
+        error:
+          error instanceof Error ? error.message.slice(0, 200) : 'invalidate_failed',
+      }),
+    });
+    throw error;
+  }
 }

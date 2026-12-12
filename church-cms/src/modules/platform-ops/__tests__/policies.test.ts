@@ -11,6 +11,7 @@ import {
   assertPlatformBreakGlass,
   assertPlatformCan,
   assertPlatformChurchesWrite,
+  assertPlatformAccountsWrite,
   assertPlatformOperatorsManage,
   assertPlatformRead,
   assertPlatformSecurityRead,
@@ -68,6 +69,19 @@ describe('platform-ops policies', () => {
         assertPlatformChurchesWrite(
           platformCtx(['platform:read', 'platform:churches_read']),
         ),
+      (err: unknown) => err instanceof AppError && err.status === 403,
+    );
+  });
+
+  it('accounts_write is required for MFA operator assistance', () => {
+    assert.doesNotThrow(() =>
+      assertPlatformAccountsWrite(platformCtx(['platform:accounts_write'])),
+    );
+    assert.doesNotThrow(() =>
+      assertPlatformAccountsWrite(platformCtx(['platform:admin'])),
+    );
+    assert.throws(
+      () => assertPlatformAccountsWrite(platformCtx(['platform:accounts_read'])),
       (err: unknown) => err instanceof AppError && err.status === 403,
     );
   });

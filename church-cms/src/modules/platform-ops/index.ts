@@ -60,13 +60,23 @@ export {
   initiateDirectoryAccountRecovery,
   verifyDirectoryAccountEmail,
   softDeleteDirectoryAccount,
+  resendDirectoryAccountMfaOtp,
+  invalidateDirectoryAccountMfaSession,
 } from './account-directory-service';
+export { listDirectoryAccountActivity } from './account-activity-timeline-service';
+export {
+  ACCOUNT_ACTIVITY_CATEGORIES,
+  type AccountActivityEvent,
+  type AccountActivityCategory,
+} from './account-activity-timeline-core';
 export {
   listDirectoryAccountsQuerySchema,
   patchDirectoryAccountBodySchema,
   accountReasonBodySchema,
   verifyDirectoryAccountBodySchema,
   deleteDirectoryAccountBodySchema,
+  accountMfaAssistBodySchema,
+  listAccountActivityQuerySchema,
 } from './accounts-schemas';
 export {
   listIntegrations,

@@ -202,3 +202,48 @@ export const deleteDirectoryAccountBodySchema = z
 export type DeleteDirectoryAccountBody = z.infer<
   typeof deleteDirectoryAccountBodySchema
 >;
+
+export const accountMfaAssistBodySchema = z
+  .object({
+    sessionId: z
+      .string()
+      .trim()
+      .min(16, 'A session identifier is required.')
+      .max(128),
+    reason: z
+      .string()
+      .trim()
+      .min(8, 'Write a short reason (at least 8 characters).')
+      .max(500),
+    pin: z
+      .string()
+      .regex(/^\d{4,8}$/, 'PIN must be 4 to 8 digits.'),
+  })
+  .strict();
+
+export type AccountMfaAssistBody = z.infer<typeof accountMfaAssistBodySchema>;
+
+export const listAccountActivityQuerySchema = z
+  .object({
+    category: z
+      .enum([
+        'account_lifecycle',
+        'authentication',
+        'mfa',
+        'session',
+        'recovery',
+        'platform_admin',
+        'tenant',
+      ])
+      .optional(),
+    from: z.string().datetime().optional(),
+    to: z.string().datetime().optional(),
+    churchId: z.guid().optional(),
+    limit: z.coerce.number().int().min(1).max(50).default(25),
+    cursor: z.string().trim().max(256).optional(),
+  })
+  .strict();
+
+export type ListAccountActivityQuery = z.infer<
+  typeof listAccountActivityQuerySchema
+>;
