@@ -31,7 +31,7 @@ type PublicHandler = (
 
 /** Thin API wrapper: request id, session→Ctx, problem mapping. */
 export function withApiHandler(handler: Handler) {
-  return async (request: Request, routeCtx?: RouteContext): Promise<Response> => {
+  return async (request: Request, routeCtx: RouteContext): Promise<Response> => {
     const requestId = resolveRequestId(request);
     try {
       const session = await resolveSessionClaims(request);
@@ -51,7 +51,7 @@ export function withApiHandler(handler: Handler) {
 
 /** Platform operator API wrapper (ADR-0003). */
 export function withPlatformApiHandler(handler: PlatformHandler) {
-  return async (request: Request, routeCtx?: RouteContext): Promise<Response> => {
+  return async (request: Request, routeCtx: RouteContext): Promise<Response> => {
     const requestId = resolveRequestId(request);
     try {
       const session = await resolveSessionClaims(request);
@@ -71,7 +71,7 @@ export function withPlatformApiHandler(handler: PlatformHandler) {
 
 /** Unauthenticated handler (e.g. public QR check-in). Caller builds its own Ctx. */
 export function withPublicApiHandler(handler: PublicHandler) {
-  return async (request: Request, routeCtx?: RouteContext): Promise<Response> => {
+  return async (request: Request, routeCtx: RouteContext): Promise<Response> => {
     const requestId = resolveRequestId(request);
     try {
       const response = await handler(request, routeCtx, requestId);
