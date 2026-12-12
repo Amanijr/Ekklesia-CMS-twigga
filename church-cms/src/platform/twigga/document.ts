@@ -111,6 +111,7 @@ export async function twiggaQueryDocuments(
   input: {
     filters?: TwiggaQueryFilter[];
     limit?: number;
+    startAfterDocId?: string;
     orderBy?: Array<{ fieldPath: string; direction: 'ASCENDING' | 'DESCENDING' }>;
   },
 ): Promise<Array<{ id: string; fields: Record<string, unknown> }>> {
@@ -124,6 +125,7 @@ export async function twiggaQueryDocuments(
     body: JSON.stringify({
       filters: input.filters ?? [],
       limit: input.limit ?? 50,
+      ...(input.startAfterDocId ? { startAfterDocId: input.startAfterDocId } : {}),
       orderBy: input.orderBy ?? [],
     }),
   });

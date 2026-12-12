@@ -532,26 +532,35 @@ export async function findActiveOrganisationUserTwigga(
   churchId: string,
   userAccountId: string,
 ) {
-  const rows = await twiggaQueryDocuments(
-    churchCollection(churchId, 'organisation_users'),
-    {
-      filters: [{ fieldPath: 'userAccountId', op: '==', value: userAccountId }],
-      limit: 10,
-    },
-  );
-  const match = rows.find(
-    (r) =>
-      !r.fields.deletedAt &&
-      String(r.fields.status ?? 'active') === 'active' &&
-      String(r.fields.churchId) === churchId &&
-      String(r.fields.userAccountId ?? '') === userAccountId,
-  );
-  if (!match) return null;
-  return {
-    id: String(match.fields.id),
-    personId: asString(match.fields.personId),
-    status: String(match.fields.status ?? 'active'),
-  };
+  let cursor: string | undefined;
+  do {
+    const rows = await twiggaQueryDocuments(
+      churchCollection(churchId, 'organisation_users'),
+      {
+        filters: [{ fieldPath: 'userAccountId', op: '==', value: userAccountId }],
+        limit: 10,
+        startAfterDocId: cursor,
+      },
+    );
+    const match = rows.find(
+      (r) =>
+        !r.fields.deletedAt &&
+        String(r.fields.status ?? 'active') === 'active' &&
+        String(r.fields.churchId) === churchId &&
+        String(r.fields.userAccountId ?? '') === userAccountId,
+    );
+    if (match) {
+      return {
+        id: String(match.fields.id),
+        personId: asString(match.fields.personId),
+        status: String(match.fields.status ?? 'active'),
+      };
+    }
+    const nextCursor = rows.at(-1)?.id;
+    if (rows.length < 10 || !nextCursor || nextCursor === cursor) return null;
+    cursor = nextCursor;
+  } while (cursor);
+  return null;
 }
 
 export async function listActorHouseholdIdsTwigga(
