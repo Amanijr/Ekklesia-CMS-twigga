@@ -38,6 +38,9 @@ importers:
       twigga:
         specifier: ^1.0.3
         version: 1.0.3
+      twigga-node-sdk:
+        specifier: ^1.0.0
+        version: 1.0.0
       uuid:
         specifier: ^14.0.3
         version: 14.0.3
@@ -2274,6 +2277,10 @@ packages:
 
   tslib@2.9.1:
     resolution: {integrity: sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA==}
+
+  twigga-node-sdk@1.0.0:
+    resolution: {integrity: sha512-TBZoknSTJT2MRA6xuRHjCybR0a5Z1Ogb4q4Tvj9GT/6ietkCxYTHjaU/sh/Y5WvkZdDob0s6owRjLIIL6Z3gCQ==}
+    engines: {node: '>=18.0.0'}
 
   twigga@1.0.3:
     resolution: {integrity: sha512-CBl9Vkr/AzvNMACX8+jjrot4C89KALMeeBE54nfxTmbc2gbQo6J85XMAz1Zx4ACWvChUTOZzQF3OPQImr0D9PQ==}
@@ -4716,6 +4723,8 @@ snapshots:
   tslib@1.14.1: {}
 
   tslib@2.9.1: {}
+
+  twigga-node-sdk@1.0.0: {}
 
   twigga@1.0.3:
     dependencies:
