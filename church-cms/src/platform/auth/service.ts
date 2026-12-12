@@ -4,6 +4,7 @@ import { getDb } from '@/platform/db/client';
 import { writeAudit } from '@/platform/audit';
 import { sanitizeAuditMetadata } from '@/platform/audit/sanitize';
 import {
+  conflict,
   forbidden,
   unauthorized,
   validationFailed,
@@ -388,6 +389,73 @@ async function loginWithPinViaTwiggaCms(
   );
 }
 
+export const MFA_OTP_TTL_MS = 5 * 60 * 1000;
+export const MFA_OTP_RESEND_COOLDOWN_MS = 30_000;
+
+export type IssueMfaOtpResult = {
+  delivered: boolean;
+  deliveryError?: string;
+  expiresAtMs: number;
+};
+
+/**
+ * Issue a fresh MFA OTP for a PIN-complete session awaiting verification.
+ * Never returns the OTP. Used by member verify and platform operator assist.
+ */
+export async function issueMfaOtpForSessionId(
+  sessionId: string,
+): Promise<IssueMfaOtpResult> {
+  const session = await loadTwiggaCmsSession(sessionId);
+  if (!session || !session.twoFactorEnabled || session.mfaCompleted) {
+    throw unauthorized();
+  }
+  if (session.expiresAtMs <= Date.now()) {
+    throw unauthorized('Session expired.');
+  }
+
+  const existing = await twiggaGetDocument('identity/mfa_challenges', sessionId);
+  const lastSent =
+    typeof existing?.lastSentAtMs === 'number' ? existing.lastSentAtMs : 0;
+  if (lastSent > 0 && Date.now() - lastSent < MFA_OTP_RESEND_COOLDOWN_MS) {
+    throw conflict('Wait before requesting another code.');
+  }
+
+  const { findIdentityAccountById } = await import('./identity-twigga');
+  const account = await findIdentityAccountById(session.userAccountId);
+  if (!account) throw unauthorized();
+
+  const code = String(randomInt(100000, 999999));
+  const codeHash = createHash('sha256').update(code).digest('hex');
+  const expiresAtMs = Date.now() + MFA_OTP_TTL_MS;
+  const lastSentAtMs = Date.now();
+  const baseFields = {
+    userAccountId: session.userAccountId,
+    codeHash,
+    expiresAtMs,
+    lastSentAtMs,
+  };
+  await twiggaSetDocument('identity/mfa_challenges', sessionId, baseFields);
+
+  const delivered = await deliverAuthOtp({
+    userId: session.userAccountId,
+    email: account.email,
+    phoneNumber: account.phoneE164,
+    otp: code,
+  });
+  if (delivered.ok && delivered.sendlyVerificationId) {
+    await twiggaSetDocument('identity/mfa_challenges', sessionId, {
+      ...baseFields,
+      sendlyVerificationId: delivered.sendlyVerificationId,
+    });
+  }
+
+  return {
+    delivered: delivered.ok,
+    deliveryError: delivered.ok ? undefined : delivered.error,
+    expiresAtMs,
+  };
+}
+
 /** Send MFA OTP after PIN challenge (admin). */
 export async function sendMfaOtp(request: Request): Promise<Response> {
   return sendMfaOtpViaTwiggaCms(request);
@@ -396,43 +464,7 @@ export async function sendMfaOtp(request: Request): Promise<Response> {
 async function sendMfaOtpViaTwiggaCms(request: Request): Promise<Response> {
   const sessionId = readTwiggaCmsSessionId(request);
   if (!sessionId) throw unauthorized();
-  const session = await loadTwiggaCmsSession(sessionId);
-  if (!session || !session.twoFactorEnabled || session.mfaCompleted) {
-    throw unauthorized();
-  }
-
-  const db = getDb();
-  let accountRow: { email: string | null; phoneE164: string | null } | undefined;
-  const { findIdentityAccountById } = await import('./identity-twigga');
-    const found = await findIdentityAccountById(session.userAccountId);
-    if (found) {
-      accountRow = { email: found.email, phoneE164: found.phoneE164 };
-    }
-  if (!accountRow) throw unauthorized();
-
-  const code = String(randomInt(100000, 999999));
-  const codeHash = createHash('sha256').update(code).digest('hex');
-  await twiggaSetDocument('identity/mfa_challenges', sessionId, {
-    userAccountId: session.userAccountId,
-    codeHash,
-    expiresAtMs: Date.now() + 5 * 60 * 1000,
-  });
-
-  const delivered = await deliverAuthOtp({
-    userId: session.userAccountId,
-    email: accountRow.email,
-    phoneNumber: accountRow.phoneE164,
-    otp: code,
-  });
-  if (delivered.ok && delivered.sendlyVerificationId) {
-    await twiggaSetDocument('identity/mfa_challenges', sessionId, {
-      userAccountId: session.userAccountId,
-      codeHash,
-      expiresAtMs: Date.now() + 5 * 60 * 1000,
-      sendlyVerificationId: delivered.sendlyVerificationId,
-    });
-  }
-
+  await issueMfaOtpForSessionId(sessionId);
   return Response.json({ ok: true });
 }
 

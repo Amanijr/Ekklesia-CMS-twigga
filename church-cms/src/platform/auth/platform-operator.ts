@@ -1,8 +1,5 @@
 import type { Db } from '@/platform/db/client';
-import { DEFAULT_PLATFORM_PERMISSIONS } from '@/modules/platform-ops/platform-permissions';
 import { findActivePlatformOperatorTwigga } from '@/modules/platform-ops/repository-twigga';
-
-const DEFAULT_PLATFORM_PERMS = [...DEFAULT_PLATFORM_PERMISSIONS];
 
 export type PlatformOperatorRow = {
   id: string;
@@ -11,6 +8,20 @@ export type PlatformOperatorRow = {
   permissions: string[];
 };
 
+/**
+ * Permissions stored on the operator record, plus any active break-glass grants.
+ * Missing or empty stored lists grant nothing. Never fills in a default catalogue.
+ */
+export function resolveStoredOperatorPermissions(
+  stored: readonly unknown[] | null | undefined,
+  breakGlass: readonly string[] = [],
+): string[] {
+  const base = Array.isArray(stored)
+    ? stored.filter((p): p is string => typeof p === 'string' && p.length > 0)
+    : [];
+  return [...new Set([...base, ...breakGlass])];
+}
+
 /** Load active platform operator membership for a user account. */
 export async function findActivePlatformOperator(
   db: Db,
@@ -18,8 +29,6 @@ export async function findActivePlatformOperator(
 ): Promise<PlatformOperatorRow | null> {
   const row = await findActivePlatformOperatorTwigga(userAccountId);
   if (!row) return null;
-  const base =
-    row.permissions.length > 0 ? row.permissions : [...DEFAULT_PLATFORM_PERMS];
   let breakGlass: string[] = [];
   try {
     const { listActiveBreakGlassPermissions } = await import(
@@ -29,12 +38,10 @@ export async function findActivePlatformOperator(
   } catch {
     breakGlass = [];
   }
-  const permissions = [...new Set([...base, ...breakGlass])];
   return {
     id: row.id,
     userAccountId: row.userAccountId,
     status: row.status,
-    permissions:
-      permissions.length > 0 ? permissions : [...DEFAULT_PLATFORM_PERMS],
+    permissions: resolveStoredOperatorPermissions(row.permissions, breakGlass),
   };
 }
