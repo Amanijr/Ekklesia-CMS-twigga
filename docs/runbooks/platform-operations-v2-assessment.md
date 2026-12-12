@@ -26,3 +26,9 @@ This source review covers the `feat/twigga-platform` working tree, including exi
 - Provisioning claims currently use a read followed by an unconditional write. Concurrent workers can both acquire the same request. Phase 3 needs a conditional claim or durable single-consumer queue verified against Twigga.
 - Keep actions that affect accounts, provision tenants or replay work behind existing server-side policies. Verify reauthentication, evidence recording, replay idempotency and authorization on both the initial request and subsequent retries.
 - Retain English and Swahili dictionaries and shared platform navigation. Release in reviewable vertical changes with an API, UI, permissions and tests where a workflow spans those layers.
+
+## Phase 3 implementation
+
+Provisioning stays succeeded after the tenant, administrator and invitation token hash have been saved. Application linking, the provisioned timeline entry and invitation delivery run as follow-up operations. The application timeline records whether the email provider accepted the invitation or the send failed. Provider acceptance does not establish inbox delivery. Invitation links are kept out of the worker logs.
+
+Atomic worker claims, reconciliation of partially created tenants, and a controlled way to reissue failed or expired invitations remain open.
