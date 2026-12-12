@@ -244,7 +244,7 @@ export async function getEventTwigga(ctx: Ctx, eventId: string) {
   const fields = await twiggaGetDocument(eventsPath(ctx.churchId), eventId);
   if (!fields || fields.deletedAt) return null;
   assertTenantDoc(ctx, fields);
-  return toEventDoc(fields);
+  return toEventDoc({ ...fields, id: eventId });
 }
 
 export async function updateEventTwigga(
@@ -299,7 +299,7 @@ export async function listEventsTwigga(ctx: Ctx, query: ListEventsQuery) {
   let docs = rows
     .map((r) => {
       assertTenantDoc(ctx, r.fields);
-      return toEventDoc(r.fields);
+      return toEventDoc({ ...r.fields, id: r.id });
     })
     .filter((d) => !d.deletedAt);
   if (query.from) {
