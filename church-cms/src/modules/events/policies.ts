@@ -10,7 +10,7 @@ export function assertCanReadEvents(
     !can(
       ctx,
       'events:read',
-      organisationalUnitId ? { organisationalUnitId } : undefined,
+      { organisationalUnitId, personId: ctx.actor.personId },
     )
   ) {
     throw forbidden();

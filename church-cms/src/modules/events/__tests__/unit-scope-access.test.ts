@@ -20,6 +20,16 @@ function ctx(overrides: Partial<Ctx> = {}): Ctx {
 }
 
 describe('events unit-scoped policies', () => {
+  it('allows a linked member with self-scoped event read access', () => {
+    assert.doesNotThrow(() => assertCanReadEvents(ctx({
+      scopesByPermission: new Map([['events:read', [{ type: 'self' }]]]),
+    })));
+    assert.throws(() => assertCanReadEvents(ctx({
+      actor: { userAccountId: 'user-1' },
+      scopesByPermission: new Map([['events:read', [{ type: 'self' }]]]),
+    })));
+  });
+
   it('allows church-wide events:read without unit context', () => {
     assert.doesNotThrow(() =>
       assertCanReadEvents(
