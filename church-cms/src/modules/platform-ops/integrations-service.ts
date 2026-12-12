@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import type { PlatformCtx } from '@/platform/auth';
+import { hasPlatformPermission, type PlatformCtx } from '@/platform/auth/ctx';
 import { getDb } from '@/platform/db/client';
 import { newId } from '@/platform/db/ids';
 import { getEnv } from '@/platform/config';
@@ -230,6 +230,16 @@ export async function listWebhookEvents(
   };
 }
 
+function isReplayableWebhook(event: {
+  direction: string;
+  processingStatus: string;
+  integrationCode: string;
+}): boolean {
+  return event.direction === 'incoming' &&
+    event.processingStatus === 'failed' &&
+    ['notify.briq', 'notify.sendly', 'notify.http'].includes(event.integrationCode);
+}
+
 export async function getWebhookEvent(ctx: PlatformCtx, eventId: string) {
   assertPlatformIntegrationsRead(ctx);
   const db = getDb();
@@ -241,6 +251,7 @@ export async function getWebhookEvent(ctx: PlatformCtx, eventId: string) {
       id: event.id,
       integrationCode: event.integrationCode,
       direction: event.direction,
+      canReplay: hasPlatformPermission(ctx, 'platform:integrations_write') && isReplayableWebhook(event),
       eventType: event.eventType,
       churchId: event.churchId,
       correlationId: event.correlationId,
@@ -365,8 +376,8 @@ export async function replayWebhookEvent(
   const db = getDb();
   const event = await repo.findWebhookById(db, eventId);
   if (!event) throw notFound();
-  if (event.direction !== 'incoming') {
-    throw conflict('Only incoming webhook events can be replayed.');
+  if (!isReplayableWebhook(event)) {
+    throw conflict('Replay is available for failed incoming events from supported providers.');
   }
 
   const attemptNumber = await repo.nextAttemptNumber(db, eventId);

@@ -1,5 +1,8 @@
 'use client';
 
+import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useState } from 'react';
 import { useLoadEffect } from '@/app/_ekklesia/session';
 import { Button } from '@/app/_ekklesia/ui';
@@ -43,6 +46,7 @@ type WebhookRow = {
 
 type WebhookDetail = {
   event: WebhookRow & {
+    canReplay: boolean;
     payloadRedacted: Record<string, unknown>;
     churchId: string | null;
   };
@@ -67,6 +71,10 @@ function healthClass(health: string): string {
 const INTEGRATION_TABS = ['directory', 'webhooks'] as const;
 
 export function IntegrationsClient() {
+  const t = useTranslations('PlatformEvidence');
+  const searchParams = useSearchParams();
+  const provider = searchParams.get('provider')?.trim().slice(0, 80) || '';
+  const encodedProvider = encodeURIComponent(provider);
   const [tab] = useConsoleTab(INTEGRATION_TABS, 'directory');
   const [items, setItems] = useState<Integration[]>([]);
   const [note, setNote] = useState<string | null>(null);
@@ -81,6 +89,8 @@ export function IntegrationsClient() {
       id: string;
       provider: string;
       ok: boolean;
+      supported: boolean;
+      testType: string;
       summary: string;
       responseTimeMs: number;
       startedAt: string;
@@ -93,13 +103,21 @@ export function IntegrationsClient() {
         id: string;
         provider: string;
         ok: boolean;
+        supported: boolean;
+        testType: string;
         summary: string;
         responseTimeMs: number;
         startedAt: string;
       }>;
-    }>('/api/v1/platform/integrations/tests');
+    }>(`/api/v1/platform/integrations/tests${provider ? `?code=${encodedProvider}` : ''}`);
     setTests(res.items);
-  }, []);
+  }, [encodedProvider, provider]);
+
+  const loadProviderTests = useCallback(() => {
+    if (!provider || tab !== 'directory') return;
+    return refreshTests().catch((err: unknown) => setError(humanizePlatformError(err)));
+  }, [provider, tab, refreshTests]);
+  useLoadEffect(loadProviderTests);
 
   async function runTest(code: string) {
     setBusy(true);
@@ -132,10 +150,10 @@ export function IntegrationsClient() {
 
   const refreshWebhooks = useCallback(async () => {
     const res = await platformApi<{ items: WebhookRow[] }>(
-      '/api/v1/platform/integrations/webhooks',
+      `/api/v1/platform/integrations/webhooks${provider ? `?integrationCode=${encodedProvider}` : ''}`,
     );
     setWebhooks(res.items);
-  }, []);
+  }, [encodedProvider, provider]);
 
   useLoadEffect(() =>
     refreshDirectory().catch((err: unknown) =>
@@ -200,6 +218,13 @@ export function IntegrationsClient() {
       />
 
       {error ? <p className="platform-error">{error}</p> : null}
+      {provider ? (
+        <div className="flex flex-wrap gap-4 text-sm">
+          <Link href="/platform/integrations" className="underline">{t('allProviders')}</Link>
+          <Link href={`/platform/integrations?provider=${encodedProvider}`} className="underline">{t('providerEvidence')}</Link>
+          <Link href={`/platform/integrations?tab=webhooks&provider=${encodedProvider}`} className="underline">{t('providerWebhooks')}</Link>
+        </div>
+      ) : null}
 
       {tab === 'directory' ? (
         <section className="platform-panel space-y-3 p-4">
@@ -240,9 +265,9 @@ export function IntegrationsClient() {
           </div>
           {tests.length > 0 ? (
             <ul className="space-y-2 text-sm">
-              {tests.map((test) => (
+              {tests.filter((test) => !provider || test.provider === provider).map((test) => (
                 <li key={test.id}>
-                  {test.provider} · {test.ok ? 'passed' : 'failed'} ·{' '}
+                  {test.provider} · {test.testType} · {t(test.supported ? (test.ok ? 'passed' : 'failed') : 'unsupported')} ·{' '}
                   {test.responseTimeMs} ms · {test.summary}
                 </li>
               ))}
@@ -271,10 +296,10 @@ export function IntegrationsClient() {
               </tr>
             </thead>
             <tbody>
-              {items.map((row) => (
+              {items.filter((row) => !provider || row.code === provider).map((row) => (
                 <tr key={row.id}>
                   <td>
-                    <div className="font-medium">{row.name}</div>
+                    <Link href={`/platform/integrations?provider=${encodeURIComponent(row.code)}`} className="font-medium underline">{row.name}</Link>
                     <div className="platform-muted text-xs">{row.code}</div>
                     {row.description ? (
                       <div className="text-xs platform-muted mt-1">
@@ -411,7 +436,14 @@ export function IntegrationsClient() {
                   </dd>
                   <dt className="platform-muted">Correlation</dt>
                   <dd className="text-xs break-all">
-                    {detail.event.correlationId ?? '—'}
+                    {detail.event.correlationId ? (
+                      <Link
+                        href={`/platform/monitoring?tab=correlate&requestId=${encodeURIComponent(detail.event.correlationId)}`}
+                        className="underline"
+                      >
+                        {detail.event.correlationId}
+                      </Link>
+                    ) : '—'}
                   </dd>
                   {detail.event.errorMessage ? (
                     <>
@@ -447,7 +479,7 @@ export function IntegrationsClient() {
                   </pre>
                 </div>
 
-                {detail.event.direction === 'incoming' ? (
+                {detail.event.canReplay ? (
                   <Button
                     type="button"
                     disabled={busy}

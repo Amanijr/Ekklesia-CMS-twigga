@@ -3,6 +3,7 @@ import { z } from 'zod';
 import {
   withPlatformApiHandler,
   parseJsonBody,
+  parseQuery,
   REQUEST_ID_HEADER,
 } from '@/platform/http';
 import {
@@ -16,8 +17,11 @@ const testBodySchema = z
   })
   .strict();
 
-export const GET = withPlatformApiHandler(async (ctx) => {
-  const result = await listIntegrationTests(ctx);
+const testHistoryQuerySchema = testBodySchema.partial();
+
+export const GET = withPlatformApiHandler(async (ctx, request) => {
+  const { code } = parseQuery(new URL(request.url), testHistoryQuerySchema);
+  const result = await listIntegrationTests(ctx, code);
   return Response.json(result, {
     headers: { [REQUEST_ID_HEADER]: ctx.requestId },
   });
