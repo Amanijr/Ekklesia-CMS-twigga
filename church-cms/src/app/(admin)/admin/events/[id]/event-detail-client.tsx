@@ -244,12 +244,12 @@ export function EventDetailClient({
       />
 
       <div className="grid gap-6 lg:grid-cols-[320px_1fr]">
-        <div className="overflow-hidden rounded-card border border-border bg-surface">
+        <div className="self-start overflow-hidden rounded-card border border-border bg-surface">
           <div className="aspect-[3/4] w-full">
             <PosterImage
               url={event.posterUrl}
               alt={te('posterAlt', { title: event.title })}
-              className="h-full w-full object-cover"
+              className="h-full w-full object-contain"
             />
           </div>
         </div>
