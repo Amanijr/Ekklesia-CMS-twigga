@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { FormEvent, useCallback, useState } from 'react';
 import { useLoadEffect } from '@/app/_ekklesia/session';
-import type { SupportCaseStatus } from '@/modules/platform-ops/support-cases-query';
+import type { patchSupportCaseBodySchema } from '@/modules/platform-ops';
 import {
   Badge,
   Button,
@@ -27,6 +27,8 @@ type Incident = {
   description?: string | null;
   createdAt: string;
 };
+
+type SupportCaseStatus = NonNullable<ReturnType<typeof patchSupportCaseBodySchema.parse>['status']>;
 
 const incidentStatusLabels = {
   open: 'open',

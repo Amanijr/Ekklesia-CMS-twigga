@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { Icon } from '@/app/_ekklesia/icons';
-import { activeSupportSessionsHref } from '@/modules/platform-ops/support-sessions-query';
 import {
   Badge,
   Button,
@@ -408,7 +407,7 @@ export function OverviewClient() {
               value={data.widgets.analytics.activeSupportSessions}
               icon="chat"
               tone="peach"
-              href={activeSupportSessionsHref()}
+              href="/platform/support?tab=sessions&status=active"
             />
             {lifecycleEntries.slice(0, 2).map(([status, n]) => (
               <Metric
