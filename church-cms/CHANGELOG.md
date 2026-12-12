@@ -1,5 +1,54 @@
 # Changelog
 
+## [0.6.0](https://github.com/Amanijr/Ekklesia-CMS-twigga/compare/v0.5.0...v0.6.0) (2026-12-12)
+
+
+### Features
+
+* **access-control:** reconcile church admin membership rows ([d91abe9](https://github.com/Amanijr/Ekklesia-CMS-twigga/commit/d91abe9759a38be5abb09cdec3ef666d2111317f))
+* **api:** add platform account directory action routes ([4983756](https://github.com/Amanijr/Ekklesia-CMS-twigga/commit/498375658aa6391b366a4c58a7ad568f88c964d3))
+* **api:** add platform account directory read routes ([e36f6d4](https://github.com/Amanijr/Ekklesia-CMS-twigga/commit/e36f6d438c37bbed52fcd2c95ca843c6648edda4))
+* **api:** add platform integration test endpoint ([1ec7776](https://github.com/Amanijr/Ekklesia-CMS-twigga/commit/1ec77766542c54e26a98484a1fbd128e3f315ed8))
+* **api:** expose platform account activity and MFA assist routes ([dc49c69](https://github.com/Amanijr/Ekklesia-CMS-twigga/commit/dc49c69639fe738a63bfaaa412bc0a074c8ea374))
+* **auth:** classify requests by app plane from host ([0f97bf7](https://github.com/Amanijr/Ekklesia-CMS-twigga/commit/0f97bf7c8ec271b00307813607f4b5603f2714f5))
+* **auth:** expose isPlatformOperator on auth me DTO ([82bb8ed](https://github.com/Amanijr/Ekklesia-CMS-twigga/commit/82bb8ed1df3cea17fc04d7b36fae9bbe70625795))
+* **auth:** return auth me for churchless platform operators ([9fc2a59](https://github.com/Amanijr/Ekklesia-CMS-twigga/commit/9fc2a594f7de965cb4fae99013f74bb82ca46377))
+* **auth:** route platform operators after sign-in ([b9895e5](https://github.com/Amanijr/Ekklesia-CMS-twigga/commit/b9895e5a41363e33601d80b6ed8dc0276d240c6d))
+* **i18n:** add PlatformChrome English and Swahili strings ([badc07f](https://github.com/Amanijr/Ekklesia-CMS-twigga/commit/badc07fd86e08a2a27bde55f173fea1989bd2931))
+* **platform-ops:** add operator console queries and account assist ([88e3301](https://github.com/Amanijr/Ekklesia-CMS-twigga/commit/88e3301f3a8f662bba9659a55eab243b9ba93a18))
+* **platform:** add activation invite recovery form ([ba60845](https://github.com/Amanijr/Ekklesia-CMS-twigga/commit/ba60845d82079b8fba595e385fe352267603809e))
+* **platform:** add global account directory service ([b182c11](https://github.com/Amanijr/Ekklesia-CMS-twigga/commit/b182c11442a916cc897314135e0360b8fa1551a0))
+* **platform:** add integration provider test runner ([a2b83d8](https://github.com/Amanijr/Ekklesia-CMS-twigga/commit/a2b83d809ef1c03a1dbc91dd21308a8f2b0862cc))
+* **platform:** connect audit and incident evidence ([264376b](https://github.com/Amanijr/Ekklesia-CMS-twigga/commit/264376b725e1a8f04c6226740712322e53a2f7d4))
+* **platform:** expose provider diagnostics and replay eligibility ([e24f740](https://github.com/Amanijr/Ekklesia-CMS-twigga/commit/e24f740b2582629e3a17640984ce586f051d0fca))
+* **platform:** inspect content metadata during support ([3f47921](https://github.com/Amanijr/Ekklesia-CMS-twigga/commit/3f479210196f3480053b317ad602c519e8532396))
+* **platform:** link search hits to account workspaces ([91a28f2](https://github.com/Amanijr/Ekklesia-CMS-twigga/commit/91a28f2a777becb71efaccb28653bbb59f2eb001))
+* **platform:** reissue pending church activation invites ([31ecd3a](https://github.com/Amanijr/Ekklesia-CMS-twigga/commit/31ecd3a8d4b7fe33515a61ad1e1845f6b3396c39))
+* **platform:** search authorized application records ([c34c266](https://github.com/Amanijr/Ekklesia-CMS-twigga/commit/c34c266919edb4a8a4b3f9c9fce54a95ed648823))
+* **platform:** tighten audit link sanitization and API host gating ([848fe00](https://github.com/Amanijr/Ekklesia-CMS-twigga/commit/848fe009856d99f691babd717a6fc869b7f10536))
+* **platform:** wire operator console pages to live APIs ([b97ab92](https://github.com/Amanijr/Ekklesia-CMS-twigga/commit/b97ab92e7202258457cdde2469a5d2417189c36b))
+* **session:** redirect wrong-plane logins to access denied ([78395ee](https://github.com/Amanijr/Ekklesia-CMS-twigga/commit/78395eea904c6db10b05f3db46e6c9830147eb1d))
+* **ui:** add deferred billing and vendor placeholder pages ([9185ca8](https://github.com/Amanijr/Ekklesia-CMS-twigga/commit/9185ca8ff73152556b6349b734c5d51904b57f17))
+* **ui:** add overview metric drill-down links ([5f722c3](https://github.com/Amanijr/Ekklesia-CMS-twigga/commit/5f722c3aa506994148714324598c976d3e4cdded))
+* **ui:** add platform account detail workspace ([7bdf2e9](https://github.com/Amanijr/Ekklesia-CMS-twigga/commit/7bdf2e940f403f1521024f7b10c3c7a965524c3f))
+* **ui:** add platform global accounts directory page ([251334d](https://github.com/Amanijr/Ekklesia-CMS-twigga/commit/251334dd7272ee653639c6af547efacc719c2097))
+* **ui:** add platform topbar chrome ([522badf](https://github.com/Amanijr/Ekklesia-CMS-twigga/commit/522badf5373ff63cb57de7f31dce38af0d5e5d79))
+* **ui:** extend platform console navigation ([f578dd9](https://github.com/Amanijr/Ekklesia-CMS-twigga/commit/f578dd9f5bc908c6cb71e49d8a047ad4098cdf28))
+* **ui:** hydrate platform search from query string ([bfca692](https://github.com/Amanijr/Ekklesia-CMS-twigga/commit/bfca692b2c1e5d27194605e03f42d8c9587d4ff1))
+* **ui:** keep platform operators in the platform shell ([d8c5680](https://github.com/Amanijr/Ekklesia-CMS-twigga/commit/d8c56802fc20c4caff6271489977bdac6dd31e44))
+* **ui:** link tenant access accounts to directory ([25ac9d3](https://github.com/Amanijr/Ekklesia-CMS-twigga/commit/25ac9d330f8bb78206af1a8c35616b15fd6348de))
+* **ui:** wire platform integrations test controls ([8ca4ee7](https://github.com/Amanijr/Ekklesia-CMS-twigga/commit/8ca4ee72a3b2d3e74cc792d3ad62e3c06d2c18d1))
+
+
+### Bug Fixes
+
+* **access-control:** scope organisation users by account ([e0bc6bb](https://github.com/Amanijr/Ekklesia-CMS-twigga/commit/e0bc6bb309fac455d5fdf266b6ba41948a853163))
+* **http:** match Next route context signatures ([1a3b8ce](https://github.com/Amanijr/Ekklesia-CMS-twigga/commit/1a3b8ced155c7859008b4695337efd19cf1b00d1))
+* **platform:** filter overview drill-downs by metric ([bca565b](https://github.com/Amanijr/Ekklesia-CMS-twigga/commit/bca565bf90b0f672e7d79b986b4d151394f34847))
+* **platform:** preserve completed tenant provisioning ([2edb92f](https://github.com/Amanijr/Ekklesia-CMS-twigga/commit/2edb92f00b6ccd022e5b302c5e5b71e07679da02))
+* **platform:** synchronize search results with navigation ([55b2566](https://github.com/Amanijr/Ekklesia-CMS-twigga/commit/55b25662d0b3448163965fc0761f798736c7543c))
+* **release:** remove dependencies on untracked support helpers ([41ae597](https://github.com/Amanijr/Ekklesia-CMS-twigga/commit/41ae59751745d2a188d48c9b327aa62e675f18dd))
+
 ## [0.5.0](https://github.com/Amanijr/Ekklesia-CMS-twigga/compare/v0.4.0...v0.5.0) (2026-12-10)
 
 
