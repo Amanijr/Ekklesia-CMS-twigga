@@ -34,6 +34,7 @@ export {
   runTenantProvisioning,
   retryTenantProvisioning,
   acceptAdminInvite,
+  reissueAdminInvite,
   patchTenantLifecycle,
 } from './registration-service';
 export {
@@ -132,6 +133,7 @@ export {
   saveApplicationKycBodySchema,
   decideApplicationBodySchema,
   acceptAdminInviteBodySchema,
+  reissueAdminInviteBodySchema,
   patchTenantLifecycleBodySchema,
 } from './registration-schemas';
 export {

@@ -390,6 +390,7 @@ Regenerate: `pnpm openapi:generate`
 | `PATCH` | `/api/v1/platform/operators/{id}` | Platform | platform |
 | `POST` | `/api/v1/platform/operators/{id}/revoke-sessions` | Platform | platform |
 | `GET` | `/api/v1/platform/overview` | Platform | platform |
+| `POST` | `/api/v1/platform/provisioning/{id}/admin-invite` | Platform | platform |
 | `POST` | `/api/v1/platform/provisioning/{id}/retry` | Platform | platform |
 | `POST` | `/api/v1/platform/reauth` | Platform | platform |
 | `GET` | `/api/v1/platform/search` | Platform | platform |

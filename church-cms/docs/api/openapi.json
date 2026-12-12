@@ -25455,6 +25455,129 @@
         }
       }
     },
+    "/api/v1/platform/provisioning/{id}/admin-invite": {
+      "post": {
+        "tags": [
+          "Platform"
+        ],
+        "summary": "Replace a pending church administrator activation invitation",
+        "operationId": "post_api_v1_platform_provisioning_id_admin_invite",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/DevChurchId"
+          },
+          {
+            "$ref": "#/components/parameters/DevPermissions"
+          },
+          {
+            "$ref": "#/components/parameters/DevPersonId"
+          },
+          {
+            "$ref": "#/components/parameters/DevPlatformPermissions"
+          }
+        ],
+        "security": [
+          {
+            "DevPlatformOperator": []
+          },
+          {
+            "DevAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Link replaced. The accepted flag indicates provider acceptance.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "accepted",
+                        "expiresAt"
+                      ],
+                      "properties": {
+                        "accepted": {
+                          "type": "boolean"
+                        },
+                        "expiresAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "429": {
+            "description": "A replacement was recently issued"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "pin",
+                  "reason"
+                ],
+                "properties": {
+                  "pin": {
+                    "type": "string",
+                    "pattern": "^[0-9]{4,8}$",
+                    "writeOnly": true
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 8,
+                    "maxLength": 500
+                  }
+                }
+              }
+            }
+          }
+        },
+        "description": "Requires application decision permission, the operator PIN, and an audit reason. The replacement goes to the original verified administrator."
+      }
+    },
     "/api/v1/platform/provisioning/{id}/retry": {
       "post": {
         "tags": [
