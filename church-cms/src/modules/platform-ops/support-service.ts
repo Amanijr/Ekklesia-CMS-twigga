@@ -9,6 +9,7 @@ import {
   forbidden,
   notFound,
   unauthorized,
+  validationFailed,
 } from '@/platform/errors';
 import {
   assertPlatformAccessReviews,
@@ -23,6 +24,8 @@ import {
   churchPermissionsForSupportAccess,
   type SupportAccessLevel,
 } from './support-access';
+import { evaluateSupportCaseForTenant } from './support-case-gate';
+import { authorizeInteractiveSupportPin } from './support-interactive-pin';
 import type {
   CreateSupportCaseBody,
   EnterTenantSupportBody,
@@ -124,7 +127,29 @@ export async function getSupportCase(ctx: PlatformCtx, caseId: string) {
     const church = await churchRepo.getChurchById(db, row.churchId);
     churchName = church?.name ?? null;
   }
-  return mapCase(row, churchName)!;
+  const { listPlatformDocs } = await import('@/platform/twigga/platform-docs');
+  const { patchSupportCaseBodySchema } = await import('./support-schemas');
+  const events = await listPlatformDocs('platform/audit_events', 100, [
+    { fieldPath: 'entityId', op: '==', value: caseId },
+  ]);
+  const timeline = events
+    .filter(({ fields }) =>
+      fields.entityId === caseId &&
+      fields.entityType === 'platform_support_case' &&
+      (fields.action === 'platform.support_case.create' ||
+        fields.action === 'platform.support_case.patch'),
+    )
+    .flatMap(({ id, fields }) => {
+      const metadata = fields.metadata as { status?: unknown } | undefined;
+      const status = fields.action === 'platform.support_case.create'
+        ? 'open'
+        : metadata?.status;
+      const parsed = patchSupportCaseBodySchema.safeParse({ status });
+      if (!parsed.success || !parsed.data.status || typeof fields.createdAt !== 'string') return [];
+      return [{ id, status: parsed.data.status, createdAt: fields.createdAt }];
+    })
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  return { ...mapCase(row, churchName)!, timeline };
 }
 
 export async function patchSupportCase(
@@ -175,6 +200,36 @@ export async function patchSupportCase(
   return mapCase(patched, churchName)!;
 }
 
+async function requireOpenSupportCaseForChurch(
+  caseId: string | undefined,
+  churchId: string,
+) {
+  if (!caseId) {
+    throw validationFailed([
+      {
+        field: 'caseId',
+        code: 'required',
+        message: 'A support case is required.',
+      },
+    ]);
+  }
+  const db = getDb();
+  const supportCase = await supportRepo.getSupportCaseById(db, caseId);
+  const decision = evaluateSupportCaseForTenant(
+    supportCase
+      ? { churchId: supportCase.churchId, status: supportCase.status }
+      : null,
+    churchId,
+  );
+  if (!decision.ok && decision.reason === 'not_found') {
+    throw notFound();
+  }
+  if (!decision.ok) {
+    throw conflict('This support case cannot be used for tenant access.');
+  }
+  return supportCase;
+}
+
 function clampSupportSession(
   body: { accessLevel: 'read' | 'interactive'; expiresInMinutes: number },
   globalCfg: Awaited<ReturnType<typeof loadResolvedGlobalConfig>>,
@@ -202,13 +257,11 @@ export async function startSupportSession(
   const church = await churchRepo.getChurchById(db, body.churchId);
   if (!church) throw notFound('Church not found.');
 
-  if (body.caseId) {
-    const supportCase = await supportRepo.getSupportCaseById(db, body.caseId);
-    if (!supportCase) throw notFound('Support case not found.');
-  }
+  await requireOpenSupportCaseForChurch(body.caseId, body.churchId);
 
   const globalCfg = await loadResolvedGlobalConfig(db);
   const clamped = clampSupportSession(body, globalCfg);
+  await authorizeInteractiveSupportPin(ctx, clamped.accessLevel, body.pin);
 
   const id = newId();
   const expiresAt = new Date(
@@ -216,7 +269,7 @@ export async function startSupportSession(
   );
   await supportRepo.insertSupportSession(db, {
     id,
-    caseId: body.caseId ?? null,
+    caseId: body.caseId,
     churchId: body.churchId,
     operatorUserId: ctx.actor.userAccountId,
     purpose: body.purpose.trim(),
@@ -244,7 +297,7 @@ export async function startSupportSession(
     churchName: church.name,
     accessLevel: clamped.accessLevel,
     expiresAt: expiresAt.toISOString(),
-    caseId: body.caseId ?? null,
+    caseId: body.caseId,
     defaultPosture:
       clamped.accessLevel === 'read'
         ? 'Prefer diagnostics and sanitised data; interactive access is exceptional.'
@@ -272,6 +325,8 @@ export async function listSupportSessions(
       churchName: labelOrDash(names, r.churchId),
       purpose: r.purpose,
       accessLevel: r.accessLevel,
+      canInspectContent: r.operatorUserId === ctx.actor.userAccountId &&
+        r.status === 'active' && Boolean(r.caseId),
       status: r.status,
       startedAt: r.startedAt.toISOString(),
       expiresAt: r.expiresAt.toISOString(),
@@ -310,7 +365,7 @@ export async function revokeSupportSession(
 }
 
 /**
- * Enter tenant with controlled support session record (case optional).
+ * Enter tenant with a required open support case for that church.
  * Default access level is read; interactive is exceptional.
  */
 export async function enterTenantWithSupport(
@@ -320,20 +375,18 @@ export async function enterTenantWithSupport(
   request: Request,
 ) {
   assertPlatformImpersonate(ctx);
+  assertPlatformSupportCases(ctx);
   const db = getDb();
   await supportRepo.expireDueSupportSessions(db);
 
   const church = await churchRepo.getChurchById(db, churchId);
   if (!church) throw notFound();
 
-  if (body.caseId) {
-    const supportCase = await supportRepo.getSupportCaseById(db, body.caseId);
-    if (!supportCase) throw notFound('Support case not found.');
-    assertPlatformSupportCases(ctx);
-  }
+  await requireOpenSupportCaseForChurch(body.caseId, churchId);
 
   const globalCfg = await loadResolvedGlobalConfig(db);
   const clamped = clampSupportSession(body, globalCfg);
+  await authorizeInteractiveSupportPin(ctx, clamped.accessLevel, body.pin);
 
   const sessionId = newId();
   const expiresAt = new Date(
@@ -341,7 +394,7 @@ export async function enterTenantWithSupport(
   );
   await supportRepo.insertSupportSession(db, {
     id: sessionId,
-    caseId: body.caseId ?? null,
+    caseId: body.caseId,
     churchId,
     operatorUserId: ctx.actor.userAccountId,
     purpose: body.reason.trim(),

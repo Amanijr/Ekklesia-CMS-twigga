@@ -45,7 +45,11 @@ export const PLATFORM_CONSOLE: ConsoleGroup[] = [
         hint: 'Churches, accounts, findings, audit',
         icon: 'search',
         href: `${base}/search`,
-        anyOf: ['platform:read', 'platform:churches_read', 'platform:audit_read'],
+        anyOf: [
+          'platform:read',
+          'platform:applications_review',
+          'platform:applications_decide',
+        ],
         tabs: [],
       },
       {

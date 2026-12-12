@@ -98,6 +98,18 @@ export async function resolveSessionClaims(
             grants.scopesByPermission,
           );
           actorHouseholdIds = grants.actorHouseholdIds;
+
+          const { classifyAppPlaneFromRequest, memberPermissionsOnly } =
+            await import('./app-plane');
+          if (classifyAppPlaneFromRequest(request) === 'member') {
+            const { MEMBER_ROLE_PERMISSIONS } = await import(
+              '@/modules/platform-ops/role-bootstrap'
+            );
+            permissions = memberPermissionsOnly(
+              permissions,
+              MEMBER_ROLE_PERMISSIONS,
+            );
+          }
         }
 
         // Controlled support enter-tenant: require an active support session.

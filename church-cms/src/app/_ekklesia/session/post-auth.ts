@@ -1,4 +1,8 @@
 import { normalizeTanzaniaPhoneE164 } from '@/platform/phone';
+import {
+  classifyAppPlane,
+  type AppPlane,
+} from '@/platform/auth/app-plane';
 import { apiFetch } from './api-fetch';
 
 /**
@@ -11,6 +15,7 @@ interface AuthMeForRedirect {
   roles?: ReadonlyArray<{ code: string }>;
   isPlatformOperator?: boolean;
   user?: { isPlatformOperator?: boolean };
+  church?: { id?: string } | null;
   organisationUser?: {
     onboardingCompleted?: boolean;
   } | null;
@@ -74,16 +79,27 @@ export function sanitizeAppRedirect(raw: string | null | undefined): string | nu
  * Permission hints are a fallback only when role rows are missing (dev headers).
  */
 export function hasAdminShellAccess(me: AuthMeForRedirect): boolean {
-  if (isPlatformOperatorSession(me)) return true;
   const roles = me.roles ?? [];
   if (roles.length > 0) {
     // Explicit member-only assignment must never enter the admin shell,
     // even if some *:read permissions overlap with admin nav gates.
     return roles.some((r) => r.code && r.code !== 'member');
   }
+  if (isPlatformOperatorSession(me) && !(me.organisationUser || me.church)) {
+    return false;
+  }
   if (me.mfaRequired) return true;
   const perms = new Set(me.permissions ?? []);
   return ADMIN_HINT_PERMISSIONS.some((code) => perms.has(code));
+}
+
+function hasChurchMembership(me: AuthMeForRedirect): boolean {
+  return Boolean(me.organisationUser || me.church);
+}
+
+function currentAppPlane(): AppPlane {
+  if (typeof window === 'undefined') return 'unrestricted';
+  return classifyAppPlane(window.location.hostname);
 }
 
 function memberFallbackPath(me: AuthMeForRedirect): string {
@@ -94,15 +110,14 @@ function memberFallbackPath(me: AuthMeForRedirect): string {
 }
 
 /**
- * After PIN (or MFA) succeeds, pick where to send the user.
+ * After PIN (or MFA) succeeds, pick where to send the user on this host.
  *
- * - Explicit safe `redirect` wins only when the user is allowed there
- *   (members are not sent into `/admin/*` via stale redirect query params).
- * - Platform operators land on `/platform`.
- * - Otherwise church admins land on `/admin/dashboard`, members on `/home`.
+ * Plane hosts never send the user into an app they are not authorized for.
+ * Platform operator status does not grant church admin.
  */
 export async function resolvePostAuthPath(
   requestedRedirect?: string | null,
+  plane: AppPlane = currentAppPlane(),
 ): Promise<string> {
   const safe = sanitizeAppRedirect(requestedRedirect);
 
@@ -112,29 +127,76 @@ export async function resolvePostAuthPath(
     });
     const operator =
       isPlatformOperatorSession(me) || (await signedInPlatformOperator());
-    const admin = hasAdminShellAccess(me) || operator;
+    const churchAdmin = hasAdminShellAccess(me);
+    const membership = hasChurchMembership(me);
 
-    if (operator) {
-      if (safe?.startsWith('/platform')) return safe;
-      return '/platform';
+    if (plane === 'member') {
+      if (membership) {
+        if (
+          safe &&
+          !safe.startsWith('/admin') &&
+          !safe.startsWith('/platform')
+        ) {
+          return safe;
+        }
+        return memberFallbackPath(me);
+      }
+      if (operator) return '/access-denied?reason=no_membership';
+      return '/access-denied';
+    }
+
+    if (plane === 'church_admin') {
+      if (churchAdmin) {
+        if (safe?.startsWith('/admin')) return safe;
+        return '/admin/dashboard';
+      }
+      return '/access-denied';
+    }
+
+    if (plane === 'platform') {
+      if (operator) {
+        if (safe?.startsWith('/platform')) return safe;
+        return '/platform';
+      }
+      return '/access-denied';
     }
 
     if (safe) {
-      if (safe.startsWith('/admin') && !admin) return memberFallbackPath(me);
-      if (safe.startsWith('/platform')) {
-        return admin ? '/admin/dashboard' : memberFallbackPath(me);
+      if (safe.startsWith('/admin') && !churchAdmin) {
+        return membership ? memberFallbackPath(me) : '/access-denied';
       }
-      return safe;
+      if (safe.startsWith('/platform') && !operator) {
+        return churchAdmin
+          ? '/admin/dashboard'
+          : membership
+            ? memberFallbackPath(me)
+            : '/access-denied';
+      }
+      if (safe.startsWith('/home') && membership) return safe;
+      if (safe.startsWith('/platform') && operator) return safe;
+      if (safe.startsWith('/admin') && churchAdmin) return safe;
+      if (
+        !safe.startsWith('/admin') &&
+        !safe.startsWith('/platform') &&
+        membership
+      ) {
+        return safe;
+      }
     }
 
-    if (admin) return '/admin/dashboard';
-    return memberFallbackPath(me);
+    if (operator && !membership && !churchAdmin) return '/platform';
+    if (churchAdmin) return '/admin/dashboard';
+    if (membership) return memberFallbackPath(me);
+    if (operator) return '/access-denied?reason=no_membership';
+    return '/home';
   } catch {
+    if (plane === 'platform' || plane === 'church_admin' || plane === 'member') {
+      return '/sign-in';
+    }
     if (await signedInPlatformOperator()) {
       if (safe?.startsWith('/platform')) return safe;
       return '/platform';
     }
-    // Without /me we cannot trust an /admin redirect for a member session.
     if (safe && !safe.startsWith('/admin') && !safe.startsWith('/platform')) {
       return safe;
     }

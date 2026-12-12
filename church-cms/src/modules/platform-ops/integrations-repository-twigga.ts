@@ -163,14 +163,13 @@ export async function listWebhookEventsTwigga(query: {
   status?: string;
   limit: number;
 }) {
-  let rows = (await listPlatformDocs(WEBHOOKS, 500)).filter(
-    (r) => !r.fields.deletedAt,
+  const filters = query.integrationCode
+    ? [{ fieldPath: 'integrationCode', op: '==' as const, value: query.integrationCode }]
+    : undefined;
+  let rows = (await listPlatformDocs(WEBHOOKS, 500, filters)).filter(
+    (r) => !r.fields.deletedAt &&
+      (!query.integrationCode || r.fields.integrationCode === query.integrationCode),
   );
-  if (query.integrationCode) {
-    rows = rows.filter(
-      (r) => String(r.fields.integrationCode) === query.integrationCode,
-    );
-  }
   if (query.direction) {
     rows = rows.filter((r) => String(r.fields.direction) === query.direction);
   }
@@ -186,7 +185,9 @@ export async function listWebhookEventsTwigga(query: {
 }
 
 export async function listWebhookAttemptsTwigga(eventId: string) {
-  const rows = (await listPlatformDocs(ATTEMPTS, 500))
+  const rows = (await listPlatformDocs(ATTEMPTS, 500, [
+    { fieldPath: 'eventId', op: '==', value: eventId },
+  ]))
     .filter((r) => String(r.fields.eventId) === eventId)
     .sort(
       (a, b) =>

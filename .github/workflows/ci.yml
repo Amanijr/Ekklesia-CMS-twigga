@@ -58,6 +58,9 @@ jobs:
       - name: Unit tests
         run: pnpm test
 
+      - name: OpenAPI artifact smoke
+        run: pnpm db:smoke:openapi
+
       - name: Build
         run: pnpm build
         env:

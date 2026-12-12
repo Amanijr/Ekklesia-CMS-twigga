@@ -11,7 +11,6 @@ import {
 } from '@/platform/twigga/platform-docs';
 import { twiggaGetDocument, twiggaQueryDocuments, twiggaSetDocument } from '@/platform/twigga/document';
 import { DEFAULT_CHURCH_ROLES } from './role-bootstrap';
-import { DEFAULT_PLATFORM_PERMISSIONS } from './constants';
 import type { ListFindingsQuery, ListPlatformAuditQuery } from './schemas';
 
 const AUDIT = 'platform/audit_events';
@@ -532,7 +531,7 @@ export async function insertOperatorTwigga(input: {
     id,
     userAccountId: input.userAccountId,
     status: 'active',
-    permissions: input.permissions ?? [...DEFAULT_PLATFORM_PERMISSIONS],
+    permissions: Array.isArray(input.permissions) ? [...input.permissions] : [],
     createdAt: now,
     updatedAt: now,
     createdBy: input.actorUserId,

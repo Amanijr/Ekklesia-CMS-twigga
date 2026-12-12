@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useTranslations } from 'next-intl';
 import {
   FormEvent,
   useCallback,
@@ -82,6 +83,7 @@ type Detail = {
     churchId: string | null;
     errorMessage: string | null;
     attemptCount: number;
+    canReissueAdminInvite: boolean;
   } | null;
 };
 
@@ -134,6 +136,8 @@ function Fact({
 }
 
 export function GuidedVerifyClient({ applicationId }: { applicationId: string }) {
+  const t = useTranslations('PlatformAdminInvite');
+  const [inviteAccepted, setInviteAccepted] = useState<boolean | null>(null);
   const [data, setData] = useState<Detail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -295,6 +299,34 @@ export function GuidedVerifyClient({ applicationId }: { applicationId: string })
         method: 'POST',
       });
       window.setTimeout(() => void load(), 1500);
+    } catch (err: unknown) {
+      setError(humanizePlatformError(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function replaceAdminInvite(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const provisioning = data?.provisioning;
+    if (busy || !provisioning?.canReissueAdminInvite) return;
+    const form = event.currentTarget;
+    const fields = new FormData(form);
+    form.reset();
+    setBusy(true);
+    setError(null);
+    setInviteAccepted(null);
+    try {
+      const result = await platformApi<{ accepted: boolean }>(
+        `/api/v1/platform/provisioning/${encodeURIComponent(provisioning.id)}/admin-invite`,
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ pin: fields.get('pin'), reason: fields.get('reason') }),
+        },
+      );
+      setInviteAccepted(result.accepted);
+      await load();
     } catch (err: unknown) {
       setError(humanizePlatformError(err));
     } finally {
@@ -766,6 +798,23 @@ export function GuidedVerifyClient({ applicationId }: { applicationId: string })
                 </Button>
               ) : null}
             </div>
+            {data.provisioning?.canReissueAdminInvite ? (
+              <form className="mt-4 space-y-3 border-t border-border pt-4" onSubmit={(event) => void replaceAdminInvite(event)}>
+                <p className="text-sm text-muted-foreground">{t('instructions')}</p>
+                <label className="block text-sm">
+                  {t('reason')}
+                  <input className="platform-input mt-1" name="reason" minLength={8} maxLength={500} required />
+                </label>
+                <label className="block text-sm">
+                  {t('pin')}
+                  <input className="platform-input mt-1" name="pin" type="password" inputMode="numeric" pattern="[0-9]{4,8}" maxLength={8} autoComplete="current-password" required />
+                </label>
+                <Button type="submit" size="sm" disabled={busy}>{t('replace')}</Button>
+                {inviteAccepted !== null ? (
+                  <p className="text-sm" role="status">{t(inviteAccepted ? 'accepted' : 'failed')}</p>
+                ) : null}
+              </form>
+            ) : null}
           </Panel>
           <Panel title="Timeline">
             <ul className="max-h-72 space-y-2 overflow-y-auto text-sm">

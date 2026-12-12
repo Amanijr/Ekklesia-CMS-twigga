@@ -50,7 +50,7 @@ export async function sendAdminInviteEmail(input: {
   to: string;
   inviteUrl: string;
   churchName: string;
-}): Promise<void> {
+}): Promise<boolean> {
   const result = await sendPlainEmail({
     to: input.to,
     subject: `Activate your church on Ekklesia — ${input.churchName}`,
@@ -63,9 +63,5 @@ export async function sendAdminInviteEmail(input: {
       'This link expires in 7 days.',
     ].join('\n'),
   });
-  if (!result.ok && process.env.NODE_ENV !== 'production') {
-    console.info(
-      `[registration-mail:dev] invite URL for ${input.to}: ${input.inviteUrl}`,
-    );
-  }
+  return result.ok;
 }

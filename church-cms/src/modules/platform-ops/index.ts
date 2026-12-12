@@ -34,6 +34,7 @@ export {
   runTenantProvisioning,
   retryTenantProvisioning,
   acceptAdminInvite,
+  reissueAdminInvite,
   patchTenantLifecycle,
 } from './registration-service';
 export {
@@ -59,13 +60,23 @@ export {
   initiateDirectoryAccountRecovery,
   verifyDirectoryAccountEmail,
   softDeleteDirectoryAccount,
+  resendDirectoryAccountMfaOtp,
+  invalidateDirectoryAccountMfaSession,
 } from './account-directory-service';
+export { listDirectoryAccountActivity } from './account-activity-timeline-service';
+export {
+  ACCOUNT_ACTIVITY_CATEGORIES,
+  type AccountActivityEvent,
+  type AccountActivityCategory,
+} from './account-activity-timeline-core';
 export {
   listDirectoryAccountsQuerySchema,
   patchDirectoryAccountBodySchema,
   accountReasonBodySchema,
   verifyDirectoryAccountBodySchema,
   deleteDirectoryAccountBodySchema,
+  accountMfaAssistBodySchema,
+  listAccountActivityQuerySchema,
 } from './accounts-schemas';
 export {
   listIntegrations,
@@ -132,6 +143,7 @@ export {
   saveApplicationKycBodySchema,
   decideApplicationBodySchema,
   acceptAdminInviteBodySchema,
+  reissueAdminInviteBodySchema,
   patchTenantLifecycleBodySchema,
 } from './registration-schemas';
 export {
@@ -236,3 +248,4 @@ export {
   assertPlatformConfigRead,
   assertPlatformConfigWrite,
 } from './policies';
+export { inspectSupportContent, inspectSupportContentQuerySchema } from './support-content';

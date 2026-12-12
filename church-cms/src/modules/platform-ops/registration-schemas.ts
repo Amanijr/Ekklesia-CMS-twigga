@@ -147,6 +147,15 @@ export const acceptAdminInviteBodySchema = z
 
 export type AcceptAdminInviteBody = z.infer<typeof acceptAdminInviteBodySchema>;
 
+export const reissueAdminInviteBodySchema = z
+  .object({
+    pin: z.string().regex(/^\d{4,8}$/, 'PIN must be 4 to 8 digits.'),
+    reason: z.string().trim().min(8).max(500),
+  })
+  .strict();
+
+export type ReissueAdminInviteBody = z.infer<typeof reissueAdminInviteBodySchema>;
+
 export const patchTenantLifecycleBodySchema = z
   .object({
     lifecycleStatus: z.enum(['active', 'suspended', 'closed', 'pending_activation']),

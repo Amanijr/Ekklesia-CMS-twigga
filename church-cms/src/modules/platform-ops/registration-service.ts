@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { createHash, randomBytes } from 'node:crypto';
-import type { PlatformCtx } from '@/platform/auth';
+import { hasPlatformPermission, type PlatformCtx } from '@/platform/auth/ctx';
 import { provisionCredentialAccount } from '@/platform/auth';
 import { getDb } from '@/platform/db/client';
 import { newId } from '@/platform/db/ids';
@@ -33,6 +33,7 @@ import type {
   DecideApplicationBody,
   ListApplicationsQuery,
   PatchTenantLifecycleBody,
+  ReissueAdminInviteBody,
   SubmitChurchRegistrationBody,
   VerifyRegistrationEmailBody,
 } from './registration-schemas';
@@ -447,6 +448,12 @@ export async function getChurchApplication(
     applicationId,
   );
 
+  const canDecide = hasPlatformPermission(ctx, 'platform:applications_decide');
+  const provisionedChurch =
+    canDecide && provisioning?.status === 'succeeded' && provisioning.churchId
+      ? await regRepo.getChurchLifecycle(db, provisioning.churchId)
+      : null;
+
   await writePlatformAudit(db, ctx, {
     action: 'platform.application.read',
     entityType: 'church_registration_application',
@@ -530,6 +537,10 @@ export async function getChurchApplication(
           adminUserAccountId: provisioning.adminUserAccountId,
           errorMessage: provisioning.errorMessage,
           attemptCount: provisioning.attemptCount,
+          canReissueAdminInvite:
+            app.status === 'approved' &&
+            Boolean(app.emailVerifiedAt && provisioning.adminUserAccountId && provisioning.adminInviteTokenHash) &&
+            provisionedChurch?.lifecycleStatus === 'pending_activation',
           startedAt: provisioning.startedAt?.toISOString() ?? null,
           completedAt: provisioning.completedAt?.toISOString() ?? null,
         }
@@ -899,6 +910,11 @@ export async function runTenantProvisioning(
   const defaultLocale = (meta.defaultLocale as 'en' | 'sw') ?? 'sw';
   const actorUserId = app.decidedByUserId ?? app.assignedReviewerUserId;
 
+  const churchId = newId();
+  const personId = newId();
+  const userAccountId = newId();
+  const inviteToken = newOpaqueToken();
+
   try {
     if (await churchRepo.findChurchBySlug(db, slug)) {
       throw new Error('Slug conflict during provision');
@@ -906,11 +922,6 @@ export async function runTenantProvisioning(
     if (await churchRepo.findUserAccountByEmail(db, app.email)) {
       throw new Error('Admin email already registered');
     }
-
-    const churchId = newId();
-    const personId = newId();
-    const userAccountId = newId();
-    const inviteToken = newOpaqueToken();
 
     await churchRepo.insertChurch(db, {
       id: churchId,
@@ -954,24 +965,6 @@ export async function runTenantProvisioning(
       completedAt: new Date(),
       errorMessage: null,
     });
-    await regRepo.updateApplication(db, app.id, {
-      resultingChurchId: churchId,
-    });
-    await regRepo.insertRegistrationEvent(db, {
-      applicationId: app.id,
-      eventType: 'provisioned',
-      actorUserId: actorUserId ?? null,
-      metadata: { churchId, userAccountId },
-    });
-
-    const inviteUrl = `${appOrigin()}/activate-church?token=${encodeURIComponent(inviteToken)}`;
-    await sendAdminInviteEmail({
-      to: app.email,
-      inviteUrl,
-      churchName: app.officialName,
-    });
-
-    return { ok: true, status: 'succeeded', churchId };
   } catch (error) {
     const message =
       error instanceof Error ? error.message.slice(0, 400) : 'provision_failed';
@@ -987,6 +980,38 @@ export async function runTenantProvisioning(
     });
     return { ok: false, status: 'failed' };
   }
+
+  const [applicationUpdate, provisionEvent, inviteDelivery] = await Promise.allSettled([
+    regRepo.updateApplication(db, app.id, { resultingChurchId: churchId }),
+    regRepo.insertRegistrationEvent(db, {
+      applicationId: app.id,
+      eventType: 'provisioned',
+      actorUserId: actorUserId ?? null,
+      metadata: { churchId, userAccountId },
+    }),
+    sendAdminInviteEmail({
+      to: app.email,
+      inviteUrl: `${appOrigin()}/activate-church?token=${encodeURIComponent(inviteToken)}`,
+      churchName: app.officialName,
+    }),
+  ]);
+
+  if (applicationUpdate.status === 'rejected' || provisionEvent.status === 'rejected') {
+    console.error('[platform] provisioning follow-up write failed', req.id);
+  }
+
+  const accepted = inviteDelivery.status === 'fulfilled' && inviteDelivery.value;
+  try {
+    await regRepo.insertRegistrationEvent(db, {
+      applicationId: app.id,
+      eventType: accepted ? 'admin_invite_accepted_by_provider' : 'admin_invite_delivery_failed',
+      actorUserId: actorUserId ?? null,
+    });
+  } catch {
+    console.error('[platform] provisioning invite outcome write failed', req.id);
+  }
+
+  return { ok: true, status: 'succeeded', churchId };
 }
 
 export async function retryTenantProvisioning(
@@ -1026,6 +1051,84 @@ export async function retryTenantProvisioning(
   return { provisioningRequestId: req.id, status: 'queued' };
 }
 
+/** Replace an activation link for the original verified administrator. */
+export async function reissueAdminInvite(
+  ctx: PlatformCtx,
+  provisioningRequestId: string,
+  body: ReissueAdminInviteBody,
+) {
+  assertPlatformApplicationsDecide(ctx);
+  const { confirmOperatorPin } = await import('./reauth-service');
+  await confirmOperatorPin(ctx, { pin: body.pin });
+
+  const db = getDb();
+  const req = await regRepo.findProvisioningById(db, provisioningRequestId);
+  if (!req) throw notFound();
+  if (req.status !== 'succeeded' || !req.churchId || !req.adminUserAccountId) {
+    throw conflict('The church must be provisioned before replacing its invitation.');
+  }
+
+  if (!req.adminInviteTokenHash) {
+    throw conflict('The original activation invitation has already been consumed.');
+  }
+
+  const [church, app] = await Promise.all([
+    regRepo.getChurchLifecycle(db, req.churchId),
+    regRepo.findApplicationById(db, req.applicationId),
+  ]);
+  if (church?.lifecycleStatus !== 'pending_activation') {
+    throw conflict('The church is no longer pending activation.');
+  }
+  if (app?.status !== 'approved' || !app.emailVerifiedAt || !app.email) {
+    throw conflict('The original applicant email must be verified.');
+  }
+  const account = await churchRepo.findUserAccountByEmail(db, app.email);
+  if (account?.id !== req.adminUserAccountId) {
+    throw conflict('The original verified email no longer belongs to the invited account.');
+  }
+
+  const now = new Date();
+  const lastReissued = Date.parse(String(req.adminInviteReissuedAt ?? ''));
+  if (now.getTime() - lastReissued < 60_000) {
+    throw rateLimited('Wait one minute before replacing the invitation again.');
+  }
+
+  const inviteToken = newOpaqueToken();
+  const expiresAt = new Date(now.getTime() + ADMIN_INVITE_TTL_MS);
+  await writePlatformAudit(db, ctx, {
+    action: 'platform.provisioning.admin_invite.reissue_requested',
+    entityType: 'tenant_provisioning_request',
+    entityId: req.id,
+    churchId: req.churchId,
+    metadata: sanitizeAuditMetadata({ reason: body.reason }),
+  });
+  await regRepo.updateProvisioning(db, req.id, {
+    adminInviteTokenHash: hashToken(inviteToken),
+    adminInviteExpiresAt: expiresAt,
+    adminInviteReissuedAt: now,
+    updatedBy: ctx.actor.userAccountId,
+  });
+
+  const accepted = await sendAdminInviteEmail({
+    to: app.email,
+    inviteUrl: `${appOrigin()}/activate-church?token=${encodeURIComponent(inviteToken)}`,
+    churchName: app.officialName,
+  }).catch(() => false);
+
+  try {
+    await regRepo.insertRegistrationEvent(db, {
+      applicationId: app.id,
+      eventType: accepted
+        ? 'admin_invite_reissued_accepted_by_provider'
+        : 'admin_invite_reissued_delivery_failed',
+      actorUserId: ctx.actor.userAccountId,
+    });
+  } catch {
+    console.error('[platform] replacement invite outcome write failed', req.id);
+  }
+  return { accepted, expiresAt: expiresAt.toISOString() };
+}
+
 /** Public: first admin sets PIN and activates tenant. */
 export async function acceptAdminInvite(body: AcceptAdminInviteBody) {
   const db = getDb();
@@ -1048,12 +1151,14 @@ export async function acceptAdminInvite(body: AcceptAdminInviteBody) {
 
   const church = await regRepo.getChurchLifecycle(db, req.churchId);
   if (!church) throw notFound('Church not found.');
+  if (church.lifecycleStatus !== 'pending_activation') {
+    throw conflict('This church is no longer pending activation.');
+  }
 
   const app = await regRepo.findApplicationById(db, req.applicationId);
   if (!app) throw notFound();
 
   let existingAuth: { id: string } | undefined;
-  const { getEnv } = await import('@/platform/config/env');
   const { getCredentialTwigga } = await import(
       '@/platform/auth/credentials-twigga'
     );
@@ -1069,18 +1174,14 @@ export async function acceptAdminInvite(body: AcceptAdminInviteBody) {
       pin: body.pin,
       twoFactorEnabled: true,
     });
-  } else if (church.lifecycleStatus === 'active') {
-    throw conflict('This invite was already used.');
   }
 
-  if (church.lifecycleStatus === 'pending_activation') {
-    await regRepo.updateChurchLifecycle(
-      db,
-      req.churchId,
-      'active',
-      req.adminUserAccountId,
-    );
-  }
+  await regRepo.updateChurchLifecycle(
+    db,
+    req.churchId,
+    'active',
+    req.adminUserAccountId,
+  );
 
   await regRepo.updateProvisioning(db, req.id, {
     adminInviteTokenHash: null,

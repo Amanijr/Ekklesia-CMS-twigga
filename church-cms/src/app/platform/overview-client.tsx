@@ -225,14 +225,14 @@ export function OverviewClient() {
                 value={data?.findings.open ?? '—'}
                 icon="shield"
                 tone="peach"
-                href="/platform/security"
+                href="/platform/security?status=open"
               />
               <Metric
                 label="Critical"
                 value={data?.findings.critical ?? '—'}
                 icon="alert"
                 tone="neutral"
-                href="/platform/security"
+                href="/platform/security?status=open&severity=critical"
               />
               <Metric
                 label="Churches"
@@ -407,7 +407,7 @@ export function OverviewClient() {
               value={data.widgets.analytics.activeSupportSessions}
               icon="chat"
               tone="peach"
-              href="/platform/support"
+              href="/platform/support?tab=sessions&status=active"
             />
             {lifecycleEntries.slice(0, 2).map(([status, n]) => (
               <Metric

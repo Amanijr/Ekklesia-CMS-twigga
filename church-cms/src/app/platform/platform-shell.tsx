@@ -22,9 +22,19 @@ export function PlatformShell({ children }: { children: ReactNode }) {
         if (cancelled) return;
         setPerms(new Set(res.permissions));
       })
-      .catch(() => {
+      .catch((err: unknown) => {
         if (cancelled) return;
-        setPerms(new Set(['platform:read']));
+        const status =
+          err && typeof err === 'object' && 'status' in err
+            ? Number((err as { status?: number }).status)
+            : 0;
+        if (status === 401) {
+          window.location.replace(
+            `/sign-in?redirect=${encodeURIComponent('/platform')}`,
+          );
+          return;
+        }
+        window.location.replace('/access-denied');
       });
     return () => {
       cancelled = true;

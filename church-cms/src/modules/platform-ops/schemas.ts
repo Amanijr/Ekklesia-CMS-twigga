@@ -45,6 +45,23 @@ export const purgeAuditLogsBodySchema = z
 
 export type PurgeAuditLogsBody = z.infer<typeof purgeAuditLogsBodySchema>;
 
+/** Backfill church admin membership rows (idempotent; default dry-run). */
+export const reconcileAdminMembershipsBodySchema = z
+  .object({
+    dryRun: z.boolean().default(true),
+    churchId: z.guid().optional(),
+    reason: z
+      .string()
+      .trim()
+      .min(8, 'Write a short reason (at least 8 characters).')
+      .max(500),
+  })
+  .strict();
+
+export type ReconcileAdminMembershipsBody = z.infer<
+  typeof reconcileAdminMembershipsBodySchema
+>;
+
 export const listChurchesQuerySchema = z
   .object({
     q: z.string().trim().max(120).optional(),
@@ -133,21 +150,32 @@ export const enterTenantBodySchema = z
       .trim()
       .min(8, 'Write a short reason (at least 8 characters) for the audit log.')
       .max(500, 'Reason is too long (max 500 characters).'),
-    caseId: z.guid().optional(),
+    caseId: z.guid(),
     accessLevel: z.enum(['read', 'interactive']).default('read'),
     expiresInMinutes: z.coerce.number().int().min(5).max(24 * 60).default(60),
+    pin: z
+      .string()
+      .regex(/^\d{4,8}$/, 'PIN must be 4 to 8 digits.')
+      .optional(),
   })
-  .strict();
+  .strict()
+  .superRefine((body, ctx) => {
+    if (body.accessLevel === 'interactive' && !body.pin) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['pin'],
+        message: 'Confirm with your PIN for interactive support access.',
+      });
+    }
+  });
 
 export type EnterTenantBody = z.infer<typeof enterTenantBodySchema>;
 
 export const addOperatorBodySchema = z
   .object({
     email: z.string().trim().email().max(200),
-    permissions: z
-      .array(z.enum(PLATFORM_PERMISSIONS))
-      .min(1)
-      .optional(),
+    /** Required. Empty means the operator record has no platform permissions. */
+    permissions: z.array(z.enum(PLATFORM_PERMISSIONS)),
   })
   .strict();
 

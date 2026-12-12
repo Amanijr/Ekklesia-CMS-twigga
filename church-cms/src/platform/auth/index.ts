@@ -23,6 +23,8 @@ export {
   getAuthMe,
   loginWithPin,
   sendMfaOtp,
+  issueMfaOtpForSessionId,
+  MFA_OTP_RESEND_COOLDOWN_MS,
   verifyMfaOtp,
   logout,
   changePin,

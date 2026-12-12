@@ -43,9 +43,19 @@ async function probeResend(): Promise<{ ok: boolean; supported: boolean; summary
       summary: 'Resend is not configured. No credential check was sent.',
     };
   }
-  const res = await fetch('https://api.resend.com/domains', {
-    headers: { Authorization: `Bearer ${key}` },
-  });
+  let res: Response;
+  try {
+    res = await fetch('https://api.resend.com/domains', {
+      headers: { Authorization: `Bearer ${key}` },
+      signal: AbortSignal.timeout(8_000),
+    });
+  } catch {
+    return {
+      ok: false,
+      supported: true,
+      summary: 'Resend did not respond to the credential check.',
+    };
+  }
   if (res.ok) {
     return {
       ok: true,
@@ -197,16 +207,12 @@ export async function runIntegrationTest(ctx: PlatformCtx, code: string) {
 
   const started = Date.now();
   const startedAt = new Date(started).toISOString();
-  let outcome =
+  const outcome =
     code === 'database.twigga'
       ? await probeDatabase()
       : code === 'email.resend'
         ? await probeResend()
         : configurationSummary(code);
-
-  if (code === 'email.resend' && !getEnv().RESEND_API_KEY) {
-    outcome = configurationSummary(code);
-  }
 
   const completedAt = new Date().toISOString();
   const result: TestResult = {
@@ -241,11 +247,16 @@ export async function runIntegrationTest(ctx: PlatformCtx, code: string) {
   return result;
 }
 
-export async function listIntegrationTests(ctx: PlatformCtx) {
+export async function listIntegrationTests(ctx: PlatformCtx, provider?: string) {
   assertPlatformIntegrationsRead(ctx);
-  const rows = await listPlatformDocs(RUNS, 100);
+  const rows = await listPlatformDocs(
+    RUNS,
+    100,
+    provider ? [{ fieldPath: 'provider', op: '==', value: provider }] : undefined,
+  );
   const items = rows
     .map((row) => row.fields)
+    .filter((fields) => !provider || fields.provider === provider)
     .sort((a, b) =>
       String(b.startedAt ?? '').localeCompare(String(a.startedAt ?? '')),
     )

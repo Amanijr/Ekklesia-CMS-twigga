@@ -23,23 +23,31 @@ describe('createSupportCaseBodySchema', () => {
 });
 
 describe('startSupportSessionBodySchema', () => {
-  it('defaults access level to read', () => {
+  it('defaults access level to read and requires a case', () => {
     const parsed = startSupportSessionBodySchema.parse({
-      churchId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+      churchId: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
       purpose: 'Investigate failed blast job',
+      caseId: 'cccccccc-dddd-4eee-8fff-000000000000',
     });
     assert.equal(parsed.accessLevel, 'read');
     assert.equal(parsed.expiresInMinutes, 60);
+    assert.throws(() =>
+      startSupportSessionBodySchema.parse({
+        churchId: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
+        purpose: 'Investigate failed blast job',
+      }),
+    );
   });
 });
 
 describe('enterTenantSupportBodySchema', () => {
-  it('requires a documented reason and defaults to read', () => {
+  it('requires a documented reason, case, and defaults to read', () => {
     assert.throws(() =>
       enterTenantSupportBodySchema.parse({ reason: 'short' }),
     );
     const ok = enterTenantSupportBodySchema.parse({
       reason: 'Investigating notify failure for tenant',
+      caseId: 'cccccccc-dddd-4eee-8fff-000000000000',
     });
     assert.equal(ok.accessLevel, 'read');
   });

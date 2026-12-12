@@ -77,9 +77,11 @@ export function ChurchDetailClient({ churchId }: { churchId: string }) {
   const [reason, setReason] = useState('');
   const [pin, setPin] = useState('');
   const [enterReason, setEnterReason] = useState('');
+  const [enterCaseId, setEnterCaseId] = useState('');
   const [accessLevel, setAccessLevel] = useState<'read' | 'interactive'>(
     'read',
   );
+  const [enterPin, setEnterPin] = useState('');
   const [enterNext, setEnterNext] = useState('/admin');
 
   const load = useCallback(async () => {
@@ -111,8 +113,10 @@ export function ChurchDetailClient({ churchId }: { churchId: string }) {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           reason: reasonText.trim(),
+          caseId: enterCaseId.trim(),
           accessLevel,
           expiresInMinutes: 60,
+          ...(accessLevel === 'interactive' ? { pin: enterPin } : {}),
         }),
       });
       window.location.href = nextPath;
@@ -220,7 +224,12 @@ export function ChurchDetailClient({ churchId }: { churchId: string }) {
               <Button
                 type="button"
                 size="sm"
-                disabled={busy || enterReason.trim().length < 8}
+                disabled={
+                  busy ||
+                  enterReason.trim().length < 8 ||
+                  enterCaseId.trim().length < 32 ||
+                  (accessLevel === 'interactive' && !/^\d{4,8}$/.test(enterPin))
+                }
                 onClick={() => void enterChurch(enterNext, enterReason)}
               >
                 Enter church
@@ -289,6 +298,18 @@ export function ChurchDetailClient({ churchId }: { churchId: string }) {
                 />
               </label>
               <label className="mb-4 block text-sm">
+                <span className="text-muted-foreground">
+                  Open support case ID for this church (required)
+                </span>
+                <input
+                  className="platform-input mt-1"
+                  value={enterCaseId}
+                  onChange={(e) => setEnterCaseId(e.target.value)}
+                  required
+                  placeholder="Support case identifier"
+                />
+              </label>
+              <label className="mb-4 block text-sm">
                 <span className="text-muted-foreground">Access level</span>
                 <select
                   className="platform-select mt-1"
@@ -301,6 +322,22 @@ export function ChurchDetailClient({ churchId }: { churchId: string }) {
                   <option value="interactive">interactive</option>
                 </select>
               </label>
+              {accessLevel === 'interactive' ? (
+                <label className="mb-4 block text-sm">
+                  <span className="text-muted-foreground">
+                    Operator PIN (required for interactive access)
+                  </span>
+                  <input
+                    type="password"
+                    inputMode="numeric"
+                    autoComplete="off"
+                    className="platform-input mt-1"
+                    value={enterPin}
+                    onChange={(e) => setEnterPin(e.target.value)}
+                    required
+                  />
+                </label>
+              ) : null}
               <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                 {CHURCH_WORKSPACE_MODULES.map((module) => (
                   <li key={module.href}>

@@ -1,0 +1,735 @@
+{
+  "package": {
+    "name": "Kingdom Congress — Ekklesia Demo Seed",
+    "version": "1.0.0",
+    "created_for": "Ekklesia",
+    "target_backend": "Twigga",
+    "data_classification": "DEMO_ONLY",
+    "notes": [
+      "This is a canonical, platform-neutral seed dataset, not a verified Twigga API payload.",
+      "All member names, emails, phone numbers, attendance, giving records, and operational assignments are fictional.",
+      "The organization profile and content themes are inspired by publicly available Kingdom Congress material.",
+      "Do not use these fictional accounts for real authentication or contact."
+    ]
+  },
+  "organization": {
+    "slug": "kingdom-congress-demo",
+    "name": "Kingdom Congress",
+    "display_name": "Kingdom Congress",
+    "organization_type": "christian_leadership_network",
+    "description": "A forum for Christian leaders to seek biblical understanding, encourage unity, convene regional gatherings, and publish teaching resources and prayer-focused documents.",
+    "tagline": "Unity, Biblical Counsel, and Kingdom Purpose",
+    "mission": "To convene Christian leaders and participants for scriptural reflection, prayer, dialogue, and collaborative service in their communities.",
+    "vision": "A connected body of Christian leaders equipped to serve their communities with biblical wisdom, unity, and purpose.",
+    "website": "https://www.kingdomcongress.com/",
+    "locale": "en-US",
+    "timezone": "America/Chicago",
+    "currency": "USD",
+    "country": "United States",
+    "status": "active",
+    "branding": {
+      "primary_color": "#243B53",
+      "secondary_color": "#B8955A",
+      "accent_color": "#6B8F71",
+      "logo_asset": null,
+      "cover_asset": null
+    },
+    "settings": {
+      "membership_model": "registered_participants",
+      "allow_member_directory": true,
+      "member_directory_visibility": "authenticated_members",
+      "allow_public_registration": false,
+      "require_admin_approval": true,
+      "default_language": "en",
+      "additional_languages": [],
+      "enable_member_community": true,
+      "enable_pastoral_content": true,
+      "enable_events": true,
+      "enable_documents": true,
+      "enable_finance": false
+    }
+  },
+  "locations": [
+    {
+      "code": "HQ",
+      "name": "Central Coordination Office",
+      "type": "headquarters",
+      "description": "Demo coordination hub; not a verified physical address."
+    },
+    {
+      "code": "DIST-N",
+      "name": "Northern District",
+      "type": "district",
+      "parent_code": "HQ"
+    },
+    {
+      "code": "DIST-C",
+      "name": "Central District",
+      "type": "district",
+      "parent_code": "HQ"
+    },
+    {
+      "code": "DIST-S",
+      "name": "Southern District",
+      "type": "district",
+      "parent_code": "HQ"
+    },
+    {
+      "code": "DIST-W",
+      "name": "Western District",
+      "type": "district",
+      "parent_code": "HQ"
+    }
+  ],
+  "departments": [
+    {
+      "code": "LEADERSHIP",
+      "name": "Leadership Council",
+      "description": "Provides organizational oversight, convening direction, and governance.",
+      "visibility": "members"
+    },
+    {
+      "code": "DISTRICT",
+      "name": "District Coordination",
+      "description": "Coordinates regional representatives and local connections.",
+      "visibility": "members"
+    },
+    {
+      "code": "CONGRESS",
+      "name": "Congress Gatherings",
+      "description": "Plans congress sessions, delegates, agendas, and follow-up.",
+      "visibility": "members"
+    },
+    {
+      "code": "PRAYER",
+      "name": "Prayer & Intercession",
+      "description": "Coordinates prayer convocations and shared prayer initiatives.",
+      "visibility": "members"
+    },
+    {
+      "code": "TEACHING",
+      "name": "Biblical Teaching & Research",
+      "description": "Curates teaching resources, biblical reflections, and study materials.",
+      "visibility": "members"
+    },
+    {
+      "code": "PUBLICATIONS",
+      "name": "Publications & Documentation",
+      "description": "Maintains position papers, resolutions, decrees, and official publications.",
+      "visibility": "members"
+    },
+    {
+      "code": "COMMUNICATIONS",
+      "name": "Communications",
+      "description": "Publishes announcements, news, and approved community updates.",
+      "visibility": "members"
+    }
+  ],
+  "roles": [
+    {
+      "code": "ORG_OWNER",
+      "name": "Organization Owner",
+      "scope": "organization",
+      "permissions": [
+        "organization.manage",
+        "billing.manage",
+        "users.manage",
+        "roles.manage",
+        "settings.manage",
+        "audit.view"
+      ]
+    },
+    {
+      "code": "EXECUTIVE_DIRECTOR",
+      "name": "Executive Director",
+      "scope": "organization",
+      "permissions": [
+        "organization.view",
+        "users.manage",
+        "events.manage",
+        "departments.manage",
+        "documents.manage",
+        "announcements.manage",
+        "reports.view"
+      ]
+    },
+    {
+      "code": "COUNCIL_MEMBER",
+      "name": "Council Member",
+      "scope": "organization",
+      "permissions": [
+        "organization.view",
+        "events.view",
+        "events.approve",
+        "documents.review",
+        "announcements.create"
+      ]
+    },
+    {
+      "code": "DISTRICT_REP",
+      "name": "District Representative",
+      "scope": "assigned_location",
+      "permissions": [
+        "location.view",
+        "members.view_assigned",
+        "events.manage_assigned",
+        "announcements.create_assigned"
+      ]
+    },
+    {
+      "code": "DEPARTMENT_LEAD",
+      "name": "Department Lead",
+      "scope": "assigned_department",
+      "permissions": [
+        "department.view",
+        "members.view_assigned",
+        "content.manage_assigned",
+        "events.manage_assigned"
+      ]
+    },
+    {
+      "code": "CONTENT_EDITOR",
+      "name": "Content Editor",
+      "scope": "organization",
+      "permissions": [
+        "content.create",
+        "content.edit_own",
+        "content.submit_review",
+        "documents.upload"
+      ]
+    },
+    {
+      "code": "MEMBER",
+      "name": "Registered Participant",
+      "scope": "organization",
+      "permissions": [
+        "profile.manage_own",
+        "community.view",
+        "community.create_post",
+        "events.view",
+        "events.register",
+        "documents.view_published"
+      ]
+    },
+    {
+      "code": "GUEST",
+      "name": "Guest",
+      "scope": "public",
+      "permissions": [
+        "public_content.view",
+        "public_events.view"
+      ]
+    }
+  ],
+  "users": [
+    {
+      "user_code": "KC-0001",
+      "first_name": "Daniel",
+      "last_name": "Whitaker",
+      "display_name": "Daniel Whitaker",
+      "email": "daniel.whitaker@example.test",
+      "phone": "+15550001001",
+      "status": "active",
+      "membership_status": "active",
+      "role_codes": [
+        "ORG_OWNER"
+      ],
+      "location_code": "HQ",
+      "department_codes": [
+        "LEADERSHIP"
+      ],
+      "is_demo_account": true
+    },
+    {
+      "user_code": "KC-0002",
+      "first_name": "Rachel",
+      "last_name": "Bennett",
+      "display_name": "Rachel Bennett",
+      "email": "rachel.bennett@example.test",
+      "phone": "+15550001002",
+      "status": "active",
+      "membership_status": "active",
+      "role_codes": [
+        "EXECUTIVE_DIRECTOR"
+      ],
+      "location_code": "HQ",
+      "department_codes": [
+        "LEADERSHIP",
+        "CONGRESS"
+      ],
+      "is_demo_account": true
+    },
+    {
+      "user_code": "KC-0003",
+      "first_name": "Michael",
+      "last_name": "Reed",
+      "display_name": "Michael Reed",
+      "email": "michael.reed@example.test",
+      "phone": "+15550001003",
+      "status": "active",
+      "membership_status": "active",
+      "role_codes": [
+        "COUNCIL_MEMBER"
+      ],
+      "location_code": "HQ",
+      "department_codes": [
+        "LEADERSHIP",
+        "TEACHING"
+      ],
+      "is_demo_account": true
+    },
+    {
+      "user_code": "KC-0004",
+      "first_name": "Esther",
+      "last_name": "Coleman",
+      "display_name": "Esther Coleman",
+      "email": "esther.coleman@example.test",
+      "phone": "+15550001004",
+      "status": "active",
+      "membership_status": "active",
+      "role_codes": [
+        "COUNCIL_MEMBER"
+      ],
+      "location_code": "HQ",
+      "department_codes": [
+        "LEADERSHIP",
+        "PRAYER"
+      ],
+      "is_demo_account": true
+    },
+    {
+      "user_code": "KC-0005",
+      "first_name": "Jonathan",
+      "last_name": "Brooks",
+      "display_name": "Jonathan Brooks",
+      "email": "jonathan.brooks@example.test",
+      "phone": "+15550001005",
+      "status": "active",
+      "membership_status": "active",
+      "role_codes": [
+        "DISTRICT_REP"
+      ],
+      "location_code": "DIST-N",
+      "department_codes": [
+        "DISTRICT"
+      ],
+      "is_demo_account": true
+    },
+    {
+      "user_code": "KC-0006",
+      "first_name": "Grace",
+      "last_name": "Mitchell",
+      "display_name": "Grace Mitchell",
+      "email": "grace.mitchell@example.test",
+      "phone": "+15550001006",
+      "status": "active",
+      "membership_status": "active",
+      "role_codes": [
+        "DISTRICT_REP"
+      ],
+      "location_code": "DIST-C",
+      "department_codes": [
+        "DISTRICT",
+        "PRAYER"
+      ],
+      "is_demo_account": true
+    },
+    {
+      "user_code": "KC-0007",
+      "first_name": "Samuel",
+      "last_name": "Price",
+      "display_name": "Samuel Price",
+      "email": "samuel.price@example.test",
+      "phone": "+15550001007",
+      "status": "active",
+      "membership_status": "active",
+      "role_codes": [
+        "DISTRICT_REP"
+      ],
+      "location_code": "DIST-S",
+      "department_codes": [
+        "DISTRICT"
+      ],
+      "is_demo_account": true
+    },
+    {
+      "user_code": "KC-0008",
+      "first_name": "Naomi",
+      "last_name": "Foster",
+      "display_name": "Naomi Foster",
+      "email": "naomi.foster@example.test",
+      "phone": "+15550001008",
+      "status": "active",
+      "membership_status": "active",
+      "role_codes": [
+        "DISTRICT_REP"
+      ],
+      "location_code": "DIST-W",
+      "department_codes": [
+        "DISTRICT",
+        "COMMUNICATIONS"
+      ],
+      "is_demo_account": true
+    },
+    {
+      "user_code": "KC-0009",
+      "first_name": "Caleb",
+      "last_name": "Morgan",
+      "display_name": "Caleb Morgan",
+      "email": "caleb.morgan@example.test",
+      "phone": "+15550001009",
+      "status": "active",
+      "membership_status": "active",
+      "role_codes": [
+        "DEPARTMENT_LEAD"
+      ],
+      "location_code": "HQ",
+      "department_codes": [
+        "PRAYER"
+      ],
+      "is_demo_account": true
+    },
+    {
+      "user_code": "KC-0010",
+      "first_name": "Hannah",
+      "last_name": "Turner",
+      "display_name": "Hannah Turner",
+      "email": "hannah.turner@example.test",
+      "phone": "+15550001010",
+      "status": "active",
+      "membership_status": "active",
+      "role_codes": [
+        "DEPARTMENT_LEAD"
+      ],
+      "location_code": "HQ",
+      "department_codes": [
+        "TEACHING"
+      ],
+      "is_demo_account": true
+    },
+    {
+      "user_code": "KC-0011",
+      "first_name": "Peter",
+      "last_name": "Hayes",
+      "display_name": "Peter Hayes",
+      "email": "peter.hayes@example.test",
+      "phone": "+15550001011",
+      "status": "active",
+      "membership_status": "active",
+      "role_codes": [
+        "DEPARTMENT_LEAD"
+      ],
+      "location_code": "HQ",
+      "department_codes": [
+        "PUBLICATIONS"
+      ],
+      "is_demo_account": true
+    },
+    {
+      "user_code": "KC-0012",
+      "first_name": "Olivia",
+      "last_name": "James",
+      "display_name": "Olivia James",
+      "email": "olivia.james@example.test",
+      "phone": "+15550001012",
+      "status": "active",
+      "membership_status": "active",
+      "role_codes": [
+        "CONTENT_EDITOR"
+      ],
+      "location_code": "HQ",
+      "department_codes": [
+        "COMMUNICATIONS",
+        "PUBLICATIONS"
+      ],
+      "is_demo_account": true
+    },
+    {
+      "user_code": "KC-0013",
+      "first_name": "Isaac",
+      "last_name": "Ward",
+      "display_name": "Isaac Ward",
+      "email": "isaac.ward@example.test",
+      "phone": "+15550001013",
+      "status": "active",
+      "membership_status": "active",
+      "role_codes": [
+        "MEMBER"
+      ],
+      "location_code": "DIST-N",
+      "department_codes": [],
+      "is_demo_account": true
+    },
+    {
+      "user_code": "KC-0014",
+      "first_name": "Miriam",
+      "last_name": "Parker",
+      "display_name": "Miriam Parker",
+      "email": "miriam.parker@example.test",
+      "phone": "+15550001014",
+      "status": "active",
+      "membership_status": "active",
+      "role_codes": [
+        "MEMBER"
+      ],
+      "location_code": "DIST-C",
+      "department_codes": [],
+      "is_demo_account": true
+    },
+    {
+      "user_code": "KC-0015",
+      "first_name": "Andrew",
+      "last_name": "Bishop",
+      "display_name": "Andrew Bishop",
+      "email": "andrew.bishop@example.test",
+      "phone": "+15550001015",
+      "status": "active",
+      "membership_status": "active",
+      "role_codes": [
+        "MEMBER"
+      ],
+      "location_code": "DIST-S",
+      "department_codes": [],
+      "is_demo_account": true
+    },
+    {
+      "user_code": "KC-0016",
+      "first_name": "Lydia",
+      "last_name": "Ross",
+      "display_name": "Lydia Ross",
+      "email": "lydia.ross@example.test",
+      "phone": "+15550001016",
+      "status": "active",
+      "membership_status": "active",
+      "role_codes": [
+        "MEMBER"
+      ],
+      "location_code": "DIST-W",
+      "department_codes": [],
+      "is_demo_account": true
+    }
+  ],
+  "events": [
+    {
+      "event_code": "EVT-2027-001",
+      "title": "Kingdom Congress Leadership Gathering",
+      "description": "A structured gathering for Christian leaders to reflect on shared priorities, hear reports, pray, and agree on follow-up actions.",
+      "event_type": "leadership_gathering",
+      "start_at": "2027-02-20T09:00:00-06:00",
+      "end_at": "2027-02-20T16:00:00-06:00",
+      "timezone": "America/Chicago",
+      "location_code": "HQ",
+      "visibility": "members",
+      "registration_required": true,
+      "capacity": 120,
+      "status": "published"
+    },
+    {
+      "event_code": "EVT-2027-002",
+      "title": "Regional Ekklesia Prayer Convocation",
+      "description": "A regional prayer gathering focused on unity, intercession, and listening to Scripture together.",
+      "event_type": "prayer_gathering",
+      "start_at": "2027-03-13T18:30:00-06:00",
+      "end_at": "2027-03-13T20:30:00-06:00",
+      "timezone": "America/Chicago",
+      "location_code": "DIST-C",
+      "visibility": "public",
+      "registration_required": false,
+      "capacity": 200,
+      "status": "published"
+    },
+    {
+      "event_code": "EVT-2027-003",
+      "title": "Biblical Perspectives Study Forum",
+      "description": "A facilitated study forum examining biblical principles and their application to public and community life.",
+      "event_type": "teaching_forum",
+      "start_at": "2027-04-10T10:00:00-05:00",
+      "end_at": "2027-04-10T13:00:00-05:00",
+      "timezone": "America/Chicago",
+      "location_code": "HQ",
+      "visibility": "members",
+      "registration_required": true,
+      "capacity": 80,
+      "status": "published"
+    }
+  ],
+  "pastoral_content": [
+    {
+      "content_code": "PC-001",
+      "title": "Unity Through Shared Purpose",
+      "content_type": "devotional",
+      "summary": "A short reflection on the importance of humility, patience, and shared purpose among believers.",
+      "body": "Scripture invites believers to pursue unity with humility and patience. Unity does not require uniformity; it calls us to listen carefully, serve faithfully, and keep Christ at the centre of our shared work.\n\nReflection: What is one practical step you can take this week to strengthen unity in your church or community?\n\nScripture: Ephesians 4:1–6",
+      "scripture_reference": "Ephesians 4:1–6",
+      "author_user_code": "KC-0010",
+      "status": "published",
+      "visibility": "members",
+      "comments_enabled": true,
+      "moderation": "pre_moderated"
+    },
+    {
+      "content_code": "PC-002",
+      "title": "Wisdom for Those Who Lead",
+      "content_type": "daily_verse",
+      "summary": "A Scripture-led reminder that leadership begins with seeking wisdom from God.",
+      "body": "If any of you lacks wisdom, let him ask of God, who gives generously to all without reproach. — James 1:5\n\nPrayer: Lord, guide our decisions and help us lead with integrity, courage, and compassion.",
+      "scripture_reference": "James 1:5",
+      "author_user_code": "KC-0010",
+      "status": "published",
+      "visibility": "members",
+      "comments_enabled": false,
+      "moderation": "disabled"
+    },
+    {
+      "content_code": "PC-003",
+      "title": "Praying for Our Communities",
+      "content_type": "prayer_guide",
+      "summary": "A guided prayer for local churches, families, community leaders, and those in need.",
+      "body": "Pray for wisdom for community leaders, strength for families, encouragement for local churches, and practical compassion toward neighbours in need. Ask God to help believers become peacemakers and faithful servants.",
+      "scripture_reference": "1 Timothy 2:1–2",
+      "author_user_code": "KC-0009",
+      "status": "published",
+      "visibility": "members",
+      "comments_enabled": true,
+      "moderation": "pre_moderated"
+    }
+  ],
+  "documents": [
+    {
+      "document_code": "DOC-001",
+      "title": "Ekklesia Gathering — Sample Resolution",
+      "document_type": "resolution",
+      "description": "A fictional demonstration resolution affirming the value of prayer, scriptural reflection, and cooperation among participating leaders.",
+      "file_name": "sample-ekklesia-resolution.pdf",
+      "storage_key": "demo/documents/sample-ekklesia-resolution.pdf",
+      "status": "published",
+      "visibility": "members",
+      "version": "1.0",
+      "owner_user_code": "KC-0011"
+    },
+    {
+      "document_code": "DOC-002",
+      "title": "Position Paper — The Role of the Church in Community Life",
+      "document_type": "position_paper",
+      "description": "A fictional sample paper for testing document publication, review, and versioning workflows.",
+      "file_name": "sample-position-paper.pdf",
+      "storage_key": "demo/documents/sample-position-paper.pdf",
+      "status": "published",
+      "visibility": "members",
+      "version": "1.0",
+      "owner_user_code": "KC-0011"
+    },
+    {
+      "document_code": "DOC-003",
+      "title": "Corporate Prayer Guide",
+      "document_type": "prayer_decree",
+      "description": "A fictional prayer guide demonstrating approved prayer resources and downloadable documents.",
+      "file_name": "corporate-prayer-guide.pdf",
+      "storage_key": "demo/documents/corporate-prayer-guide.pdf",
+      "status": "published",
+      "visibility": "members",
+      "version": "1.0",
+      "owner_user_code": "KC-0011"
+    }
+  ],
+  "announcements": [
+    {
+      "announcement_code": "ANN-001",
+      "title": "Welcome to the Kingdom Congress Community",
+      "body": "Welcome to the demo community. Use this space to follow approved updates, register for gatherings, and access published resources.",
+      "audience": "all_members",
+      "status": "published",
+      "author_user_code": "KC-0012"
+    },
+    {
+      "announcement_code": "ANN-002",
+      "title": "District Representatives — Monthly Updates",
+      "body": "District representatives should submit a brief update covering local connections, emerging community concerns, prayer needs, and upcoming activities.",
+      "audience": "district_representatives",
+      "status": "published",
+      "author_user_code": "KC-0002"
+    }
+  ],
+  "community_posts": [
+    {
+      "post_code": "POST-001",
+      "author_user_code": "KC-0005",
+      "body": "What practical steps are helping Christian leaders build stronger relationships across congregations in your area?",
+      "post_type": "discussion",
+      "visibility": "members",
+      "moderation_status": "approved",
+      "comments_enabled": true
+    },
+    {
+      "post_code": "POST-002",
+      "author_user_code": "KC-0013",
+      "body": "Please share a Scripture that has encouraged you to serve your community with humility this week.",
+      "post_type": "discussion",
+      "visibility": "members",
+      "moderation_status": "approved",
+      "comments_enabled": true
+    }
+  ],
+  "prayer_requests": [
+    {
+      "request_code": "PR-001",
+      "submitted_by_user_code": "KC-0014",
+      "title": "Prayer for families",
+      "description": "Please pray for families experiencing financial pressure and uncertainty.",
+      "visibility": "prayer_team_only",
+      "status": "approved",
+      "allow_public_name": false
+    },
+    {
+      "request_code": "PR-002",
+      "submitted_by_user_code": "KC-0015",
+      "title": "Prayer for unity among churches",
+      "description": "Pray for humility, understanding, and cooperation among local congregations.",
+      "visibility": "prayer_team_only",
+      "status": "approved",
+      "allow_public_name": false
+    }
+  ],
+  "event_registrations": [
+    {
+      "registration_code": "REG-001",
+      "event_code": "EVT-2027-001",
+      "user_code": "KC-0003",
+      "status": "confirmed"
+    },
+    {
+      "registration_code": "REG-002",
+      "event_code": "EVT-2027-001",
+      "user_code": "KC-0005",
+      "status": "confirmed"
+    },
+    {
+      "registration_code": "REG-003",
+      "event_code": "EVT-2027-003",
+      "user_code": "KC-0013",
+      "status": "confirmed"
+    }
+  ],
+  "seed_rules": {
+    "idempotency_key": "user_code_or_code",
+    "recommended_order": [
+      "organization",
+      "locations",
+      "departments",
+      "roles",
+      "users",
+      "events",
+      "pastoral_content",
+      "documents",
+      "announcements",
+      "community_posts",
+      "prayer_requests",
+      "event_registrations"
+    ],
+    "password_policy": "Do not seed plaintext passwords. Create users as invited/pending and use the platform's supported invitation or password setup flow.",
+    "foreign_key_policy": "Resolve user_code, location_code, department_codes, event_code, and other *_code references to generated Twigga record IDs during import.",
+    "media_policy": "The document storage_key values are placeholders. Upload real demo files to Twigga Storage and replace these keys with returned storage identifiers.",
+    "tenant_policy": "Every tenant-owned record must be scoped to the generated organization/tenant ID. Never rely on client-provided tenant IDs for authorization.",
+    "permissions_policy": "Treat the role permission arrays as a starting point. Map them to Ekklesia's actual permission registry and enforce authorization server-side."
+  }
+}

@@ -139,7 +139,9 @@ export async function countPlatformAuditsSinceTwigga(since: Date) {
 }
 
 export async function findAuditsByRequestIdTwigga(requestId: string) {
-  const rows = (await listPlatformDocs(AUDIT, 500))
+  const rows = (await listPlatformDocs(AUDIT, 100, [
+    { fieldPath: 'requestId', op: '==', value: requestId },
+  ]))
     .filter((r) => String(r.fields.requestId) === requestId)
     .sort((a, b) =>
       String(b.fields.createdAt).localeCompare(String(a.fields.createdAt)),
@@ -160,7 +162,14 @@ export async function findAuditsByRequestIdTwigga(requestId: string) {
 }
 
 export async function findWebhooksByCorrelationTwigga(correlationId: string) {
-  const rows = (await listPlatformDocs(WEBHOOKS, 500))
+  const [direct, recent] = await Promise.all([
+    listPlatformDocs(WEBHOOKS, 50, [
+      { fieldPath: 'correlationId', op: '==', value: correlationId },
+    ]),
+    listPlatformDocs(WEBHOOKS, 500),
+  ]);
+  const unique = new Map([...recent, ...direct].map((row) => [row.id, row]));
+  const rows = [...unique.values()]
     .filter((r) => {
       if (r.fields.deletedAt) return false;
       if (String(r.fields.correlationId) === correlationId) return true;

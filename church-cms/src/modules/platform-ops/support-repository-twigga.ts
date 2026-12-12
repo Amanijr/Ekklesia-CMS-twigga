@@ -1,4 +1,5 @@
 import { newId } from '@/platform/db/ids';
+import { isUnexpiredActiveSupportSession } from './support-sessions-query';
 import {
   getPlatformDoc,
   isoPatch,
@@ -148,7 +149,10 @@ export async function listSupportSessionsTwigga(query: {
   let rows = (await listPlatformDocs(SESSIONS, 500)).filter(
     (r) => !r.fields.deletedAt,
   );
-  if (query.status) {
+  if (query.status === 'active') {
+    const now = Date.now();
+    rows = rows.filter((r) => isUnexpiredActiveSupportSession(r.fields, now));
+  } else if (query.status) {
     rows = rows.filter((r) => String(r.fields.status) === query.status);
   }
   if (query.churchId) {

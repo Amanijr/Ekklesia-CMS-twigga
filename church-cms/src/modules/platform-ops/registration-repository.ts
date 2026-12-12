@@ -171,6 +171,7 @@ export async function updateProvisioning(
     adminUserAccountId: string | null;
     adminInviteTokenHash: string | null;
     adminInviteExpiresAt: Date | null;
+    adminInviteReissuedAt: Date;
     errorMessage: string | null;
     attemptCount: number;
     startedAt: Date | null;

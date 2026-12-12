@@ -1,8 +1,10 @@
 'use client';
 
 import Link from 'next/link';
+import { useTranslations } from 'next-intl';
 import { FormEvent, useCallback, useState } from 'react';
 import { useLoadEffect } from '@/app/_ekklesia/session';
+import type { patchSupportCaseBodySchema } from '@/modules/platform-ops';
 import {
   Badge,
   Button,
@@ -26,6 +28,16 @@ type Incident = {
   createdAt: string;
 };
 
+type SupportCaseStatus = NonNullable<ReturnType<typeof patchSupportCaseBodySchema.parse>['status']>;
+
+const incidentStatusLabels = {
+  open: 'open',
+  in_progress: 'inProgress',
+  waiting: 'waiting',
+  resolved: 'resolved',
+  closed: 'closed',
+} as const satisfies Record<SupportCaseStatus, string>;
+
 function severityTone(
   severity: string,
 ): 'danger' | 'warning' | 'neutral' | 'sage' {
@@ -35,6 +47,11 @@ function severityTone(
 }
 
 export function IncidentsClient() {
+  const t = useTranslations('PlatformEvidence');
+  const [timeline, setTimeline] = useState<{
+    id: string;
+    events: Array<{ id: string; status: SupportCaseStatus; createdAt: string }>;
+  } | null>(null);
   const [items, setItems] = useState<Incident[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -65,6 +82,21 @@ export function IncidentsClient() {
 
   useLoadEffect(load);
 
+  async function inspectTimeline(id: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await platformApi<{ timeline: NonNullable<typeof timeline>['events'] }>(
+        `/api/v1/platform/support/cases/${encodeURIComponent(id)}`,
+      );
+      setTimeline({ id, events: result.timeline });
+    } catch (err: unknown) {
+      setError(humanizePlatformError(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function acknowledge(id: string) {
     setBusy(true);
     setError(null);
@@ -74,6 +106,7 @@ export function IncidentsClient() {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ status: 'in_progress' }),
       });
+      setTimeline(null);
       await load();
     } catch (err: unknown) {
       setError(humanizePlatformError(err));
@@ -105,6 +138,7 @@ export function IncidentsClient() {
         delete next[id];
         return next;
       });
+      setTimeline(null);
       await load();
     } catch (err: unknown) {
       setError(humanizePlatformError(err));
@@ -197,6 +231,26 @@ export function IncidentsClient() {
                     </Button>
                   ) : null}
                 </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  disabled={busy}
+                  onClick={() => void inspectTimeline(incident.id)}
+                >
+                  {t('incidentTimeline')}
+                </Button>
+                {timeline?.id === incident.id ? (
+                  <ul className="my-3 space-y-1 text-sm">
+                    {timeline.events.length === 0 ? <li>{t('noStatusChanges')}</li> : null}
+                    {timeline.events.map((item) => (
+                      <li key={item.id}>
+                        {t(incidentStatusLabels[item.status])}
+                        {' · '}{new Date(item.createdAt).toLocaleString()}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
                 {incident.status === 'in_progress' ||
                 incident.status === 'waiting' ? (
                   <form

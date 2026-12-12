@@ -117,16 +117,39 @@ export function readTwiggaCmsSessionId(request: Request): string | null {
   return null;
 }
 
-/** Build Set-Cookie for a new CMS session token. */
-export function twiggaCmsSessionSetCookieHeader(token: string): string {
-  const secure =
-    process.env.NODE_ENV === 'production' ? '; Secure' : '';
-  return `${TWIGGA_CMS_SESSION_COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${Math.floor(DEFAULT_TTL_MS / 1000)}${secure}`;
+function sessionCookieAttributes(maxAgeSeconds: number): string {
+  const parts = [
+    'Path=/',
+    'HttpOnly',
+    'SameSite=Lax',
+    `Max-Age=${maxAgeSeconds}`,
+  ];
+  const domain = process.env.AUTH_COOKIE_DOMAIN?.trim();
+  if (
+    domain &&
+    domain.startsWith('.') &&
+    domain.length > 2 &&
+    !domain.includes('localhost')
+  ) {
+    parts.push(`Domain=${domain}`);
+  }
+  if (
+    process.env.NODE_ENV === 'production' ||
+    process.env.AUTH_COOKIE_SECURE === '1'
+  ) {
+    parts.push('Secure');
+  }
+  return parts.join('; ');
 }
 
-/** Clear cookie header. */
+/** Build Set-Cookie for a new CMS session token. */
+export function twiggaCmsSessionSetCookieHeader(token: string): string {
+  return `${TWIGGA_CMS_SESSION_COOKIE}=${encodeURIComponent(token)}; ${sessionCookieAttributes(Math.floor(DEFAULT_TTL_MS / 1000))}`;
+}
+
+/** Clear cookie header (must match Domain/Path/Secure of the set cookie). */
 export function twiggaCmsSessionClearCookieHeader(): string {
-  return `${TWIGGA_CMS_SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
+  return `${TWIGGA_CMS_SESSION_COOKIE}=; ${sessionCookieAttributes(0)}`;
 }
 
 /**

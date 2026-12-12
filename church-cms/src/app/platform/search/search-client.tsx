@@ -1,13 +1,17 @@
 'use client';
 
 import Link from 'next/link';
-import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { useTranslations } from 'next-intl';
+import { FormEvent, useCallback, useState } from 'react';
 import {
   Badge,
   Button,
   EmptyState,
   Panel,
+  Skeleton,
 } from '@/app/_ekklesia/ui';
+import { useLoadEffect } from '@/app/_ekklesia/session';
 import { ConsoleHeader } from '../console-header';
 import { humanizePlatformError, platformApi } from '../platform-api';
 
@@ -20,12 +24,14 @@ type Hit = {
   href: string;
 };
 
-export function SearchClient() {
-  const [q, setQ] = useState('');
+export function SearchClient({ initialQuery }: { initialQuery: string }) {
+  const t = useTranslations('PlatformChrome');
+  const router = useRouter();
+  const [q, setQ] = useState(initialQuery);
   const [results, setResults] = useState<Hit[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [searched, setSearched] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(initialQuery.length >= 2);
 
   const runSearch = useCallback(async (raw: string) => {
     const next = raw.trim();
@@ -45,21 +51,21 @@ export function SearchClient() {
     }
   }, []);
 
-  useEffect(() => {
-    const initial = new URLSearchParams(window.location.search).get('q')?.trim() ?? '';
-    if (initial.length < 2) return;
-    setQ(initial);
-    void runSearch(initial);
-  }, [runSearch]);
+  const loadInitialSearch = useCallback(
+    () => runSearch(initialQuery),
+    [initialQuery, runSearch],
+  );
+  useLoadEffect(loadInitialSearch);
 
-  async function onSearch(e: FormEvent) {
-    e.preventDefault();
+  function onSearch(event: FormEvent) {
+    event.preventDefault();
     const next = q.trim();
     if (next.length < 2) return;
-    const url = new URL(window.location.href);
-    url.searchParams.set('q', next);
-    window.history.replaceState(null, '', url);
-    await runSearch(next);
+    if (next === initialQuery) {
+      void runSearch(next);
+      return;
+    }
+    router.push(`/platform/search?q=${encodeURIComponent(next)}`);
   }
 
   return (
@@ -68,12 +74,12 @@ export function SearchClient() {
         area="search"
         tab="search"
         title="Platform search"
-        description="Find churches, accounts, findings, audit events and support cases. Aggregate fields only."
+        description={t('searchDescription')}
       />
 
       <form
         className="flex flex-wrap items-end gap-3 rounded-card border border-border bg-surface p-4 shadow-card"
-        onSubmit={(e) => void onSearch(e)}
+        onSubmit={onSearch}
       >
         <label className="min-w-[16rem] flex-1 text-sm">
           <span className="text-muted-foreground">Query</span>
@@ -83,6 +89,7 @@ export function SearchClient() {
             onChange={(e) => setQ(e.target.value)}
             placeholder="Church name, email, request id…"
             minLength={2}
+            maxLength={100}
             required
           />
         </label>
@@ -94,7 +101,9 @@ export function SearchClient() {
       {error ? <p className="platform-error">{error}</p> : null}
 
       <Panel title="Results" subtitle={searched ? `${results.length} hits` : undefined} flush>
-        {!searched ? (
+        {busy ? (
+          <Skeleton className="m-4 h-20 rounded-card" />
+        ) : !searched ? (
           <EmptyState
             icon="search"
             tone="sky"

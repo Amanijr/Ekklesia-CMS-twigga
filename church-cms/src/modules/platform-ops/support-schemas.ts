@@ -59,11 +59,24 @@ export const startSupportSessionBodySchema = z
       .trim()
       .min(8, 'Document the purpose (at least 8 characters).')
       .max(500),
-    caseId: z.guid().optional(),
+    caseId: z.guid(),
     accessLevel: z.enum(['read', 'interactive']).default('read'),
     expiresInMinutes: z.coerce.number().int().min(5).max(24 * 60).default(60),
+    pin: z
+      .string()
+      .regex(/^\d{4,8}$/, 'PIN must be 4 to 8 digits.')
+      .optional(),
   })
-  .strict();
+  .strict()
+  .superRefine((body, ctx) => {
+    if (body.accessLevel === 'interactive' && !body.pin) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['pin'],
+        message: 'Confirm with your PIN for interactive support access.',
+      });
+    }
+  });
 
 export type StartSupportSessionBody = z.infer<
   typeof startSupportSessionBodySchema
@@ -103,10 +116,23 @@ export const enterTenantSupportBodySchema = z
       .trim()
       .min(8, 'Write a short reason (at least 8 characters) for the audit log.')
       .max(500),
-    caseId: z.guid().optional(),
+    caseId: z.guid(),
     accessLevel: z.enum(['read', 'interactive']).default('read'),
     expiresInMinutes: z.coerce.number().int().min(5).max(24 * 60).default(60),
+    pin: z
+      .string()
+      .regex(/^\d{4,8}$/, 'PIN must be 4 to 8 digits.')
+      .optional(),
   })
-  .strict();
+  .strict()
+  .superRefine((body, ctx) => {
+    if (body.accessLevel === 'interactive' && !body.pin) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['pin'],
+        message: 'Confirm with your PIN for interactive support access.',
+      });
+    }
+  });
 
 export type EnterTenantSupportBody = z.infer<typeof enterTenantSupportBodySchema>;

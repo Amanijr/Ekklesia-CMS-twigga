@@ -58,7 +58,7 @@ type CreateFieldKey =
   | 'adminPhone'
   | 'adminPin';
 
-type EnterFieldKey = 'church' | 'reason';
+type EnterFieldKey = 'church' | 'reason' | 'caseId' | 'pin';
 
 function mapApiFieldsToCreate(
   apiFields: Record<string, string>,
@@ -82,10 +82,12 @@ export function ChurchesClient() {
   const [items, setItems] = useState<Church[]>([]);
   const [selected, setSelected] = useState('');
   const [reason, setReason] = useState('');
+  const [caseId, setCaseId] = useState('');
   const [accessLevel, setAccessLevel] = useState<'read' | 'interactive'>(
     'read',
   );
   const [expiresInMinutes, setExpiresInMinutes] = useState(60);
+  const [enterPin, setEnterPin] = useState('');
   const [loadError, setLoadError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [entering, setEntering] = useState(false);
@@ -175,6 +177,16 @@ export function ChurchesClient() {
       next.reason =
         'Write a short note (at least 8 characters) explaining why you need access.';
     }
+    if (
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        caseId.trim(),
+      )
+    ) {
+      next.caseId = 'Enter the support case ID for this church.';
+    }
+    if (accessLevel === 'interactive' && !/^\d{4,8}$/.test(enterPin)) {
+      next.pin = 'Confirm with your operator PIN for interactive access.';
+    }
     setEnterFieldErrors(next);
     return Object.keys(next).length === 0;
   }
@@ -259,8 +271,10 @@ export function ChurchesClient() {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           reason: reason.trim(),
+          caseId: caseId.trim(),
           accessLevel,
           expiresInMinutes,
+          ...(accessLevel === 'interactive' ? { pin: enterPin } : {}),
         }),
       });
       setSuccessMessage(
@@ -273,6 +287,7 @@ export function ChurchesClient() {
       setSuccessOpen(true);
       setReason('');
       setAccessLevel('read');
+      setEnterPin('');
       setExpiresInMinutes(60);
       setEnterFieldErrors({});
     } catch (err: unknown) {
@@ -584,6 +599,27 @@ export function ChurchesClient() {
             ) : null}
           </div>
           <div>
+            <label className="platform-muted" htmlFor="enterCaseId">
+              Support case ID
+            </label>
+            <input
+              id="enterCaseId"
+              className={`platform-input${enterFieldErrors.caseId ? ' is-invalid' : ''}`}
+              value={caseId}
+              onChange={(e) => {
+                setCaseId(e.target.value);
+                setEnterFieldErrors((f) => ({ ...f, caseId: undefined }));
+              }}
+              placeholder="Open support case for this church"
+              required
+            />
+            {enterFieldErrors.caseId ? (
+              <span className="platform-field-error">
+                {enterFieldErrors.caseId}
+              </span>
+            ) : null}
+          </div>
+          <div>
             <label className="platform-muted" htmlFor="reason">
               Reason (min 8 characters)
             </label>
@@ -619,6 +655,28 @@ export function ChurchesClient() {
               <option value="interactive">interactive</option>
             </select>
           </div>
+          {accessLevel === 'interactive' ? (
+            <div>
+              <label className="platform-muted" htmlFor="enterPin">
+                Operator PIN
+              </label>
+              <input
+                id="enterPin"
+                type="password"
+                inputMode="numeric"
+                autoComplete="off"
+                className={`platform-input${enterFieldErrors.pin ? ' is-invalid' : ''}`}
+                value={enterPin}
+                onChange={(e) => {
+                  setEnterPin(e.target.value);
+                  setEnterFieldErrors((f) => ({ ...f, pin: undefined }));
+                }}
+              />
+              {enterFieldErrors.pin ? (
+                <span className="platform-field-error">{enterFieldErrors.pin}</span>
+              ) : null}
+            </div>
+          ) : null}
           <div>
             <label className="platform-muted" htmlFor="expiresInMinutes">
               Expires in (minutes)

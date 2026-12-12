@@ -196,6 +196,13 @@ export async function createRoleAssignment(
 
   await assertAssignerMayGrantRole(ctx, role.id);
 
+  if (role.code !== 'member') {
+    const { ensureChurchAdminHasMembership } = await import(
+      './ensure-admin-membership'
+    );
+    await ensureChurchAdminHasMembership(ctx, body.userAccountId, role.code);
+  }
+
   const id = await withTenantTx(ctx.churchId, async (tx) => {
     const assignmentId = await repo.insertRoleAssignment(tx, ctx, body);
     await writeAudit(tx, ctx, {
