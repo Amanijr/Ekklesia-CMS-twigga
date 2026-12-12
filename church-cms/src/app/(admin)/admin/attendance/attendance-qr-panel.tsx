@@ -194,46 +194,48 @@ export function AttendanceQrPanel({
       ) : null}
 
       {dataUrl && checkInUrl ? (
-        <div className="flex flex-col items-center gap-3 rounded-md border border-border bg-surface-muted/40 p-4 sm:flex-row sm:items-start">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={dataUrl}
-            alt={ta('qrAlt')}
-            width={280}
-            height={280}
-            className="h-[180px] w-[180px] shrink-0 rounded-md bg-white p-2 shadow-sm sm:h-[200px] sm:w-[200px]"
-          />
-          <div className="flex min-w-0 flex-1 flex-col gap-3">
-            {expiresAt ? (
-              <p className="text-xs text-muted-foreground">
-                {ta('expiresAt', { when: formatDateTime(expiresAt) })}
-              </p>
-            ) : null}
-            <Field label={ta('checkInLink')} hint={ta('checkInLinkHint')}>
-              <Input readOnly value={checkInUrl} aria-label={ta('checkInLink')} />
-            </Field>
-            <div className="flex flex-wrap gap-2">
-              <Button size="sm" variant="primary" onClick={handleDownload}>
-                {ta('downloadQr')}
-              </Button>
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => {
-                  void handleCopy();
-                }}
-              >
-                {copied ? ta('copied') : ta('copyLink')}
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => {
-                  window.open(checkInUrl, '_blank', 'noopener,noreferrer');
-                }}
-              >
-                {ta('openCheckIn')}
-              </Button>
+        <div className="@container rounded-md border border-border bg-surface-muted/40 p-4">
+          <div className="flex flex-col items-center gap-4 @lg:flex-row @lg:items-start">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={dataUrl}
+              alt={ta('qrAlt')}
+              width={280}
+              height={280}
+              className="h-auto w-full max-w-[200px] shrink-0 rounded-md bg-white p-2 shadow-sm"
+            />
+            <div className="flex w-full min-w-0 flex-1 flex-col gap-3">
+              {expiresAt ? (
+                <p className="text-xs text-muted-foreground">
+                  {ta('expiresAt', { when: formatDateTime(expiresAt) })}
+                </p>
+              ) : null}
+              <Field label={ta('checkInLink')} hint={ta('checkInLinkHint')}>
+                <Input readOnly value={checkInUrl} aria-label={ta('checkInLink')} />
+              </Field>
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" variant="primary" onClick={handleDownload}>
+                  {ta('downloadQr')}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => {
+                    void handleCopy();
+                  }}
+                >
+                  {copied ? ta('copied') : ta('copyLink')}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    window.open(checkInUrl, '_blank', 'noopener,noreferrer');
+                  }}
+                >
+                  {ta('openCheckIn')}
+                </Button>
+              </div>
             </div>
           </div>
         </div>
