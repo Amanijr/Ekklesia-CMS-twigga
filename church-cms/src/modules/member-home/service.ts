@@ -62,8 +62,10 @@ export async function getMemberHomeDashboard(ctx: Ctx) {
 
   const db = getDb();
 
-  const churchRow = await churchRepo.getChurchById(db, ctx.churchId);
-  const settingsRow = await churchRepo.getChurchSettings(db, ctx);
+  const [churchRow, settingsRow] = await Promise.all([
+    churchRepo.getChurchById(db, ctx.churchId),
+    churchRepo.getChurchSettings(db, ctx),
+  ]);
   const rawSettings =
     (settingsRow?.settings as Record<string, unknown> | undefined) ?? {};
   const config = resolveChurchSettings(rawSettings);
@@ -96,6 +98,16 @@ export async function getMemberHomeDashboard(ctx: Ctx) {
       }
     : null;
 
+  const [profileResult, membershipResult, affiliationsResult, eventsResult, feedResult, unreadResult] =
+    await Promise.allSettled([
+      getMyProfile(ctx),
+      getMyMembership(ctx),
+      listMyAffiliations(ctx),
+      listEvents(ctx, { from: todayIso(), limit: 30 }),
+      listMemberFeed(ctx, { limit: 4 }),
+      countMyUnreadAnnouncements(ctx),
+    ]);
+
   let member: {
     personId: string;
     displayName: string;
@@ -104,7 +116,8 @@ export async function getMemberHomeDashboard(ctx: Ctx) {
     photoUrl: string | null;
   } | null = null;
   try {
-    const person = await getMyProfile(ctx);
+    if (profileResult.status !== 'fulfilled') throw profileResult.reason;
+    const person = profileResult.value;
     const photoMediaId = person.photoMediaId ?? null;
     member = {
       personId: person.id,
@@ -123,7 +136,8 @@ export async function getMemberHomeDashboard(ctx: Ctx) {
     effectiveFrom: string;
   } | null = null;
   try {
-    const m = await getMyMembership(ctx);
+    if (membershipResult.status !== 'fulfilled') throw membershipResult.reason;
+    const m = membershipResult.value;
     membership = {
       status: m.status,
       membershipType: m.membershipType,
@@ -139,7 +153,8 @@ export async function getMemberHomeDashboard(ctx: Ctx) {
     roleInUnit: string | null;
   }> = [];
   try {
-    const listed = await listMyAffiliations(ctx);
+    if (affiliationsResult.status !== 'fulfilled') throw affiliationsResult.reason;
+    const listed = affiliationsResult.value;
     affiliations = listed.data.map((a) => ({
       organisationalUnitId: a.organisationalUnitId,
       name: a.name,
@@ -152,7 +167,8 @@ export async function getMemberHomeDashboard(ctx: Ctx) {
   let nextService: (NextServiceCandidate & { venueLabel: string | null }) | null =
     null;
   try {
-    const events = await listEvents(ctx, { from: todayIso(), limit: 30 });
+    if (eventsResult.status !== 'fulfilled') throw eventsResult.reason;
+    const events = eventsResult.value;
     const candidates: NextServiceCandidate[] = events.data.map((e) => ({
       id: e.id,
       title: e.title,
@@ -189,7 +205,8 @@ export async function getMemberHomeDashboard(ctx: Ctx) {
   };
   try {
     // Short first page — Home lazy-loads the rest via /api/v1/member/feed.
-    feed = await listMemberFeed(ctx, { limit: 4 });
+    if (feedResult.status !== 'fulfilled') throw feedResult.reason;
+    feed = feedResult.value;
   } catch {
     feed = { items: [], nextCursor: null };
   }
@@ -207,7 +224,8 @@ export async function getMemberHomeDashboard(ctx: Ctx) {
 
   let unreadNotificationCount = 0;
   try {
-    unreadNotificationCount = await countMyUnreadAnnouncements(ctx);
+    if (unreadResult.status !== 'fulfilled') throw unreadResult.reason;
+    unreadNotificationCount = unreadResult.value;
   } catch {
     unreadNotificationCount = 0;
   }
