@@ -202,20 +202,29 @@ export async function insertMembershipTwigga(
   return id;
 }
 
-export async function getMembershipForPersonTwigga(
-  ctx: Ctx,
-  personId: string,
-) {
-  const rows = await twiggaQueryDocuments(membershipsPath(ctx.churchId), {
-    filters: [{ fieldPath: 'personId', op: '==', value: personId }],
-    limit: 10,
-  });
-  const match = rows
-    .map((r) => {
-      assertTenantDoc(ctx, r.fields);
-      return toMembershipDoc(r.fields);
-    })
-    .find((d) => !d.deletedAt);
+async function membershipsForPerson(ctx: Ctx, personId: string) {
+  const matches: MembershipDoc[] = [];
+  let cursor: string | undefined;
+  do {
+    const rows = await twiggaQueryDocuments(membershipsPath(ctx.churchId), {
+      filters: [{ fieldPath: 'personId', op: '==', value: personId }],
+      limit: 100,
+      startAfterDocId: cursor,
+    });
+    for (const row of rows) {
+      assertTenantDoc(ctx, row.fields);
+      const membership = toMembershipDoc(row.fields);
+      if (!membership.deletedAt && membership.personId === personId) matches.push(membership);
+    }
+    const next = rows.at(-1)?.id;
+    if (rows.length < 100 || !next || next === cursor) break;
+    cursor = next;
+  } while (cursor);
+  return matches;
+}
+
+export async function getMembershipForPersonTwigga(ctx: Ctx, personId: string) {
+  const match = (await membershipsForPerson(ctx, personId))[0];
   return match ? membershipRowFromDoc(match) : null;
 }
 
@@ -224,11 +233,7 @@ export async function countMembershipsForPersonTwigga(
   ctx: Ctx,
   personId: string,
 ): Promise<number> {
-  const rows = await twiggaQueryDocuments(membershipsPath(ctx.churchId), {
-    filters: [{ fieldPath: 'personId', op: '==', value: personId }],
-    limit: 10,
-  });
-  return rows.filter((r) => !r.fields.deletedAt).length;
+  return (await membershipsForPerson(ctx, personId)).length;
 }
 
 export async function createVisitorMembershipTwigga(
