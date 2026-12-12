@@ -1,8 +1,18 @@
 'use client';
 
-import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useLoadEffect } from '@/app/_ekklesia/session';
 import { Button } from '@/app/_ekklesia/ui';
+import {
+  FINDING_SEVERITIES,
+  FINDING_STATUSES,
+} from '@/modules/platform-ops/constants';
+import {
+  buildSecurityFindingsListQuery,
+  parseFindingFilterParam,
+  sanitizeFindingSearchParams,
+} from '@/modules/platform-ops/security-findings-query';
 import { ConsoleHeader } from '../console-header';
 import { humanizePlatformError, platformApi } from '../platform-api';
 import { useConsoleTab } from '../use-console-tab';
@@ -41,7 +51,20 @@ type OperatorOption = { id: string; email: string | null; status: string };
 const SECURITY_TABS = ['findings', 'reviews', 'breakglass'] as const;
 
 export function SecurityClient() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
   const [tab] = useConsoleTab(SECURITY_TABS, 'findings');
+
+  const statusFilter = useMemo(
+    () => parseFindingFilterParam('status', searchParams.get('status')),
+    [searchParams],
+  );
+  const severityFilter = useMemo(
+    () => parseFindingFilterParam('severity', searchParams.get('severity')),
+    [searchParams],
+  );
+
   const [items, setItems] = useState<Finding[]>([]);
   const [reviews, setReviews] = useState<AccessReview[]>([]);
   const [grants, setGrants] = useState<BreakGlass[]>([]);
@@ -56,12 +79,47 @@ export function SecurityClient() {
   const [bgPerm, setBgPerm] = useState('platform:impersonate_tenant');
   const [bgPin, setBgPin] = useState('');
 
+  useEffect(() => {
+    const statusRaw = searchParams.get('status');
+    const severityRaw = searchParams.get('severity');
+    const statusBad =
+      statusRaw !== null && parseFindingFilterParam('status', statusRaw) === undefined;
+    const severityBad =
+      severityRaw !== null &&
+      parseFindingFilterParam('severity', severityRaw) === undefined;
+    if (!statusBad && !severityBad) return;
+    const next = sanitizeFindingSearchParams(
+      new URLSearchParams(searchParams.toString()),
+    );
+    const qs = next.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname);
+  }, [pathname, router, searchParams]);
+
+  const setFindingFilter = useCallback(
+    (key: 'status' | 'severity', value: string) => {
+      const params = new URLSearchParams(searchParams.toString());
+      if (value) {
+        params.set(key, value);
+      } else {
+        params.delete(key);
+      }
+      const qs = params.toString();
+      router.replace(qs ? `${pathname}?${qs}` : pathname);
+    },
+    [pathname, router, searchParams],
+  );
+
   const loadFindings = useCallback(async () => {
+    const q = buildSecurityFindingsListQuery({
+      status: statusFilter,
+      severity: severityFilter,
+      limit: 100,
+    });
     const res = await platformApi<{ items: Finding[] }>(
-      '/api/v1/platform/security-findings?limit=100',
+      `/api/v1/platform/security-findings${q}`,
     );
     setItems(res.items);
-  }, []);
+  }, [severityFilter, statusFilter]);
 
   const loadReviews = useCallback(async () => {
     const res = await platformApi<{ items: AccessReview[] }>(
@@ -245,7 +303,37 @@ export function SecurityClient() {
 
       {tab === 'findings' ? (
         <>
-          <div className="platform-actions">
+          <div className="platform-actions flex flex-wrap items-end gap-3">
+            <label className="text-sm">
+              <span className="platform-muted">Status</span>
+              <select
+                className="platform-select mt-1 block"
+                value={statusFilter ?? ''}
+                onChange={(e) => setFindingFilter('status', e.target.value)}
+              >
+                <option value="">All</option>
+                {FINDING_STATUSES.map((status) => (
+                  <option key={status} value={status}>
+                    {status}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="text-sm">
+              <span className="platform-muted">Severity</span>
+              <select
+                className="platform-select mt-1 block"
+                value={severityFilter ?? ''}
+                onChange={(e) => setFindingFilter('severity', e.target.value)}
+              >
+                <option value="">All</option>
+                {FINDING_SEVERITIES.map((severity) => (
+                  <option key={severity} value={severity}>
+                    {severity}
+                  </option>
+                ))}
+              </select>
+            </label>
             <button
               type="button"
               className="platform-btn platform-btn-primary"

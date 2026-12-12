@@ -10,6 +10,7 @@ import {
   platformApi,
 } from '../platform-api';
 import { useConsoleTab } from '../use-console-tab';
+import { PLATFORM_PERMISSIONS } from '@/modules/platform-ops/platform-permissions';
 
 const ACCESS_TABS = ['operators', 'tenant', 'service', 'sessions'] as const;
 type Tab = (typeof ACCESS_TABS)[number];
@@ -75,6 +76,7 @@ export function AccessClient() {
   const [operators, setOperators] = useState<Operator[]>([]);
   const [summary, setSummary] = useState<AccessSummary | null>(null);
   const [operatorEmail, setOperatorEmail] = useState('');
+  const [operatorPermissions, setOperatorPermissions] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -189,9 +191,13 @@ export function AccessClient() {
       await platformApi('/api/v1/platform/operators', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ email: operatorEmail.trim() }),
+        body: JSON.stringify({
+          email: operatorEmail.trim(),
+          permissions: operatorPermissions,
+        }),
       });
       setOperatorEmail('');
+      setOperatorPermissions([]);
       await refreshOperators();
     } catch (err: unknown) {
       setError(humanizePlatformError(err));
@@ -380,6 +386,37 @@ export function AccessClient() {
                 required
                 placeholder="admin@example.com"
               />
+              <p className="platform-muted" style={{ marginTop: '0.75rem' }}>
+                Permissions are explicit. Nothing is selected by default, including
+                administrator access. An empty selection creates an operator with no
+                platform permissions.
+              </p>
+              <div
+                style={{
+                  display: 'grid',
+                  gap: '0.35rem',
+                  marginTop: '0.5rem',
+                  maxHeight: '12rem',
+                  overflow: 'auto',
+                }}
+              >
+                {PLATFORM_PERMISSIONS.map((code) => (
+                  <label key={code} className="platform-muted">
+                    <input
+                      type="checkbox"
+                      checked={operatorPermissions.includes(code)}
+                      onChange={(event) => {
+                        setOperatorPermissions((current) =>
+                          event.target.checked
+                            ? [...current, code]
+                            : current.filter((item) => item !== code),
+                        );
+                      }}
+                    />{' '}
+                    {code}
+                  </label>
+                ))}
+              </div>
             </div>
           </form>
 

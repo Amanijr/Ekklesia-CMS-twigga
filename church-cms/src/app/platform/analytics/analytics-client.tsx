@@ -19,7 +19,38 @@ import {
   TR,
   buttonClassName,
 } from '@/app/_ekklesia/ui';
+import { FINDING_SEVERITIES } from '@/modules/platform-ops/constants';
+import { REGISTRATION_STATUSES } from '@/modules/platform-ops/registration-constants';
+import { analyticsAuthFailuresAuditHref } from '@/modules/platform-ops/platform-audit-query';
+import { activeSupportSessionsHref } from '@/modules/platform-ops/support-sessions-query';
+import { monitoringFailedMessageJobsHref } from '@/modules/platform-ops/monitoring-jobs-query';
+import { SUPPORT_CASE_STATUSES } from '@/modules/platform-ops/support-cases-query';
 import { humanizePlatformError, platformApi } from '../platform-api';
+
+function registrationApplicationQueueHref(status: string): string | undefined {
+  if (!(REGISTRATION_STATUSES as readonly string[]).includes(status)) {
+    return undefined;
+  }
+  return `/platform/churches/applications?status=${encodeURIComponent(status)}`;
+}
+
+function openFindingSeverityHref(severity: string): string | undefined {
+  if (!(FINDING_SEVERITIES as readonly string[]).includes(severity)) {
+    return undefined;
+  }
+  const params = new URLSearchParams({
+    status: 'open',
+    severity,
+  });
+  return `/platform/security?${params.toString()}`;
+}
+
+function supportCaseStatusHref(status: string): string | undefined {
+  if (!(SUPPORT_CASE_STATUSES as readonly string[]).includes(status)) {
+    return undefined;
+  }
+  return `/platform/support?status=${encodeURIComponent(status)}`;
+}
 
 type Analytics = {
   days: number;
@@ -54,9 +85,11 @@ type Analytics = {
 function StatusTable({
   title,
   data,
+  getRowHref,
 }: {
   title: string;
   data: Record<string, number>;
+  getRowHref?: (status: string) => string | undefined;
 }) {
   const entries = Object.entries(data);
   return (
@@ -72,18 +105,36 @@ function StatusTable({
         <TableWrap>
           <Table>
             <THead>
-              <TR>
+              <TR noHover>
                 <TH>Status</TH>
                 <TH>Count</TH>
               </TR>
             </THead>
             <TBody>
-              {entries.map(([status, n]) => (
-                <TR key={status}>
-                  <TD>{status}</TD>
-                  <TD className="tabular-nums">{n}</TD>
-                </TR>
-              ))}
+              {entries.map(([status, n]) => {
+                const href = getRowHref?.(status);
+                if (href) {
+                  return (
+                    <TR key={status} noHover>
+                      <TD colSpan={2} className="p-0">
+                        <Link
+                          href={href}
+                          className="flex items-center justify-between gap-3 px-4 py-3 text-sm transition-colors hover:bg-surface-muted/60 focus-ring motion-reduce:transition-none"
+                        >
+                          <span>{status}</span>
+                          <span className="tabular-nums font-medium">{n}</span>
+                        </Link>
+                      </TD>
+                    </TR>
+                  );
+                }
+                return (
+                  <TR key={status}>
+                    <TD>{status}</TD>
+                    <TD className="tabular-nums">{n}</TD>
+                  </TR>
+                );
+              })}
             </TBody>
           </Table>
         </TableWrap>
@@ -209,6 +260,7 @@ export function AnalyticsClient() {
                 value={data.adoption.messagesSent7d}
                 icon="chat"
                 tone="gold"
+                href="/platform/messaging/delivery"
               />
               <Metric
                 label="Apps in window"
@@ -221,12 +273,15 @@ export function AnalyticsClient() {
                 value={data.security.authFailures7d}
                 icon="shield"
                 tone="peach"
+                href={analyticsAuthFailuresAuditHref()}
+                hint="Platform audit (7d). Card total includes tenant auth events — use Audit → Tenant for church-plane failures."
               />
               <Metric
                 label="Active support sessions"
                 value={data.operations.activeSupportSessions}
                 icon="chat"
                 tone="lavender"
+                href={activeSupportSessionsHref()}
               />
             </>
           )}
@@ -240,6 +295,7 @@ export function AnalyticsClient() {
             <StatusTable
               title="Registration applications"
               data={data.registrationFunnel.applicationsByStatus}
+              getRowHref={registrationApplicationQueueHref}
             />
             <StatusTable
               title="Provisioning"
@@ -248,10 +304,12 @@ export function AnalyticsClient() {
             <StatusTable
               title="Open findings by severity"
               data={data.security.openFindingsBySeverity}
+              getRowHref={openFindingSeverityHref}
             />
             <StatusTable
               title="Support cases"
               data={data.operations.supportCasesByStatus}
+              getRowHref={supportCaseStatusHref}
             />
           </div>
 
@@ -270,11 +328,16 @@ export function AnalyticsClient() {
                     {data.security.roleAssignAuditsInWindow}
                   </span>
                 </li>
-                <li className="flex items-center justify-between gap-3 py-3 text-sm">
-                  <span>Failed message jobs (7d)</span>
-                  <span className="font-semibold tabular-nums">
-                    {data.operations.failedMessageJobs7d}
-                  </span>
+                <li className="py-0 text-sm">
+                  <Link
+                    href={monitoringFailedMessageJobsHref()}
+                    className="flex items-center justify-between gap-3 px-5 py-3 transition-colors hover:bg-surface-muted/60 focus-ring motion-reduce:transition-none -mx-5"
+                  >
+                    <span>Failed message jobs (7d)</span>
+                    <span className="font-semibold tabular-nums">
+                      {data.operations.failedMessageJobs7d}
+                    </span>
+                  </Link>
                 </li>
               </ul>
             </Panel>

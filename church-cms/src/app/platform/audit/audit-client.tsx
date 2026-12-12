@@ -1,9 +1,15 @@
 'use client';
 
 import Link from 'next/link';
-import { FormEvent, useCallback, useEffect, useState } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useLoadEffect } from '@/app/_ekklesia/session';
+import {
+  buildPlatformAuditEventsQuery,
+  parseAuditDatetimeParam,
+  parseAuditOutcomeParam,
+  sanitizePlatformAuditSearchParams,
+} from '@/modules/platform-ops/platform-audit-query';
 import {
   Badge,
   Button,
@@ -41,9 +47,19 @@ type AuditRow = {
 };
 
 export function AuditClient() {
+  const router = useRouter();
+  const pathname = usePathname();
   const searchParams = useSearchParams();
   const scopeParam = searchParams.get('scope');
   const scope: Scope = scopeParam === 'tenant' ? 'tenant' : 'platform';
+
+  const showAuthFailureScopeNote = useMemo(() => {
+    if (scope !== 'platform') return false;
+    return (
+      parseAuditOutcomeParam(searchParams.get('outcome')) === 'failure' &&
+      parseAuditDatetimeParam(searchParams.get('from')) !== undefined
+    );
+  }, [scope, searchParams]);
 
   const [items, setItems] = useState<AuditRow[]>([]);
   const [entityTypes, setEntityTypes] = useState<string[]>([]);
@@ -82,23 +98,43 @@ export function AuditClient() {
       setBusy(true);
       setError(null);
       try {
-        const qs = new URLSearchParams({
-          limit: '100',
-          scope: overrides?.scope ?? scope,
-        });
         const query = overrides?.q ?? q;
-        if (query.trim()) qs.set('q', query.trim());
-        if (action.trim()) qs.set('action', action.trim());
-        if (entityType.trim()) qs.set('entityType', entityType.trim());
-        if (churchId) qs.set('churchId', churchId);
-        if (outcome) qs.set('outcome', outcome);
-        if (from) qs.set('from', new Date(`${from}T00:00:00.000Z`).toISOString());
-        if (to) qs.set('to', new Date(`${to}T23:59:59.999Z`).toISOString());
+        const searchScope = overrides?.scope ?? scope;
+
+        let apiFrom: string | undefined;
+        let apiTo: string | undefined;
+        if (from.trim()) {
+          apiFrom = new Date(`${from.trim()}T00:00:00.000Z`).toISOString();
+        } else {
+          apiFrom = parseAuditDatetimeParam(searchParams.get('from'));
+        }
+        if (to.trim()) {
+          apiTo = new Date(`${to.trim()}T23:59:59.999Z`).toISOString();
+        } else {
+          apiTo = parseAuditDatetimeParam(searchParams.get('to'));
+        }
+
+        const effectiveOutcome =
+          outcome.trim() ||
+          parseAuditOutcomeParam(searchParams.get('outcome')) ||
+          undefined;
+
+        const qs = buildPlatformAuditEventsQuery({
+          scope: searchScope,
+          limit: 100,
+          outcome: effectiveOutcome,
+          from: apiFrom,
+          to: apiTo,
+          q: query,
+          action,
+          entityType,
+          churchId: churchId || undefined,
+        });
         const res = await platformApi<{
           items: AuditRow[];
           entityTypes: string[];
           churches: Array<{ id: string; name: string }>;
-        }>(`/api/v1/platform/audit-events?${qs.toString()}`);
+        }>(`/api/v1/platform/audit-events?${qs}`);
         setItems(res.items);
         setEntityTypes(res.entityTypes);
         setChurches(res.churches);
@@ -109,15 +145,33 @@ export function AuditClient() {
         setBusy(false);
       }
     },
-    [action, churchId, entityType, from, outcome, q, scope, to],
+    [action, churchId, entityType, from, outcome, q, scope, searchParams, to],
   );
 
   useEffect(() => {
+    const raw = searchParams.toString();
+    const sanitized = sanitizePlatformAuditSearchParams(
+      new URLSearchParams(raw),
+    );
+    const clean = sanitized.toString();
+    if (clean !== raw) {
+      router.replace(clean ? `${pathname}?${clean}` : pathname);
+      return;
+    }
+
     const initialQ = searchParams.get('q');
-    if (initialQ) setQ(initialQ);
+    if (initialQ !== null) setQ(initialQ);
+
+    const initialOutcome = searchParams.get('outcome');
+    if (initialOutcome === null) {
+      // leave outcome unchanged
+    } else {
+      setOutcome(parseAuditOutcomeParam(initialOutcome) ?? '');
+    }
+
     void runSearch({ q: initialQ ?? undefined, scope });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- hydrate when scope/URL changes
-  }, [scope, searchParams]);
+  }, [pathname, router, scope, searchParams]);
 
   async function onSearch(e: FormEvent) {
     e.preventDefault();
@@ -187,6 +241,17 @@ export function AuditClient() {
         title="Audit"
         description="Activity trail for platform operators and church-plane tenant users. Open a row to drill into sanitized metadata and related events."
       />
+
+      {showAuthFailureScopeNote ? (
+        <p className="rounded-2xl border border-[color:var(--peach-soft)] bg-[color:var(--peach-soft)] px-4 py-3 text-sm text-[color:var(--peach-ink)]">
+          Showing <strong>platform</strong> audit events with outcome{' '}
+          <strong>failure</strong> in the rolling window from the URL. The
+          analytics Auth fails (7d) card also counts{' '}
+          <strong>tenant</strong> church-plane auth failures — switch to the
+          Tenant tab and search for <strong>auth</strong> to review those
+          separately. This list is not limited to <code>auth.*</code> actions.
+        </p>
+      ) : null}
 
       <Panel title="Filters">
         <form

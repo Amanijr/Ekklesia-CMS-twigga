@@ -2,9 +2,21 @@
 
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
-import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useLoadEffect } from '@/app/_ekklesia/session';
 import { Button } from '@/app/_ekklesia/ui';
+import {
+  SUPPORT_CASE_STATUSES,
+  buildSupportCasesListQuery,
+  parseSupportCaseStatusParam,
+} from '@/modules/platform-ops/support-cases-query';
+import {
+  SUPPORT_SESSION_STATUSES,
+  buildSupportSessionsListQuery,
+  parseSupportSessionStatusParam,
+  sanitizeSupportWorkspaceSearchParams,
+} from '@/modules/platform-ops/support-sessions-query';
 import { ConsoleHeader } from '../console-header';
 import { humanizePlatformError, platformApi } from '../platform-api';
 import { useConsoleTab } from '../use-console-tab';
@@ -37,7 +49,21 @@ const SUPPORT_TABS = ['cases', 'sessions'] as const;
 
 export function SupportClient() {
   const t = useTranslations('PlatformContentInspection');
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
   const [tab] = useConsoleTab(SUPPORT_TABS, 'cases');
+
+  const caseStatusFilter = useMemo(() => {
+    if (tab === 'sessions') return undefined;
+    return parseSupportCaseStatusParam(searchParams.get('status'));
+  }, [searchParams, tab]);
+
+  const sessionStatusFilter = useMemo(() => {
+    if (tab !== 'sessions') return undefined;
+    return parseSupportSessionStatusParam(searchParams.get('status'));
+  }, [searchParams, tab]);
+
   const [cases, setCases] = useState<SupportCase[]>([]);
   const [sessions, setSessions] = useState<SupportSession[]>([]);
   const [churches, setChurches] = useState<Church[]>([]);
@@ -53,20 +79,67 @@ export function SupportClient() {
   const [sessionCaseId, setSessionCaseId] = useState('');
   const [purpose, setPurpose] = useState('');
   const [accessLevel, setAccessLevel] = useState<'read' | 'interactive'>('read');
+  const [sessionPin, setSessionPin] = useState('');
+
+  useEffect(() => {
+    const raw = searchParams.toString();
+    const next = sanitizeSupportWorkspaceSearchParams(
+      new URLSearchParams(raw),
+    );
+    const clean = next.toString();
+    if (clean === raw) return;
+    router.replace(clean ? `${pathname}?${clean}` : pathname);
+  }, [pathname, router, searchParams]);
+
+  const setCaseStatusFilter = useCallback(
+    (value: string) => {
+      const params = new URLSearchParams(searchParams.toString());
+      if (value) {
+        params.set('status', value);
+      } else {
+        params.delete('status');
+      }
+      const qs = params.toString();
+      router.replace(qs ? `${pathname}?${qs}` : pathname);
+    },
+    [pathname, router, searchParams],
+  );
 
   const refreshCases = useCallback(async () => {
+    const q = buildSupportCasesListQuery({
+      status: caseStatusFilter,
+      limit: 50,
+    });
     const res = await platformApi<{ items: SupportCase[] }>(
-      '/api/v1/platform/support/cases',
+      `/api/v1/platform/support/cases${q}`,
     );
     setCases(res.items);
-  }, []);
+  }, [caseStatusFilter]);
+
+  const setSessionStatusFilter = useCallback(
+    (value: string) => {
+      const params = new URLSearchParams(searchParams.toString());
+      if (value) {
+        params.set('status', value);
+      } else {
+        params.delete('status');
+      }
+      const qs = params.toString();
+      router.replace(qs ? `${pathname}?${qs}` : pathname);
+    },
+    [pathname, router, searchParams],
+  );
 
   const refreshSessions = useCallback(async () => {
+    const q = buildSupportSessionsListQuery({
+      status: sessionStatusFilter,
+      limit: 50,
+    });
     const res = await platformApi<{ items: SupportSession[] }>(
-      '/api/v1/platform/support/sessions',
+      `/api/v1/platform/support/sessions${q}`,
     );
     setSessions(res.items);
-  }, []);
+  }, [sessionStatusFilter]);
 
   const refreshChurches = useCallback(async () => {
     const res = await platformApi<{ items: Church[] }>(
@@ -148,11 +221,13 @@ export function SupportClient() {
           churchId: sessionChurchId,
           purpose: purpose.trim(),
           accessLevel,
-          caseId: sessionCaseId || undefined,
+          caseId: sessionCaseId,
           expiresInMinutes: 60,
+          ...(accessLevel === 'interactive' ? { pin: sessionPin } : {}),
         }),
       });
       setPurpose('');
+      setSessionPin('');
       await refreshSessions();
     } catch (err: unknown) {
       setError(humanizePlatformError(err));
@@ -247,8 +322,23 @@ export function SupportClient() {
           </form>
 
           <section className="platform-panel">
-            <div className="platform-panel-head">
+            <div className="platform-panel-head flex flex-wrap items-end justify-between gap-3">
               <h2>Cases</h2>
+              <label className="text-sm">
+                <span className="platform-muted">Status</span>
+                <select
+                  className="platform-select mt-1 block"
+                value={caseStatusFilter ?? ''}
+                onChange={(e) => setCaseStatusFilter(e.target.value)}
+                >
+                  <option value="">All</option>
+                  {SUPPORT_CASE_STATUSES.map((status) => (
+                    <option key={status} value={status}>
+                      {status}
+                    </option>
+                  ))}
+                </select>
+              </label>
             </div>
             <table className="platform-table">
               <thead>
@@ -346,8 +436,9 @@ export function SupportClient() {
                 className="platform-input w-full"
                 value={sessionCaseId}
                 onChange={(e) => setSessionCaseId(e.target.value)}
+                required
               >
-                <option value="">No case link</option>
+                <option value="">Select support case</option>
                 {cases.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.caseNumber} — {c.title}
@@ -373,12 +464,39 @@ export function SupportClient() {
                 <option value="read">read (default)</option>
                 <option value="interactive">interactive (exceptional)</option>
               </select>
+              {accessLevel === 'interactive' ? (
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  className="platform-input w-full"
+                  placeholder="Operator PIN"
+                  value={sessionPin}
+                  onChange={(e) => setSessionPin(e.target.value)}
+                  required
+                />
+              ) : null}
             </div>
           </form>
 
           <section className="platform-panel">
-            <div className="platform-panel-head">
+            <div className="platform-panel-head flex flex-wrap items-end justify-between gap-3">
               <h2>Sessions</h2>
+              <label className="text-sm">
+                <span className="platform-muted">Status</span>
+                <select
+                  className="platform-select mt-1 block"
+                  value={sessionStatusFilter ?? ''}
+                  onChange={(e) => setSessionStatusFilter(e.target.value)}
+                >
+                  <option value="">All</option>
+                  {SUPPORT_SESSION_STATUSES.map((status) => (
+                    <option key={status} value={status}>
+                      {status}
+                    </option>
+                  ))}
+                </select>
+              </label>
             </div>
             <table className="platform-table">
               <thead>

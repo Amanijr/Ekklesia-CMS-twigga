@@ -1,10 +1,16 @@
 'use client';
 
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
-import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useLoadEffect } from '@/app/_ekklesia/session';
 import { Button, Metric } from '@/app/_ekklesia/ui';
+import {
+  MONITORING_JOB_STATUSES,
+  buildMonitoringJobsListQuery,
+  parseMonitoringJobStatusParam,
+  sanitizeMonitoringJobSearchParams,
+} from '@/modules/platform-ops/monitoring-jobs-query';
 import { ConsoleHeader } from '../console-header';
 import { humanizePlatformError, platformApi } from '../platform-api';
 import { useConsoleTab } from '../use-console-tab';
@@ -79,11 +85,18 @@ type CorrelateResult = {
 const MONITORING_TABS = ['overview', 'jobs', 'correlate', 'logs'] as const;
 
 export function MonitoringClient() {
+  const router = useRouter();
+  const pathname = usePathname();
   const searchParams = useSearchParams();
   const [tab] = useConsoleTab(MONITORING_TABS, 'overview');
+
+  const jobStatus = useMemo(
+    () => parseMonitoringJobStatusParam(searchParams.get('status')) ?? '',
+    [searchParams],
+  );
+
   const [overview, setOverview] = useState<Overview | null>(null);
   const [jobs, setJobs] = useState<JobRow[]>([]);
-  const [jobStatus, setJobStatus] = useState('');
   const linkedRequestId = searchParams.get('requestId')?.slice(0, 200) ?? '';
   const [requestId, setRequestId] = useState(linkedRequestId);
   const [correlate, setCorrelate] = useState<CorrelateResult | null>(null);
@@ -95,8 +108,37 @@ export function MonitoringClient() {
     setOverview(res);
   }, []);
 
+  useEffect(() => {
+    const raw = searchParams.get('status');
+    if (raw === null || parseMonitoringJobStatusParam(raw) !== undefined) {
+      return;
+    }
+    const next = sanitizeMonitoringJobSearchParams(
+      new URLSearchParams(searchParams.toString()),
+    );
+    const qs = next.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname);
+  }, [pathname, router, searchParams]);
+
+  const setJobStatusFilter = useCallback(
+    (value: string) => {
+      const params = new URLSearchParams(searchParams.toString());
+      if (value) {
+        params.set('status', value);
+      } else {
+        params.delete('status');
+      }
+      const qs = params.toString();
+      router.replace(qs ? `${pathname}?${qs}` : pathname);
+    },
+    [pathname, router, searchParams],
+  );
+
   const refreshJobs = useCallback(async () => {
-    const q = jobStatus ? `?status=${encodeURIComponent(jobStatus)}` : '';
+    const q = buildMonitoringJobsListQuery({
+      status: jobStatus || undefined,
+      limit: 50,
+    });
     const res = await platformApi<{ items: JobRow[] }>(
       `/api/v1/platform/monitoring/jobs${q}`,
     );
@@ -293,14 +335,14 @@ export function MonitoringClient() {
               <select
                 className="platform-input mt-1 block"
                 value={jobStatus}
-                onChange={(e) => setJobStatus(e.target.value)}
+                onChange={(e) => setJobStatusFilter(e.target.value)}
               >
                 <option value="">All</option>
-                <option value="queued">queued</option>
-                <option value="sending">sending</option>
-                <option value="completed">completed</option>
-                <option value="failed">failed</option>
-                <option value="cancelled">cancelled</option>
+                {MONITORING_JOB_STATUSES.map((status) => (
+                  <option key={status} value={status}>
+                    {status}
+                  </option>
+                ))}
               </select>
             </label>
             <Button

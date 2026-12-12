@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Icon } from '@/app/_ekklesia/icons';
 import { useLoadEffect } from '@/app/_ekklesia/session';
 import {
@@ -18,6 +19,7 @@ import {
   TR,
   buttonClassName,
 } from '@/app/_ekklesia/ui';
+import { REGISTRATION_STATUSES } from '@/modules/platform-ops/registration-constants';
 import { humanizePlatformError, platformApi } from '../platform-api';
 
 type ApplicationRow = {
@@ -32,6 +34,12 @@ type ApplicationRow = {
   resultingChurchId: string | null;
 };
 
+function parseApplicationStatusParam(raw: string | null): string {
+  if (!raw) return '';
+  if ((REGISTRATION_STATUSES as readonly string[]).includes(raw)) return raw;
+  return '';
+}
+
 function statusTone(
   status: string,
 ): 'sage' | 'warning' | 'danger' | 'neutral' | 'sky' {
@@ -43,9 +51,42 @@ function statusTone(
 }
 
 export function ApplicationsClient() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+
+  const statusFilter = useMemo(
+    () => parseApplicationStatusParam(searchParams.get('status')),
+    [searchParams],
+  );
+
   const [items, setItems] = useState<ApplicationRow[]>([]);
-  const [statusFilter, setStatusFilter] = useState('email_verified');
   const [loadError, setLoadError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const raw = searchParams.get('status');
+    if (!raw) return;
+    if (parseApplicationStatusParam(raw) === '') {
+      const params = new URLSearchParams(searchParams.toString());
+      params.delete('status');
+      const qs = params.toString();
+      router.replace(qs ? `${pathname}?${qs}` : pathname);
+    }
+  }, [pathname, router, searchParams]);
+
+  const setStatusFilter = useCallback(
+    (next: string) => {
+      const params = new URLSearchParams(searchParams.toString());
+      if (next) {
+        params.set('status', next);
+      } else {
+        params.delete('status');
+      }
+      const qs = params.toString();
+      router.replace(qs ? `${pathname}?${qs}` : pathname);
+    },
+    [pathname, router, searchParams],
+  );
 
   const reload = useCallback(() => {
     const q = statusFilter
@@ -86,11 +127,11 @@ export function ApplicationsClient() {
             onChange={(e) => setStatusFilter(e.target.value)}
           >
             <option value="">All</option>
-            <option value="submitted">submitted</option>
-            <option value="email_verified">email_verified</option>
-            <option value="under_review">under_review</option>
-            <option value="approved">approved</option>
-            <option value="rejected">rejected</option>
+            {REGISTRATION_STATUSES.map((status) => (
+              <option key={status} value={status}>
+                {status}
+              </option>
+            ))}
           </select>
         </label>
         <Button type="button" variant="secondary" size="sm" onClick={reload}>

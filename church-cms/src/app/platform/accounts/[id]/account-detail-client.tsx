@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useState } from 'react';
+import type { FormEvent } from 'react';
 import { useLoadEffect } from '@/app/_ekklesia/session';
 import {
   Badge,
@@ -11,6 +12,7 @@ import {
   Input,
   PageHeader,
   Panel,
+  Select,
   Skeleton,
   Tab,
   TabList,
@@ -54,10 +56,22 @@ type AccountDetail = {
     expired: boolean;
   }>;
   challenges: Array<{
+    id: string;
     sessionRef: string;
     expiresAt: string | null;
     expired: boolean | null;
     deliveryTracked: boolean;
+    lastSentAt: string | null;
+    pendingMfa: boolean;
+    canResend: boolean;
+    resendBlockedSeconds: number;
+    canInvalidate: boolean;
+  }>;
+  mfaInterventions: Array<{
+    id: string;
+    action: string;
+    outcome: string;
+    createdAt: string;
   }>;
   audit: Array<{
     id: string;
@@ -73,6 +87,42 @@ type AccountDetail = {
     verifiedBy: string | null;
     reason: string | null;
   };
+};
+
+type ActivityTimelineItem = {
+  id: string;
+  occurredAt: string;
+  category: string;
+  description: string;
+  actor: { kind: string; label: string; userAccountId: string | null };
+  outcome: string;
+  source: string;
+  scope: string;
+  churchId: string | null;
+  churchName: string | null;
+  referenceId: string | null;
+  requestId: string | null;
+};
+
+type ActivityTimeline = {
+  items: ActivityTimelineItem[];
+  nextCursor: string | null;
+  churches: Array<{ id: string; name: string }>;
+  coverage: {
+    loginLogoutHistory: string;
+    loginLogoutNote: string;
+    tenantActivity: string;
+  };
+};
+
+const ACTIVITY_CATEGORY_LABELS: Record<string, string> = {
+  account_lifecycle: 'Account lifecycle',
+  authentication: 'Authentication',
+  mfa: 'MFA / OTP',
+  session: 'Sessions',
+  recovery: 'Recovery',
+  platform_admin: 'Platform admin',
+  tenant: 'Church (tenant)',
 };
 
 const ACTIONS = [
@@ -93,6 +143,21 @@ export function AccountDetailClient({ accountId }: { accountId: string }) {
   const [reason, setReason] = useState('');
   const [evidence, setEvidence] = useState('');
   const [confirm, setConfirm] = useState('');
+  const [operatorPin, setOperatorPin] = useState('');
+  const [activityItems, setActivityItems] = useState<ActivityTimelineItem[]>([]);
+  const [activityCursor, setActivityCursor] = useState<string | null>(null);
+  const [activityCoverage, setActivityCoverage] =
+    useState<ActivityTimeline['coverage'] | null>(null);
+  const [activityChurches, setActivityChurches] = useState<
+    ActivityTimeline['churches']
+  >([]);
+  const [activityCategory, setActivityCategory] = useState('');
+  const [activityChurchId, setActivityChurchId] = useState('');
+  const [activityFrom, setActivityFrom] = useState('');
+  const [activityTo, setActivityTo] = useState('');
+  const [activityLoading, setActivityLoading] = useState(false);
+  const [activityError, setActivityError] = useState<string | null>(null);
+  const [activityLoaded, setActivityLoaded] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -110,6 +175,114 @@ export function AccountDetailClient({ accountId }: { accountId: string }) {
   }, [accountId]);
 
   useLoadEffect(load);
+
+  const loadActivity = useCallback(
+    async (opts: { reset: boolean; cursor?: string | null }) => {
+      setActivityLoading(true);
+      setActivityError(null);
+      try {
+        const params = new URLSearchParams();
+        if (activityCategory) params.set('category', activityCategory);
+        if (activityChurchId) params.set('churchId', activityChurchId);
+        if (activityFrom) {
+          params.set(
+            'from',
+            new Date(activityFrom).toISOString(),
+          );
+        }
+        if (activityTo) {
+          params.set('to', new Date(activityTo).toISOString());
+        }
+        params.set('limit', '25');
+        if (!opts.reset && (opts.cursor ?? activityCursor)) {
+          params.set('cursor', opts.cursor ?? activityCursor ?? '');
+        }
+        const res = await platformApi<ActivityTimeline>(
+          `/api/v1/platform/accounts/directory/${accountId}/activity?${params}`,
+        );
+        setActivityCoverage(res.coverage);
+        setActivityChurches(res.churches);
+        setActivityCursor(res.nextCursor);
+        setActivityItems((prev) =>
+          opts.reset ? res.items : [...prev, ...res.items],
+        );
+        setActivityLoaded(true);
+      } catch (err: unknown) {
+        setActivityError(humanizePlatformError(err));
+      } finally {
+        setActivityLoading(false);
+      }
+    },
+    [
+      accountId,
+      activityCategory,
+      activityChurchId,
+      activityCursor,
+      activityFrom,
+      activityTo,
+    ],
+  );
+
+  function applyActivityFilters(event: FormEvent) {
+    event.preventDefault();
+    setActivityCursor(null);
+    void loadActivity({ reset: true, cursor: null });
+  }
+
+  async function runMfaAssist(
+    action: 'resend' | 'invalidate',
+    sessionId: string,
+  ) {
+    if (reason.trim().length < 8) {
+      setError('Add a reason of at least 8 characters.');
+      return;
+    }
+    if (!/^\d{4,8}$/.test(operatorPin)) {
+      setError('Enter your operator PIN (4–8 digits).');
+      return;
+    }
+    if (
+      action === 'invalidate' &&
+      !window.confirm(
+        'This ends the incomplete MFA sign-in for this session only. The user will need to sign in again with PIN and MFA. Continue?',
+      )
+    ) {
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await platformApi<{
+        delivered?: boolean;
+        deliveryError?: string | null;
+        invalidated?: boolean;
+      }>(`/api/v1/platform/accounts/directory/${accountId}/mfa/${action}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sessionId,
+          reason: reason.trim(),
+          pin: operatorPin,
+        }),
+      });
+      if (action === 'resend') {
+        setNotice(
+          res.delivered
+            ? 'A new verification code was requested through the normal delivery channels.'
+            : `Resend recorded but delivery failed${res.deliveryError ? `: ${res.deliveryError}` : '.'}`,
+        );
+      } else {
+        setNotice('The stuck MFA session was cleared.');
+      }
+      setOperatorPin('');
+      await load();
+    } catch (err: unknown) {
+      setError(humanizePlatformError(err));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function run(path: string, body: Record<string, string>, method = 'POST') {
     setBusy(true);
@@ -277,10 +450,12 @@ export function AccountDetailClient({ accountId }: { accountId: string }) {
               ) : (
                 <ul className="divide-y divide-border px-5">
                   {data.challenges.map((challenge) => (
-                    <li key={challenge.sessionRef} className="py-3 text-sm">
+                    <li key={challenge.id} className="py-3 text-sm">
                       Session {challenge.sessionRef} · expires{' '}
-                      {challenge.expiresAt ?? 'unknown'} ·{' '}
-                      {challenge.expired ? 'expired' : 'open'} · delivery{' '}
+                      {challenge.expiresAt
+                        ? new Date(challenge.expiresAt).toLocaleString()
+                        : 'unknown'}{' '}
+                      · {challenge.expired ? 'expired' : 'open'} · delivery{' '}
                       {challenge.deliveryTracked ? 'tracked' : 'not tracked'}
                     </li>
                   ))}
@@ -291,6 +466,109 @@ export function AccountDetailClient({ accountId }: { accountId: string }) {
         </TabPanel>
 
         <TabPanel value="authentication">
+          <div className="flex flex-col gap-4">
+          <Panel title="MFA / OTP operator assistance">
+            <div className="flex flex-col gap-4 px-5 py-4">
+              <p className="text-sm text-muted-foreground">
+                Resend uses the same SMS/email workflow as sign-in verification.
+                Codes and hashes are never shown. PIN confirmation and a reason
+                are required for every action.
+              </p>
+              <Field label="Intervention reason">
+                <Textarea
+                  value={reason}
+                  onChange={(event) => setReason(event.target.value)}
+                  rows={2}
+                />
+              </Field>
+              <Field label="Your operator PIN">
+                <Input
+                  type="password"
+                  inputMode="numeric"
+                  autoComplete="current-password"
+                  value={operatorPin}
+                  onChange={(event) => setOperatorPin(event.target.value)}
+                  maxLength={8}
+                />
+              </Field>
+              {!data.mfaEnabled ? (
+                <p className="text-sm text-muted-foreground">
+                  MFA is not enabled on this account&apos;s credential.
+                </p>
+              ) : data.challenges.length === 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  No MFA challenge records for this account. Challenges appear
+                  after a user passes PIN and reaches the verify step.
+                </p>
+              ) : (
+                <ul className="divide-y divide-border rounded-card border border-border">
+                  {data.challenges.map((challenge) => (
+                    <li key={challenge.id} className="space-y-2 px-4 py-3 text-sm">
+                      <div className="font-medium">
+                        Session {challenge.sessionRef}
+                        {challenge.pendingMfa ? ' · awaiting MFA' : ''}
+                      </div>
+                      <div className="text-muted-foreground text-xs">
+                        Code expires{' '}
+                        {challenge.expiresAt
+                          ? new Date(challenge.expiresAt).toLocaleString()
+                          : '—'}
+                        {challenge.lastSentAt
+                          ? ` · last sent ${new Date(challenge.lastSentAt).toLocaleString()}`
+                          : ''}
+                        {challenge.resendBlockedSeconds > 0
+                          ? ` · resend in ${challenge.resendBlockedSeconds}s`
+                          : ''}
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          disabled={
+                            busy ||
+                            !challenge.canResend ||
+                            reason.trim().length < 8
+                          }
+                          onClick={() => void runMfaAssist('resend', challenge.id)}
+                        >
+                          Resend code
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          disabled={
+                            busy ||
+                            !challenge.canInvalidate ||
+                            reason.trim().length < 8
+                          }
+                          onClick={() => void runMfaAssist('invalidate', challenge.id)}
+                        >
+                          Clear stuck session
+                        </Button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {data.mfaInterventions.length > 0 ? (
+                <div>
+                  <h3 className="text-sm font-medium">Recent operator interventions</h3>
+                  <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
+                    {data.mfaInterventions.slice(0, 8).map((event) => (
+                      <li key={event.id}>
+                        {event.action} · {event.outcome || 'recorded'} ·{' '}
+                        {event.createdAt
+                          ? new Date(event.createdAt).toLocaleString()
+                          : '—'}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+            </div>
+          </Panel>
           <Panel title="Sessions">
             {data.sessions.length === 0 ? (
               <p className="px-5 py-4 text-sm text-muted-foreground">
@@ -310,6 +588,7 @@ export function AccountDetailClient({ accountId }: { accountId: string }) {
               </ul>
             )}
           </Panel>
+          </div>
         </TabPanel>
 
         <TabPanel value="access">
@@ -341,32 +620,170 @@ export function AccountDetailClient({ accountId }: { accountId: string }) {
         </TabPanel>
 
         <TabPanel value="activity">
-          <Panel title="Audit activity">
-            {data.audit.length === 0 ? (
-              <p className="px-5 py-4 text-sm text-muted-foreground">
-                No platform audit events reference this account yet.
-              </p>
-            ) : (
-              <ul className="divide-y divide-border px-5">
-                {data.audit.map((event) => (
-                  <li key={event.id} className="py-3 text-sm">
-                    <Link
-                      href={`/platform/audit?q=${encodeURIComponent(event.action)}`}
-                      className="font-medium hover:underline"
+          <Panel title="Unified activity timeline">
+            <div className="border-b border-border px-5 py-4">
+              <form
+                className="flex flex-col gap-3"
+                onSubmit={applyActivityFilters}
+              >
+                <ul className="list-disc space-y-1 pl-5 text-xs text-muted-foreground">
+                  <li>
+                    Newest events first. History is loaded in pages — not
+                    everything is kept in the browser at once.
+                  </li>
+                  {activityCoverage?.loginLogoutHistory === 'unavailable' ? (
+                    <li>{activityCoverage.loginLogoutNote}</li>
+                  ) : null}
+                  {activityCoverage?.tenantActivity === 'withheld_permission' ? (
+                    <li>
+                      Church-level audit events require{' '}
+                      <code className="text-[11px]">platform:audit_read</code>{' '}
+                      (or security read / admin). They are not shown on this
+                      timeline for your role.
+                    </li>
+                  ) : null}
+                </ul>
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  <Field label="Category">
+                    <Select
+                      value={activityCategory}
+                      onChange={(e) => setActivityCategory(e.target.value)}
                     >
-                      {event.action}
-                    </Link>
-                    <span className="text-muted-foreground">
-                      {' '}
-                      · {event.outcome || 'recorded'} ·{' '}
-                      {event.createdAt
-                        ? new Date(event.createdAt).toLocaleString()
-                        : '—'}
-                    </span>
+                      <option value="">All categories</option>
+                      {Object.entries(ACTIVITY_CATEGORY_LABELS).map(
+                        ([value, label]) => (
+                          <option key={value} value={value}>
+                            {label}
+                          </option>
+                        ),
+                      )}
+                    </Select>
+                  </Field>
+                  <Field label="Church">
+                    <Select
+                      value={activityChurchId}
+                      onChange={(e) => setActivityChurchId(e.target.value)}
+                      disabled={
+                        activityChurches.length === 0 &&
+                        (data?.organizations.length ?? 0) === 0
+                      }
+                    >
+                      <option value="">All linked churches</option>
+                      {(activityChurches.length > 0
+                        ? activityChurches
+                        : (data?.organizations ?? []).map((org) => ({
+                            id: org.churchId,
+                            name: org.churchName,
+                          }))
+                      ).map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                  <Field label="From">
+                    <Input
+                      type="datetime-local"
+                      value={activityFrom}
+                      onChange={(e) => setActivityFrom(e.target.value)}
+                    />
+                  </Field>
+                  <Field label="To">
+                    <Input
+                      type="datetime-local"
+                      value={activityTo}
+                      onChange={(e) => setActivityTo(e.target.value)}
+                    />
+                  </Field>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="submit" size="sm" disabled={activityLoading}>
+                    Apply filters
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    disabled={activityLoading}
+                    onClick={() => {
+                      if (!activityLoaded) void loadActivity({ reset: true });
+                    }}
+                  >
+                    {activityLoaded ? 'Refresh' : 'Load timeline'}
+                  </Button>
+                </div>
+              </form>
+            </div>
+            {activityError ? (
+              <p className="px-5 py-4 text-sm text-destructive">{activityError}</p>
+            ) : null}
+            {!activityLoaded && !activityLoading ? (
+              <EmptyState
+                className="m-5"
+                title="Timeline not loaded"
+                description="Choose filters if needed, then load the timeline."
+              />
+            ) : null}
+            {activityLoading && activityItems.length === 0 ? (
+              <div className="space-y-2 px-5 py-4">
+                <Skeleton className="h-10 w-full" />
+                <Skeleton className="h-10 w-full" />
+              </div>
+            ) : null}
+            {activityLoaded && activityItems.length === 0 && !activityLoading ? (
+              <p className="px-5 py-4 text-sm text-muted-foreground">
+                No events match these filters for this account.
+              </p>
+            ) : null}
+            {activityItems.length > 0 ? (
+              <ul className="divide-y divide-border px-5">
+                {activityItems.map((event) => (
+                  <li key={event.id} className="py-3 text-sm">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-medium">{event.description}</span>
+                      <Badge tone="lavender">
+                        {ACTIVITY_CATEGORY_LABELS[event.category] ??
+                          event.category}
+                      </Badge>
+                      <Badge tone="neutral">{event.outcome}</Badge>
+                    </div>
+                    <p className="mt-1 text-muted-foreground">
+                      {new Date(event.occurredAt).toLocaleString()} ·{' '}
+                      {event.actor.label}
+                      {event.churchName
+                        ? ` · ${event.churchName}`
+                        : event.churchId
+                          ? ` · church ${event.churchId.slice(0, 8)}…`
+                          : ''}
+                      {event.referenceId
+                        ? ` · ref ${event.referenceId.slice(0, 12)}`
+                        : ''}
+                      {event.requestId
+                        ? ` · request ${event.requestId.slice(0, 12)}`
+                        : ''}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      Source: {event.source.replaceAll('_', ' ')} ·{' '}
+                      {event.scope} scope
+                    </p>
                   </li>
                 ))}
               </ul>
-            )}
+            ) : null}
+            {activityCursor ? (
+              <div className="border-t border-border px-5 py-4">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  disabled={activityLoading}
+                  onClick={() => void loadActivity({ reset: false })}
+                >
+                  {activityLoading ? 'Loading…' : 'Load older events'}
+                </Button>
+              </div>
+            ) : null}
           </Panel>
         </TabPanel>
 
