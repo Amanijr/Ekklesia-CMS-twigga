@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { useLoadEffect } from '@/app/_ekklesia/session';
 import { Button, Metric } from '@/app/_ekklesia/ui';
@@ -78,11 +79,13 @@ type CorrelateResult = {
 const MONITORING_TABS = ['overview', 'jobs', 'correlate', 'logs'] as const;
 
 export function MonitoringClient() {
+  const searchParams = useSearchParams();
   const [tab] = useConsoleTab(MONITORING_TABS, 'overview');
   const [overview, setOverview] = useState<Overview | null>(null);
   const [jobs, setJobs] = useState<JobRow[]>([]);
   const [jobStatus, setJobStatus] = useState('');
-  const [requestId, setRequestId] = useState('');
+  const linkedRequestId = searchParams.get('requestId')?.slice(0, 200) ?? '';
+  const [requestId, setRequestId] = useState(linkedRequestId);
   const [correlate, setCorrelate] = useState<CorrelateResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -113,14 +116,13 @@ export function MonitoringClient() {
     );
   }, [tab, refreshJobs]);
 
-  async function onCorrelate(e: FormEvent) {
-    e.preventDefault();
+  const loadCorrelation = useCallback(async (id: string) => {
     setBusy(true);
     setError(null);
     setCorrelate(null);
     try {
       const res = await platformApi<CorrelateResult>(
-        `/api/v1/platform/monitoring/correlate?requestId=${encodeURIComponent(requestId.trim())}`,
+        `/api/v1/platform/monitoring/correlate?requestId=${encodeURIComponent(id.trim())}`,
       );
       setCorrelate(res);
     } catch (err: unknown) {
@@ -128,6 +130,19 @@ export function MonitoringClient() {
     } finally {
       setBusy(false);
     }
+  }, []);
+
+  const loadLinkedCorrelation = useCallback(() => {
+    if (tab === 'correlate' && linkedRequestId.trim().length >= 4) {
+      setRequestId(linkedRequestId);
+      return loadCorrelation(linkedRequestId);
+    }
+  }, [tab, linkedRequestId, loadCorrelation]);
+  useLoadEffect(loadLinkedCorrelation);
+
+  function onCorrelate(event: FormEvent) {
+    event.preventDefault();
+    if (!busy && requestId.trim().length >= 4) void loadCorrelation(requestId);
   }
 
   return (
@@ -372,7 +387,7 @@ export function MonitoringClient() {
                 <ul className="mt-1 space-y-1 text-xs">
                   {correlate.auditEvents.map((a) => (
                     <li key={a.id}>
-                      {a.action} · {a.outcome} ·{' '}
+                      <Link href={`/platform/audit/${encodeURIComponent(a.id)}`} className="underline">{a.action}</Link> · {a.outcome} ·{' '}
                       {new Date(a.createdAt).toLocaleString()}
                     </li>
                   ))}

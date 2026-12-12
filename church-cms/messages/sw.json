@@ -1434,6 +1434,22 @@
     "accepted": "Mtoa huduma wa barua pepe amekubali mwaliko mpya.",
     "failed": "Mtoa huduma ameshindwa kutuma mwaliko mpya. Jaribu tena baada ya dakika moja."
   },
+  "PlatformEvidence": {
+    "incidentTimeline": "Mfuatano wa tukio",
+    "noStatusChanges": "Hakuna mabadiliko ya hali yaliyorekodiwa.",
+    "open": "Wazi",
+    "inProgress": "Inaendelea",
+    "waiting": "Inasubiri",
+    "resolved": "Imetatuliwa",
+    "closed": "Imefungwa",
+    "allProviders": "Watoa huduma wote",
+    "providerEvidence": "Ushahidi wa mtoa huduma",
+    "providerWebhooks": "Webhooks za mtoa huduma",
+    "passed": "Imefaulu",
+    "failed": "Imeshindwa",
+    "unsupported": "Haitumiki",
+    "investigateRequest": "Chunguza ombi"
+  },
   "PlatformChrome": {
     "controlPlane": "Kituo cha udhibiti wa jukwaa la Ekklesia",
     "separateFromChurch": "Tofauti na utawala wa kanisa",

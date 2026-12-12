@@ -160,8 +160,16 @@ async function searchPlatformTwigga(
     perms.has('platform:audit_read') ||
     perms.has('platform:security_read')
   ) {
-    const rows = await listPlatformDocs('platform/audit_events', 500);
-    rows
+    const auditCollection = 'platform/audit_events';
+    const [recent, matchingRequests, matchingEntities] = await Promise.all([
+      listPlatformDocs(auditCollection, 500),
+      listPlatformDocs(auditCollection, 10, [{ fieldPath: 'requestId', op: '==', value: q }]),
+      listPlatformDocs(auditCollection, 10, [{ fieldPath: 'entityId', op: '==', value: q }]),
+    ]);
+    const unique = new Map(
+      [...matchingRequests, ...matchingEntities, ...recent].map((row) => [row.id, row]),
+    );
+    [...unique.values()]
       .filter(
         (r) =>
           includes(r.fields.action) ||

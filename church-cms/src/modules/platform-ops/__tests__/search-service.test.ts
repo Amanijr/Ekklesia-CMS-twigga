@@ -55,3 +55,39 @@ test('search reads application records only for authorized reviewers', async (t)
   }]);
   assert.equal(fetchMock.mock.callCount(), 1);
 });
+
+test('audit search uses direct request and entity lookups beyond the recent window', async (t) => {
+  const previousToken = process.env.TWIGGA_ACCESS_TOKEN;
+  process.env.TWIGGA_ACCESS_TOKEN = 'test-token';
+  t.after(() => {
+    if (previousToken === undefined) delete process.env.TWIGGA_ACCESS_TOKEN;
+    else process.env.TWIGGA_ACCESS_TOKEN = previousToken;
+  });
+  const fields: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    assert.match(url, /\/platform\/audit_events:runQuery$/);
+    const { filters } = JSON.parse(String(init.body));
+    if (filters.length === 0) return Response.json({ documents: [] });
+    assert.equal(filters[0].value, 'request-older');
+    fields.push(filters[0].fieldPath);
+    return Response.json({
+      documents: [{
+        id: 'audit-older',
+        fields: {
+          requestId: 'request-older',
+          entityId: 'request-older',
+          entityType: 'church',
+          action: 'platform.church.lifecycle',
+        },
+      }],
+    });
+  });
+
+  const result = await searchPlatform(
+    context('platform:read', 'platform:audit_read'),
+    { q: 'request-older' },
+  );
+  assert.deepEqual(fields.sort(), ['entityId', 'requestId']);
+  assert.equal(result.results.length, 1);
+  assert.equal(result.results[0]?.href, '/platform/audit/audit-older');
+});

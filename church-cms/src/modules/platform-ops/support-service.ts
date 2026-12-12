@@ -124,7 +124,29 @@ export async function getSupportCase(ctx: PlatformCtx, caseId: string) {
     const church = await churchRepo.getChurchById(db, row.churchId);
     churchName = church?.name ?? null;
   }
-  return mapCase(row, churchName)!;
+  const { listPlatformDocs } = await import('@/platform/twigga/platform-docs');
+  const { parseSupportCaseStatusParam } = await import('./support-cases-query');
+  const events = await listPlatformDocs('platform/audit_events', 100, [
+    { fieldPath: 'entityId', op: '==', value: caseId },
+  ]);
+  const timeline = events
+    .filter(({ fields }) =>
+      fields.entityId === caseId &&
+      fields.entityType === 'platform_support_case' &&
+      (fields.action === 'platform.support_case.create' ||
+        fields.action === 'platform.support_case.patch'),
+    )
+    .flatMap(({ id, fields }) => {
+      const metadata = fields.metadata as { status?: unknown } | undefined;
+      const status = fields.action === 'platform.support_case.create'
+        ? 'open'
+        : metadata?.status;
+      const validStatus = parseSupportCaseStatusParam(typeof status === 'string' ? status : null);
+      if (!validStatus || typeof fields.createdAt !== 'string') return [];
+      return [{ id, status: validStatus, createdAt: fields.createdAt }];
+    })
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  return { ...mapCase(row, churchName)!, timeline };
 }
 
 export async function patchSupportCase(

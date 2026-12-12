@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useTranslations } from 'next-intl';
 import { useCallback, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useLoadEffect } from '@/app/_ekklesia/session';
@@ -50,6 +51,7 @@ type Detail = {
 };
 
 export function AuditDetailClient({ eventId }: { eventId: string }) {
+  const t = useTranslations('PlatformEvidence');
   const searchParams = useSearchParams();
   const scope =
     searchParams.get('scope') === 'tenant' ? 'tenant' : 'platform';
@@ -124,6 +126,14 @@ export function AuditDetailClient({ eventId }: { eventId: string }) {
             >
               {event.outcome}
             </Badge>
+            {event.requestId ? (
+              <Link
+                href={`/platform/monitoring?tab=correlate&requestId=${encodeURIComponent(event.requestId)}`}
+                className={buttonClassName({ variant: 'secondary', size: 'sm' })}
+              >
+                {t('investigateRequest')}
+              </Link>
+            ) : null}
             {event.relatedHref ? (
               <Link
                 href={event.relatedHref}

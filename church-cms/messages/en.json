@@ -1434,6 +1434,22 @@
     "accepted": "The email provider accepted the replacement invitation.",
     "failed": "The provider could not send the replacement invitation. Try again after one minute."
   },
+  "PlatformEvidence": {
+    "incidentTimeline": "Incident timeline",
+    "noStatusChanges": "No recorded status changes.",
+    "open": "Open",
+    "inProgress": "In progress",
+    "waiting": "Waiting",
+    "resolved": "Resolved",
+    "closed": "Closed",
+    "allProviders": "All providers",
+    "providerEvidence": "Provider evidence",
+    "providerWebhooks": "Provider webhooks",
+    "passed": "Passed",
+    "failed": "Failed",
+    "unsupported": "Unsupported",
+    "investigateRequest": "Investigate request"
+  },
   "PlatformChrome": {
     "controlPlane": "Ekklesia platform control plane",
     "separateFromChurch": "Separate from church governance",
