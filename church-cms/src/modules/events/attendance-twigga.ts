@@ -225,7 +225,7 @@ async function loadSession(ctx: Ctx, sessionId: string) {
   const fields = await twiggaGetDocument(sessionsPath(ctx.churchId), sessionId);
   if (!fields || fields.deletedAt) return null;
   assertTenantDoc(ctx, fields);
-  return toAttendanceSessionDoc(fields);
+  return toAttendanceSessionDoc({ ...fields, id: sessionId });
 }
 
 async function saveSession(doc: AttendanceSessionDoc) {
@@ -441,9 +441,9 @@ export async function listAttendanceSessionsForEventTwigga(
   return rows
     .map((r) => {
       assertTenantDoc(ctx, r.fields);
-      return toAttendanceSessionDoc(r.fields);
+      return toAttendanceSessionDoc({ ...r.fields, id: r.id });
     })
-    .filter((d) => !d.deletedAt)
+    .filter((d) => !d.deletedAt && d.eventId === eventId)
     .sort((a, b) => b.recordedAt.localeCompare(a.recordedAt))
     .map(sessionRowFromDoc);
 }
@@ -562,7 +562,7 @@ export async function upsertDayAggregateForSessionTwigga(
 
   for (const row of allSessions) {
     if (row.fields.deletedAt) continue;
-    const doc = toAttendanceSessionDoc(row.fields);
+    const doc = toAttendanceSessionDoc({ ...row.fields, id: row.id });
     const ev = eventById.get(doc.eventId);
     if (!ev || ev.deletedAt) continue;
     if (String(ev.serviceDate) !== event.serviceDate) continue;
@@ -844,7 +844,7 @@ export async function findValidQrTokenTwigga(token: string) {
     sessionId,
   );
   if (!sessionFields || sessionFields.deletedAt) return null;
-  const session = toAttendanceSessionDoc(sessionFields);
+  const session = toAttendanceSessionDoc({ ...sessionFields, id: sessionId });
   return {
     id: String(fields.id),
     sessionId,
@@ -1085,7 +1085,7 @@ async function loadAllSessions(ctx: Ctx) {
   return rows
     .map((r) => {
       assertTenantDoc(ctx, r.fields);
-      return toAttendanceSessionDoc(r.fields);
+      return toAttendanceSessionDoc({ ...r.fields, id: r.id });
     })
     .filter((d) => !d.deletedAt);
 }
