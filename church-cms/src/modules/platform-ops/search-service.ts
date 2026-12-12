@@ -1,10 +1,11 @@
-import type { PlatformCtx } from '@/platform/auth/ctx';
-import { assertPlatformRead } from './policies';
+import { hasPlatformPermission, type PlatformCtx } from '@/platform/auth/ctx';
+import { forbidden } from '@/platform/errors';
+import { listApplicationsTwigga } from './registration-repository-twigga';
 import type { PlatformSearchQuery } from './schemas';
 
 export type SearchHit = {
   id: string;
-  kind: 'church' | 'account' | 'finding' | 'audit' | 'support_case';
+  kind: 'church' | 'application' | 'account' | 'finding' | 'audit' | 'support_case';
   primary: string;
   secondary: string;
   status?: string;
@@ -19,14 +20,20 @@ export async function searchPlatform(
   ctx: PlatformCtx,
   query: PlatformSearchQuery,
 ) {
-  assertPlatformRead(ctx);
-  const q = query.q.trim();
-  const needle = `%${q}%`;
-  
-    return searchPlatformTwigga(ctx, q);
+  const canReviewApplications =
+    hasPlatformPermission(ctx, 'platform:applications_review') ||
+    hasPlatformPermission(ctx, 'platform:applications_decide');
+  if (!hasPlatformPermission(ctx, 'platform:read') && !canReviewApplications) {
+    throw forbidden();
+  }
+  return searchPlatformTwigga(ctx, query.q.trim(), canReviewApplications);
 }
 
-async function searchPlatformTwigga(ctx: PlatformCtx, q: string) {
+async function searchPlatformTwigga(
+  ctx: PlatformCtx,
+  q: string,
+  canReviewApplications: boolean,
+) {
   const needle = q.toLowerCase();
   const perms = ctx.platformPermissions;
   const admin = perms.has('platform:admin');
@@ -72,6 +79,24 @@ async function searchPlatformTwigga(ctx: PlatformCtx, q: string) {
           href: `/platform/churches/${row.id}`,
         });
       });
+  }
+
+  if (canReviewApplications) {
+    const applications = await listApplicationsTwigga({ limit: 500 });
+    const matches = applications.filter(
+      (row) => includes(row.officialName) || includes(row.displayName) || includes(row.id),
+    );
+    for (const application of matches.slice(0, 10)) {
+      const id = String(application.id);
+      results.push({
+        id,
+        kind: 'application',
+        primary: String(application.displayName || application.officialName || id),
+        secondary: String(application.country ?? ''),
+        status: String(application.status ?? ''),
+        href: `/platform/churches/applications/${encodeURIComponent(id)}`,
+      });
+    }
   }
 
   if (
@@ -151,14 +176,15 @@ async function searchPlatformTwigga(ctx: PlatformCtx, q: string) {
       .slice(0, 10)
       .forEach((row) => {
         const action = String(row.fields.action ?? '');
+        const id = String(row.fields.id ?? row.id);
         results.push({
-          id: String(row.fields.id ?? row.id),
+          id,
           kind: 'audit',
           primary: action,
           secondary: `${String(row.fields.entityType ?? '')}${
             row.fields.requestId ? ` · ${String(row.fields.requestId)}` : ''
           }`,
-          href: `/platform/audit?q=${encodeURIComponent(action)}`,
+          href: `/platform/audit/${encodeURIComponent(id)}`,
         });
       });
   }
