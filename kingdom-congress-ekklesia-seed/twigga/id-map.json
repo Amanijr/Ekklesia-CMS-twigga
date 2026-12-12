@@ -1,0 +1,152 @@
+{
+  "churchId": "eba8b5a9-48a4-7421-a537-2955c8c99628",
+  "slug": "kingdom-congress-demo",
+  "roles": {
+    "church_administrator": "4598615e-e125-7502-a750-8a6278abb7ff",
+    "senior_pastor": "32dea5a5-16fe-7cb5-b068-9dc66f28d933",
+    "pastoral_leadership": "f1b97aef-52bf-7b88-ac8d-d6502a816dbe",
+    "member": "46117f4b-b192-7329-8cfa-7c92fd72acba",
+    "finance_officer": "219b0341-3b4e-7643-8863-261728ca0544",
+    "chief_financial_steward": "fb1dc87f-70b8-71c9-a893-110f4a677ac9",
+    "ministry_leader": "eec050a0-e488-79d0-937d-af928193f17c",
+    "department_head": "683834c0-31f4-7969-ba9c-85efa86140fe",
+    "registrar": "302f58a3-ac6f-7e68-867e-d93257bccec5",
+    "event_recorder": "6a0548da-3ef7-7b87-8db4-428a0fbd952e",
+    "announcer": "7d8aea49-b531-73a6-a645-4a157b6a690c",
+    "auditor": "097d2f23-690b-75fe-9af9-98c8ba51020b"
+  },
+  "units": {
+    "HQ": "ab2de3ea-bea9-7e8c-a0ef-626dbe53eade",
+    "DIST-N": "1811f89c-ac0e-771b-bd5b-0d430ae2d3e5",
+    "DIST-C": "b3e0e4fc-096d-76a2-9232-8059840e7208",
+    "DIST-S": "e66364c7-123f-7fad-9774-ea263d568c91",
+    "DIST-W": "6dd58a2b-affb-77e2-be7c-caf03a47c0b9",
+    "LEADERSHIP": "e036ccfa-2c7d-72a1-b41b-dc28d60ea69e",
+    "DISTRICT": "dc96b077-4544-7c73-b3b6-34d18c2c73f5",
+    "CONGRESS": "ac6b1c16-3b58-7526-b3f9-410d98149cb9",
+    "PRAYER": "da315377-b1d3-7571-b046-9f755e9b93c4",
+    "TEACHING": "b6b43403-7862-7691-aded-d6479a3e75e2",
+    "PUBLICATIONS": "e95a631c-3c0b-7410-a0a1-55b2ece114c4",
+    "COMMUNICATIONS": "6e02b3d5-4c21-7150-a9dd-7859cb9399f9"
+  },
+  "events": {
+    "EVT-2027-001": "96d04593-728b-786a-beed-f63c9a07e07f",
+    "EVT-2027-002": "2b6150a5-fb54-75d5-a442-31c24debdb61",
+    "EVT-2027-003": "6702ad51-30a2-7ec1-a3f5-a71891c230b5"
+  },
+  "media": {
+    "DOC-001": "c862dba7-08d8-7cb8-b39e-ad13ad2fdd64",
+    "DOC-002": "1133ffb2-884b-72df-863b-85a982f2ef77",
+    "DOC-003": "53d6498d-d514-722a-bda5-c19b3055345b"
+  },
+  "supportCaseId": "edd894b2-a955-7a80-9ca3-5d0c407fd720",
+  "content": {
+    "pastoral": {
+      "PC-001": "f07ca64e-fb36-7e54-902f-e4f700df5d43",
+      "PC-002": "19b54256-adac-7732-ba4a-038ca8b67226",
+      "PC-003": "7d7fde51-c020-7184-ba77-49f58e619afb"
+    },
+    "memberPosts": {
+      "POST-001": "0c0f6b0b-294a-74b8-a8f4-9c11138387a4",
+      "POST-002": "f2e9876a-900b-7c5a-bfaf-aace4b7560d9"
+    }
+  },
+  "users": {
+    "KC-0001": {
+      "userAccountId": "79c99b60-ad19-75be-9faa-234aef9aa161",
+      "personId": "af27fc4f-5f4e-77a9-b6a5-adf1d93946c4",
+      "email": "daniel.whitaker@example.test",
+      "phoneE164": "+255700010001"
+    },
+    "KC-0002": {
+      "userAccountId": "2ec7d482-5a75-7ea2-96f8-b5d60896f050",
+      "personId": "570e4845-588d-792a-938e-188c9d6b7d57",
+      "email": "rachel.bennett@example.test",
+      "phoneE164": "+255700010002"
+    },
+    "KC-0003": {
+      "userAccountId": "5b2e3c90-4f3e-78c0-a6ad-7b3f431bf254",
+      "personId": "cd580b10-e44c-7280-82c1-c95b81d1a054",
+      "email": "michael.reed@example.test",
+      "phoneE164": "+255700010003"
+    },
+    "KC-0004": {
+      "userAccountId": "840322b5-7834-7b39-98fe-f81a47e393fd",
+      "personId": "724d7492-a271-7ef9-a1c8-9eff420d79fe",
+      "email": "esther.coleman@example.test",
+      "phoneE164": "+255700010004"
+    },
+    "KC-0005": {
+      "userAccountId": "1c359a20-a850-70c6-a170-9fd4702e0062",
+      "personId": "155b0e60-869f-76f9-bcd8-286aa56b29fd",
+      "email": "jonathan.brooks@example.test",
+      "phoneE164": "+255700010005"
+    },
+    "KC-0006": {
+      "userAccountId": "28916a6a-1810-74c2-ba4a-ab34f46dab3e",
+      "personId": "63d4ce50-a6f0-716a-9123-a40f22630844",
+      "email": "grace.mitchell@example.test",
+      "phoneE164": "+255700010006"
+    },
+    "KC-0007": {
+      "userAccountId": "7ead1458-9f54-75ec-9f7c-587173b59850",
+      "personId": "0cb6aff6-2027-7367-a2ac-0f0c98d141b2",
+      "email": "samuel.price@example.test",
+      "phoneE164": "+255700010007"
+    },
+    "KC-0008": {
+      "userAccountId": "b5442631-ed87-73b6-adc8-db91b2bf1bee",
+      "personId": "8ac61b79-2e05-7bda-983f-5ccc77fee4f2",
+      "email": "naomi.foster@example.test",
+      "phoneE164": "+255700010008"
+    },
+    "KC-0009": {
+      "userAccountId": "71b1c53b-3c8f-7234-a524-987f2e0d81e3",
+      "personId": "22e3e8cd-115d-784c-a8dc-fb0118a70cd3",
+      "email": "caleb.morgan@example.test",
+      "phoneE164": "+255700010009"
+    },
+    "KC-0010": {
+      "userAccountId": "059d3f59-be5c-73b6-beb7-468b35ac4b42",
+      "personId": "ce53395f-2506-7005-845d-4d94f52d3843",
+      "email": "hannah.turner@example.test",
+      "phoneE164": "+255700010010"
+    },
+    "KC-0011": {
+      "userAccountId": "c5d30780-8ef4-7ad4-afee-4d98535deda5",
+      "personId": "e5b3b23e-e3c4-7ee0-8941-ebd1df23056e",
+      "email": "peter.hayes@example.test",
+      "phoneE164": "+255700010011"
+    },
+    "KC-0012": {
+      "userAccountId": "9c5484ea-feab-7a70-9770-e7996197591e",
+      "personId": "3229da81-f2ec-7613-b920-b102be806767",
+      "email": "olivia.james@example.test",
+      "phoneE164": "+255700010012"
+    },
+    "KC-0013": {
+      "userAccountId": "579f7d52-4696-719a-861f-829956e7fe49",
+      "personId": "69cab2e8-bb0a-7060-ad6c-db9f521312a0",
+      "email": "isaac.ward@example.test",
+      "phoneE164": "+255700010013"
+    },
+    "KC-0014": {
+      "userAccountId": "9229fdfd-3688-7910-89d7-aa9e80f88e9f",
+      "personId": "abe43fa0-a83b-737d-8fc1-a603c37d234e",
+      "email": "miriam.parker@example.test",
+      "phoneE164": "+255700010014"
+    },
+    "KC-0015": {
+      "userAccountId": "304d22d1-6f21-7a7a-8386-9922aabb4e35",
+      "personId": "2057e2e2-3e12-718c-acab-f35dd2518b88",
+      "email": "andrew.bishop@example.test",
+      "phoneE164": "+255700010015"
+    },
+    "KC-0016": {
+      "userAccountId": "aa7a6d5c-8493-754e-950a-9ff20adb78b7",
+      "personId": "2482fb32-f8ab-73c7-814e-785fb6ec3bb4",
+      "email": "lydia.ross@example.test",
+      "phoneE164": "+255700010016"
+    }
+  }
+}

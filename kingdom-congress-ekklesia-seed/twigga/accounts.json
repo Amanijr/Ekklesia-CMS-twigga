@@ -1,0 +1,226 @@
+{
+  "churchId": "eba8b5a9-48a4-7421-a537-2955c8c99628",
+  "slug": "kingdom-congress-demo",
+  "testPin": "123456",
+  "note": "Local test PIN for these demo accounts only. Credential documents store scrypt hashes.",
+  "accounts": [
+    {
+      "userCode": "KC-0001",
+      "displayName": "Daniel Whitaker",
+      "email": "daniel.whitaker@example.test",
+      "phoneE164": "+255700010001",
+      "sourcePhone": "+15550001001",
+      "sourceRoles": [
+        "ORG_OWNER"
+      ],
+      "mappedRole": "church_administrator",
+      "twoFactorEnabled": true,
+      "login": "email or phone + PIN, then MFA OTP"
+    },
+    {
+      "userCode": "KC-0002",
+      "displayName": "Rachel Bennett",
+      "email": "rachel.bennett@example.test",
+      "phoneE164": "+255700010002",
+      "sourcePhone": "+15550001002",
+      "sourceRoles": [
+        "EXECUTIVE_DIRECTOR"
+      ],
+      "mappedRole": "senior_pastor",
+      "twoFactorEnabled": true,
+      "login": "email or phone + PIN, then MFA OTP"
+    },
+    {
+      "userCode": "KC-0003",
+      "displayName": "Michael Reed",
+      "email": "michael.reed@example.test",
+      "phoneE164": "+255700010003",
+      "sourcePhone": "+15550001003",
+      "sourceRoles": [
+        "COUNCIL_MEMBER"
+      ],
+      "mappedRole": "pastoral_leadership",
+      "twoFactorEnabled": true,
+      "login": "email or phone + PIN, then MFA OTP"
+    },
+    {
+      "userCode": "KC-0004",
+      "displayName": "Esther Coleman",
+      "email": "esther.coleman@example.test",
+      "phoneE164": "+255700010004",
+      "sourcePhone": "+15550001004",
+      "sourceRoles": [
+        "COUNCIL_MEMBER"
+      ],
+      "mappedRole": "pastoral_leadership",
+      "twoFactorEnabled": true,
+      "login": "email or phone + PIN, then MFA OTP"
+    },
+    {
+      "userCode": "KC-0005",
+      "displayName": "Jonathan Brooks",
+      "email": "jonathan.brooks@example.test",
+      "phoneE164": "+255700010005",
+      "sourcePhone": "+15550001005",
+      "sourceRoles": [
+        "DISTRICT_REP"
+      ],
+      "mappedRole": "department_head",
+      "twoFactorEnabled": true,
+      "login": "email or phone + PIN, then MFA OTP"
+    },
+    {
+      "userCode": "KC-0006",
+      "displayName": "Grace Mitchell",
+      "email": "grace.mitchell@example.test",
+      "phoneE164": "+255700010006",
+      "sourcePhone": "+15550001006",
+      "sourceRoles": [
+        "DISTRICT_REP"
+      ],
+      "mappedRole": "department_head",
+      "twoFactorEnabled": true,
+      "login": "email or phone + PIN, then MFA OTP"
+    },
+    {
+      "userCode": "KC-0007",
+      "displayName": "Samuel Price",
+      "email": "samuel.price@example.test",
+      "phoneE164": "+255700010007",
+      "sourcePhone": "+15550001007",
+      "sourceRoles": [
+        "DISTRICT_REP"
+      ],
+      "mappedRole": "department_head",
+      "twoFactorEnabled": true,
+      "login": "email or phone + PIN, then MFA OTP"
+    },
+    {
+      "userCode": "KC-0008",
+      "displayName": "Naomi Foster",
+      "email": "naomi.foster@example.test",
+      "phoneE164": "+255700010008",
+      "sourcePhone": "+15550001008",
+      "sourceRoles": [
+        "DISTRICT_REP"
+      ],
+      "mappedRole": "department_head",
+      "twoFactorEnabled": true,
+      "login": "email or phone + PIN, then MFA OTP"
+    },
+    {
+      "userCode": "KC-0009",
+      "displayName": "Caleb Morgan",
+      "email": "caleb.morgan@example.test",
+      "phoneE164": "+255700010009",
+      "sourcePhone": "+15550001009",
+      "sourceRoles": [
+        "DEPARTMENT_LEAD"
+      ],
+      "mappedRole": "ministry_leader",
+      "twoFactorEnabled": true,
+      "login": "email or phone + PIN, then MFA OTP"
+    },
+    {
+      "userCode": "KC-0010",
+      "displayName": "Hannah Turner",
+      "email": "hannah.turner@example.test",
+      "phoneE164": "+255700010010",
+      "sourcePhone": "+15550001010",
+      "sourceRoles": [
+        "DEPARTMENT_LEAD"
+      ],
+      "mappedRole": "ministry_leader",
+      "twoFactorEnabled": true,
+      "login": "email or phone + PIN, then MFA OTP"
+    },
+    {
+      "userCode": "KC-0011",
+      "displayName": "Peter Hayes",
+      "email": "peter.hayes@example.test",
+      "phoneE164": "+255700010011",
+      "sourcePhone": "+15550001011",
+      "sourceRoles": [
+        "DEPARTMENT_LEAD"
+      ],
+      "mappedRole": "ministry_leader",
+      "twoFactorEnabled": true,
+      "login": "email or phone + PIN, then MFA OTP"
+    },
+    {
+      "userCode": "KC-0012",
+      "displayName": "Olivia James",
+      "email": "olivia.james@example.test",
+      "phoneE164": "+255700010012",
+      "sourcePhone": "+15550001012",
+      "sourceRoles": [
+        "CONTENT_EDITOR"
+      ],
+      "mappedRole": "announcer",
+      "twoFactorEnabled": true,
+      "login": "email or phone + PIN, then MFA OTP"
+    },
+    {
+      "userCode": "KC-0013",
+      "displayName": "Isaac Ward",
+      "email": "isaac.ward@example.test",
+      "phoneE164": "+255700010013",
+      "sourcePhone": "+15550001013",
+      "sourceRoles": [
+        "MEMBER"
+      ],
+      "mappedRole": "member",
+      "twoFactorEnabled": false,
+      "login": "email or phone + PIN"
+    },
+    {
+      "userCode": "KC-0014",
+      "displayName": "Miriam Parker",
+      "email": "miriam.parker@example.test",
+      "phoneE164": "+255700010014",
+      "sourcePhone": "+15550001014",
+      "sourceRoles": [
+        "MEMBER"
+      ],
+      "mappedRole": "member",
+      "twoFactorEnabled": false,
+      "login": "email or phone + PIN"
+    },
+    {
+      "userCode": "KC-0015",
+      "displayName": "Andrew Bishop",
+      "email": "andrew.bishop@example.test",
+      "phoneE164": "+255700010015",
+      "sourcePhone": "+15550001015",
+      "sourceRoles": [
+        "MEMBER"
+      ],
+      "mappedRole": "member",
+      "twoFactorEnabled": false,
+      "login": "email or phone + PIN"
+    },
+    {
+      "userCode": "KC-0016",
+      "displayName": "Lydia Ross",
+      "email": "lydia.ross@example.test",
+      "phoneE164": "+255700010016",
+      "sourcePhone": "+15550001016",
+      "sourceRoles": [
+        "MEMBER"
+      ],
+      "mappedRole": "member",
+      "twoFactorEnabled": false,
+      "login": "email or phone + PIN"
+    },
+    {
+      "userCode": "KC-FIN",
+      "displayName": "Ruth Adeyemi",
+      "email": "finance.officer@example.test",
+      "phoneE164": "+255700010017",
+      "sourceRoles": [],
+      "mappedRole": "finance_officer",
+      "twoFactorEnabled": true,
+      "login": "email or phone + PIN, then MFA OTP"
+    }
+  ]
+}
