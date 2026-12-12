@@ -899,6 +899,11 @@ export async function runTenantProvisioning(
   const defaultLocale = (meta.defaultLocale as 'en' | 'sw') ?? 'sw';
   const actorUserId = app.decidedByUserId ?? app.assignedReviewerUserId;
 
+  const churchId = newId();
+  const personId = newId();
+  const userAccountId = newId();
+  const inviteToken = newOpaqueToken();
+
   try {
     if (await churchRepo.findChurchBySlug(db, slug)) {
       throw new Error('Slug conflict during provision');
@@ -906,11 +911,6 @@ export async function runTenantProvisioning(
     if (await churchRepo.findUserAccountByEmail(db, app.email)) {
       throw new Error('Admin email already registered');
     }
-
-    const churchId = newId();
-    const personId = newId();
-    const userAccountId = newId();
-    const inviteToken = newOpaqueToken();
 
     await churchRepo.insertChurch(db, {
       id: churchId,
@@ -954,24 +954,6 @@ export async function runTenantProvisioning(
       completedAt: new Date(),
       errorMessage: null,
     });
-    await regRepo.updateApplication(db, app.id, {
-      resultingChurchId: churchId,
-    });
-    await regRepo.insertRegistrationEvent(db, {
-      applicationId: app.id,
-      eventType: 'provisioned',
-      actorUserId: actorUserId ?? null,
-      metadata: { churchId, userAccountId },
-    });
-
-    const inviteUrl = `${appOrigin()}/activate-church?token=${encodeURIComponent(inviteToken)}`;
-    await sendAdminInviteEmail({
-      to: app.email,
-      inviteUrl,
-      churchName: app.officialName,
-    });
-
-    return { ok: true, status: 'succeeded', churchId };
   } catch (error) {
     const message =
       error instanceof Error ? error.message.slice(0, 400) : 'provision_failed';
@@ -987,6 +969,38 @@ export async function runTenantProvisioning(
     });
     return { ok: false, status: 'failed' };
   }
+
+  const [applicationUpdate, provisionEvent, inviteDelivery] = await Promise.allSettled([
+    regRepo.updateApplication(db, app.id, { resultingChurchId: churchId }),
+    regRepo.insertRegistrationEvent(db, {
+      applicationId: app.id,
+      eventType: 'provisioned',
+      actorUserId: actorUserId ?? null,
+      metadata: { churchId, userAccountId },
+    }),
+    sendAdminInviteEmail({
+      to: app.email,
+      inviteUrl: `${appOrigin()}/activate-church?token=${encodeURIComponent(inviteToken)}`,
+      churchName: app.officialName,
+    }),
+  ]);
+
+  if (applicationUpdate.status === 'rejected' || provisionEvent.status === 'rejected') {
+    console.error('[platform] provisioning follow-up write failed', req.id);
+  }
+
+  const accepted = inviteDelivery.status === 'fulfilled' && inviteDelivery.value;
+  try {
+    await regRepo.insertRegistrationEvent(db, {
+      applicationId: app.id,
+      eventType: accepted ? 'admin_invite_accepted_by_provider' : 'admin_invite_delivery_failed',
+      actorUserId: actorUserId ?? null,
+    });
+  } catch {
+    console.error('[platform] provisioning invite outcome write failed', req.id);
+  }
+
+  return { ok: true, status: 'succeeded', churchId };
 }
 
 export async function retryTenantProvisioning(
