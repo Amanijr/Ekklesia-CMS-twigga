@@ -1,38 +1,29 @@
 'use client';
 
-import {
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type PointerEvent,
-} from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslations } from 'next-intl';
-import { Icon, type IconName } from '@/app/_ekklesia/icons';
+import { EkklesiaBrandMark } from '@/app/_ekklesia/brand/ekklesia-brand-mark';
 import { usePrefersReducedMotion } from '@/app/_ekklesia/brand/use-prefers-reduced-motion';
+import { cn } from '@/app/_ekklesia/ui/utils';
 import {
   nextReactionState,
   type FeedReactionCode,
 } from './reaction-state';
 
-const HOLD_MS = 450;
-const HINT_KEY = 'ekklesia.reactionHintSeen';
+const COACH_KEY = 'ekklesia.amenCoachSeen';
+const BURST_MS = 850;
 
-const REACTION_ICONS: Record<FeedReactionCode, IconName> = {
-  amen: 'praying-hands',
-  encouraging: 'heart',
-  inspired: 'sun',
-  thankful: 'star',
-};
+const SPARKS = [
+  { x: '-0.55rem', y: '-1.1rem', delay: '40ms' },
+  { x: '0.7rem', y: '-1.25rem', delay: '90ms' },
+  { x: '-0.15rem', y: '-1.6rem', delay: '140ms' },
+  { x: '0.35rem', y: '-0.85rem', delay: '60ms' },
+] as const;
 
-const ALL_CODES: FeedReactionCode[] = [
-  'amen',
-  'encouraging',
-  'inspired',
-  'thankful',
-];
-
+/**
+ * Instagram-simple Amen control: Ekklesia symbol tap toggles Amen.
+ * Festive floating "Amen" on engage; one-time coach mark for meaning.
+ */
 export function ReactionButton({
   myReaction,
   reactionTotal,
@@ -47,67 +38,54 @@ export function ReactionButton({
   onChange: (next: FeedReactionCode | null) => Promise<void> | void;
 }): React.ReactElement {
   const t = useTranslations('Home');
-  const sg = useTranslations('SpiritualGrowth');
   const reducedMotion = usePrefersReducedMotion();
-  const menuId = useId();
-  const [trayOpen, setTrayOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [pulse, setPulse] = useState(false);
-  const [showHint, setShowHint] = useState(false);
-  const timerRef = useRef<number | null>(null);
-  const holdFired = useRef(false);
-  const rootRef = useRef<HTMLDivElement>(null);
+  const [burst, setBurst] = useState(false);
+  const [showCoach, setShowCoach] = useState(false);
   const amenRef = useRef<HTMLButtonElement>(null);
-  const trayRef = useRef<HTMLDivElement>(null);
+  const burstTimer = useRef<number | null>(null);
 
   useEffect(() => {
     try {
-      if (!window.localStorage.getItem(HINT_KEY)) setShowHint(true);
+      if (!window.localStorage.getItem(COACH_KEY)) setShowCoach(true);
     } catch {
       /* ignore */
     }
   }, []);
 
   useEffect(() => {
-    if (!trayOpen) return;
-    const onDoc = (e: MouseEvent) => {
-      if (!rootRef.current?.contains(e.target as Node)) setTrayOpen(false);
-    };
-    const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setTrayOpen(false);
-        amenRef.current?.focus();
-      }
-    };
-    document.addEventListener('mousedown', onDoc);
-    document.addEventListener('keydown', onKey);
-    const first = trayRef.current?.querySelector<HTMLElement>('[role="menuitemradio"]');
-    first?.focus();
     return () => {
-      document.removeEventListener('mousedown', onDoc);
-      document.removeEventListener('keydown', onKey);
+      if (burstTimer.current != null) window.clearTimeout(burstTimer.current);
     };
-  }, [trayOpen]);
+  }, []);
 
-  const clearTimer = () => {
-    if (timerRef.current != null) {
-      window.clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
-  };
-
-  const markHintSeen = () => {
-    setShowHint(false);
+  const markCoachSeen = () => {
+    setShowCoach(false);
     try {
-      window.localStorage.setItem(HINT_KEY, '1');
+      window.localStorage.setItem(COACH_KEY, '1');
     } catch {
       /* ignore */
     }
   };
 
+  const playBurst = () => {
+    if (reducedMotion) return;
+    setBurst(true);
+    setPulse(true);
+    if (burstTimer.current != null) window.clearTimeout(burstTimer.current);
+    burstTimer.current = window.setTimeout(() => {
+      setBurst(false);
+      setPulse(false);
+      burstTimer.current = null;
+    }, BURST_MS);
+  };
+
   const apply = async (next: FeedReactionCode | null) => {
     setPending(true);
-    if (!reducedMotion) {
+    const turningOn = next === 'amen';
+    if (turningOn) playBurst();
+    else if (!reducedMotion) {
       setPulse(true);
       window.setTimeout(() => setPulse(false), 180);
     }
@@ -115,69 +93,38 @@ export function ReactionButton({
       await onChange(next);
     } finally {
       setPending(false);
-      setTrayOpen(false);
-      markHintSeen();
+      markCoachSeen();
     }
   };
 
-  const onPointerDown = (e: PointerEvent<HTMLButtonElement>) => {
-    if (disabled || pending || e.button === 2) return;
-    holdFired.current = false;
-    clearTimer();
-    timerRef.current = window.setTimeout(() => {
-      holdFired.current = true;
-      setTrayOpen(true);
-      markHintSeen();
-    }, HOLD_MS);
-  };
-
-  const onPointerUp = () => {
-    clearTimer();
-    if (holdFired.current || disabled || pending) return;
-    void apply(nextReactionState(myReaction, { type: 'tap' }));
-  };
-
-  const onContextMenu = (e: React.MouseEvent) => {
-    e.preventDefault();
+  const toggle = () => {
     if (disabled || pending) return;
-    setTrayOpen(true);
-    markHintSeen();
+    void apply(nextReactionState(myReaction, { type: 'tap' }));
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
     if (disabled || pending) return;
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
-      void apply(nextReactionState(myReaction, { type: 'tap' }));
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      setTrayOpen(true);
-      markHintSeen();
-    } else if (e.key === 'Escape') {
-      setTrayOpen(false);
+      toggle();
     }
   };
 
   const active = myReaction != null;
-  const icon = myReaction ? REACTION_ICONS[myReaction] : 'praying-hands';
-  const label = myReaction
-    ? sg(`reaction.${myReaction}`)
-    : t('amen');
+  const label = t('amen');
 
   return (
-    <div ref={rootRef} className="relative inline-flex flex-col items-start">
-      <div className="inline-flex items-center gap-1">
+    <div className="relative inline-flex flex-col items-start">
+      <div className="relative inline-flex items-center gap-1">
         <button
           ref={amenRef}
           type="button"
-          className={[
-            'inline-flex items-center gap-1.5 rounded-sm p-1.5 text-xs font-medium focus-ring',
+          className={cn(
+            'relative inline-flex items-center gap-1.5 rounded-full p-1.5 focus-ring',
             active
-              ? 'text-[color:var(--brand-gold-ink)]'
-              : 'text-muted-foreground hover:text-[color:var(--brand-gold-ink)]',
-          ]
-            .filter(Boolean)
-            .join(' ')}
+              ? 'bg-[color:var(--brand-gold-tint)] ring-1 ring-[color:var(--brand-gold-soft)]'
+              : 'hover:bg-surface-muted',
+          )}
           style={
             pulse && !reducedMotion
               ? { animation: 'ek-react-pulse 180ms ease-out' }
@@ -185,83 +132,45 @@ export function ReactionButton({
           }
           aria-label={label}
           aria-pressed={active}
-          aria-haspopup="menu"
-          aria-expanded={trayOpen}
-          aria-controls={trayOpen ? menuId : undefined}
           disabled={disabled || pending}
-          onPointerDown={onPointerDown}
-          onPointerUp={onPointerUp}
-          onPointerLeave={clearTimer}
-          onPointerCancel={clearTimer}
-          onContextMenu={onContextMenu}
+          onClick={toggle}
           onKeyDown={onKeyDown}
         >
-          <Icon name={icon} size={22} />
+          <EkklesiaBrandMark mode="static" tone="dark" size={22} />
           {showCounts && reactionTotal > 0 ? (
-            <span className="tabular-nums text-muted-foreground">
+            <span className="tabular-nums text-xs text-muted-foreground">
               {reactionTotal}
             </span>
           ) : null}
         </button>
-        <button
-          type="button"
-          className="rounded-sm p-1 text-muted-foreground hover:text-[color:var(--brand-gold-ink)] focus-ring"
-          aria-label={t('moreReactions')}
-          disabled={disabled || pending}
-          onClick={() => {
-            setTrayOpen(true);
-            markHintSeen();
-          }}
-        >
-          <Icon name="chevron-up" size={14} />
-        </button>
+
+        {burst && !reducedMotion ? (
+          <div
+            className="pointer-events-none absolute left-1/2 top-0 z-20 -translate-x-1/2"
+            aria-hidden="true"
+          >
+            <span className="ek-amen-burst absolute left-1/2 top-0 -translate-x-1/2 whitespace-nowrap text-sm font-semibold tracking-wide text-[color:var(--brand-gold-ink)]">
+              {t('amen')}
+            </span>
+            {SPARKS.map((spark, index) => (
+              <span
+                key={index}
+                className="ek-amen-spark absolute left-1/2 top-0 h-1.5 w-1.5 rounded-full bg-[color:var(--brand-gold)]"
+                style={{
+                  ['--ek-spark-x' as string]: spark.x,
+                  ['--ek-spark-y' as string]: spark.y,
+                  animationDelay: spark.delay,
+                }}
+              />
+            ))}
+          </div>
+        ) : null}
       </div>
 
-      {showHint ? (
-        <p className="mt-1 text-[0.65rem] text-muted-foreground">
-          {t('reactionHint')}
+      {showCoach ? (
+        <p className="mt-1 max-w-[10rem] text-[0.65rem] leading-snug text-muted-foreground">
+          {t('tapToSayAmen')}
         </p>
-      ) : null}
-
-      {trayOpen ? (
-        <div
-          ref={trayRef}
-          id={menuId}
-          role="menu"
-          aria-label={t('moreReactions')}
-          className="absolute bottom-full left-0 z-20 mb-2 flex gap-1 rounded-xl border border-border bg-surface p-1.5 shadow-md"
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') {
-              e.stopPropagation();
-              setTrayOpen(false);
-              amenRef.current?.focus();
-            }
-          }}
-        >
-          {ALL_CODES.map((code) => {
-            const selected = myReaction === code;
-            return (
-              <button
-                key={code}
-                type="button"
-                role="menuitemradio"
-                aria-checked={selected}
-                className={[
-                  'inline-flex h-9 w-9 items-center justify-center rounded-lg focus-ring',
-                  selected
-                    ? 'bg-[color:var(--brand-gold)] text-[color:var(--brand-ink)]'
-                    : 'text-muted-foreground hover:bg-surface-muted',
-                ].join(' ')}
-                onClick={() =>
-                  void apply(nextReactionState(myReaction, { type: 'pick', code }))
-                }
-              >
-                <Icon name={REACTION_ICONS[code]} size={16} />
-                <span className="sr-only">{sg(`reaction.${code}`)}</span>
-              </button>
-            );
-          })}
-        </div>
       ) : null}
     </div>
   );

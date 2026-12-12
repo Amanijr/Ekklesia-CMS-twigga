@@ -28,11 +28,66 @@
   }
 }
 
+/* Festive Amen word float (Ekklesia mark tap). */
+@keyframes ek-amen-burst {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 0.35rem) scale(0.92);
+  }
+  18% {
+    opacity: 1;
+    transform: translate(-50%, -0.15rem) scale(1.05);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -2.4rem) scale(1);
+  }
+}
+
+@keyframes ek-amen-spark {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 0) scale(0.4);
+  }
+  25% {
+    opacity: 1;
+    transform: translate(
+        calc(-50% + var(--ek-spark-x, 0px)),
+        var(--ek-spark-y, -1rem)
+      )
+      scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(
+        calc(-50% + var(--ek-spark-x, 0px)),
+        calc(var(--ek-spark-y, -1rem) - 0.6rem)
+      )
+      scale(0.5);
+  }
+}
+
+.ek-amen-burst {
+  animation: ek-amen-burst 850ms var(--ease-standard, cubic-bezier(0.2, 0, 0, 1))
+    both;
+}
+
+.ek-amen-spark {
+  animation: ek-amen-spark 850ms var(--ease-standard, cubic-bezier(0.2, 0, 0, 1))
+    both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   @keyframes ek-react-pulse {
     0%,
     100% {
       transform: none;
     }
+  }
+
+  .ek-amen-burst,
+  .ek-amen-spark {
+    animation: none;
+    opacity: 0;
   }
 }
