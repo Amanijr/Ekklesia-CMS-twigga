@@ -29,7 +29,7 @@ function settingsPath(churchId: string): string {
 
 function churchRowFromDoc(fields: Record<string, unknown>) {
   return {
-    id: String(fields.id),
+    id: String(fields.id ?? fields.churchId),
     name: String(fields.name ?? ''),
     shortName: asString(fields.shortName),
     displayName: asString(fields.displayName),
@@ -53,7 +53,7 @@ function settingsRowFromDoc(fields: Record<string, unknown>) {
       ? (fields.settings as Record<string, unknown>)
       : {};
   return {
-    id: String(fields.id),
+    id: String(fields.id ?? fields.churchId),
     churchId: String(fields.churchId),
     settings,
     createdAt: new Date(String(fields.createdAt)),
