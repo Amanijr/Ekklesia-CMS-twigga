@@ -219,6 +219,18 @@ export async function getMembershipForPersonTwigga(
   return match ? membershipRowFromDoc(match) : null;
 }
 
+/** Non-deleted membership rows for a person (used for reconcile conflict checks). */
+export async function countMembershipsForPersonTwigga(
+  ctx: Ctx,
+  personId: string,
+): Promise<number> {
+  const rows = await twiggaQueryDocuments(membershipsPath(ctx.churchId), {
+    filters: [{ fieldPath: 'personId', op: '==', value: personId }],
+    limit: 10,
+  });
+  return rows.filter((r) => !r.fields.deletedAt).length;
+}
+
 export async function createVisitorMembershipTwigga(
   ctx: Ctx,
   personId: string,
