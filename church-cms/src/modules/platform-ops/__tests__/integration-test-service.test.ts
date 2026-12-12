@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { PlatformCtx } from '@/platform/auth/ctx';
 import { listIntegrationTests, runIntegrationTest } from '../integration-test-service';
+import { replayWebhookEvent } from '../integrations-service';
 
 test('a failed provider connection is saved as diagnostic evidence', async (t) => {
   for (const key of ['TWIGGA_ACCESS_TOKEN', 'RESEND_API_KEY']) {
@@ -49,4 +50,37 @@ test('a failed provider connection is saved as diagnostic evidence', async (t) =
   const history = await listIntegrationTests(ctx, 'email.resend');
   assert.equal(history.items[0]?.correlationId, ctx.requestId);
   assert.equal(history.items[0]?.ok, false);
+});
+
+
+test('replay rejects non-retryable webhook records before writing an attempt', async (t) => {
+  const previous = process.env.TWIGGA_ACCESS_TOKEN;
+  process.env.TWIGGA_ACCESS_TOKEN = 'fixture-credential';
+  t.after(() => {
+    if (previous === undefined) delete process.env.TWIGGA_ACCESS_TOKEN;
+    else process.env.TWIGGA_ACCESS_TOKEN = previous;
+  });
+
+  const records = [
+    { direction: 'outgoing', processingStatus: 'failed', integrationCode: 'notify.sendly' },
+    { direction: 'incoming', processingStatus: 'succeeded', integrationCode: 'notify.sendly' },
+    { direction: 'incoming', processingStatus: 'failed', integrationCode: 'storage.twigga' },
+  ];
+  for (const fields of records) {
+    const fetchMock = t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+      assert.match(url, /\/platform\/webhook_events\/docs\/fixture-1$/);
+      assert.equal(init.method, 'GET');
+      return Response.json({ fields });
+    });
+    const ctx: PlatformCtx = {
+      actor: { userAccountId: 'operator-1' },
+      requestId: 'correlation-1',
+      locale: 'en',
+      platformPermissions: new Set(['platform:integrations_write']),
+      isPlatformOperator: true,
+    };
+    await assert.rejects(replayWebhookEvent(ctx, 'fixture-1', { reason: 'Verify retry eligibility' }), { status: 409 });
+    assert.equal(fetchMock.mock.callCount(), 1);
+    fetchMock.mock.restore();
+  }
 });
