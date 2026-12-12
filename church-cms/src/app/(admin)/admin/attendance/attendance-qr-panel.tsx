@@ -194,8 +194,12 @@ export function AttendanceQrPanel({
       ) : null}
 
       {dataUrl && checkInUrl ? (
-        <div className="@container rounded-md border border-border bg-surface-muted/40 p-4">
-          <div className="flex flex-col items-center gap-4 @lg:flex-row @lg:items-start">
+        <div className="rounded-md border border-border bg-surface-muted/40 p-4">
+          {/*
+            Always stack: this panel usually lives in a ~280–360px capture sidebar.
+            A side-by-side row leaves too little width for the check-in URL input.
+          */}
+          <div className="flex flex-col items-center gap-4">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={dataUrl}
@@ -204,14 +208,21 @@ export function AttendanceQrPanel({
               height={280}
               className="h-auto w-full max-w-[200px] shrink-0 rounded-md bg-white p-2 shadow-sm"
             />
-            <div className="flex w-full min-w-0 flex-1 flex-col gap-3">
+            <div className="flex w-full min-w-0 flex-col gap-3">
               {expiresAt ? (
                 <p className="text-xs text-muted-foreground">
                   {ta('expiresAt', { when: formatDateTime(expiresAt) })}
                 </p>
               ) : null}
               <Field label={ta('checkInLink')} hint={ta('checkInLinkHint')}>
-                <Input readOnly value={checkInUrl} aria-label={ta('checkInLink')} />
+                <Input
+                  readOnly
+                  dense
+                  value={checkInUrl}
+                  title={checkInUrl}
+                  aria-label={ta('checkInLink')}
+                  className="font-mono text-xs"
+                />
               </Field>
               <div className="flex flex-wrap gap-2">
                 <Button size="sm" variant="primary" onClick={handleDownload}>
