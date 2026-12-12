@@ -54,7 +54,9 @@ export async function twiggaGetDocument(
     fields?: Record<string, unknown>;
     document?: { fields?: Record<string, unknown> };
   };
-  return body.fields ?? body.document?.fields ?? (body as Record<string, unknown>);
+  const fields = body.fields ?? body.document?.fields ?? (body as Record<string, unknown>);
+  if (fields.id != null || documentId === 'self') return fields;
+  return { ...fields, id: documentId };
 }
 
 /** PUT create/replace a document. */
@@ -137,8 +139,12 @@ export async function twiggaQueryDocuments(
     results?: Array<{ id?: string; documentId?: string; fields?: Record<string, unknown> }>;
   };
   const rows = body.documents ?? body.results ?? [];
-  return rows.map((row) => ({
-    id: String(row.id ?? row.documentId ?? ''),
-    fields: row.fields ?? {},
-  }));
+  return rows.map((row) => {
+    const id = String(row.id ?? row.documentId ?? '');
+    const fields = row.fields ?? {};
+    return {
+      id,
+      fields: fields.id == null && id && id !== 'self' ? { ...fields, id } : fields,
+    };
+  });
 }
