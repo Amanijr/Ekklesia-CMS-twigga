@@ -91,3 +91,10 @@
     opacity: 0;
   }
 }
+
+.ek-initial-splash { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; overflow: hidden; background: #0a0b10; animation: ek-initial-splash-out 420ms ease 1.78s forwards; pointer-events: none; }
+.ek-initial-splash__fallback, .ek-initial-splash__motion { position: absolute; width: min(42vw, 13rem); height: min(42vw, 13rem); object-fit: contain; }
+.ek-initial-splash__fallback { opacity: .92; }
+.ek-initial-splash__motion { mix-blend-mode: screen; }
+@keyframes ek-initial-splash-out { to { opacity: 0; visibility: hidden; } }
+@media (prefers-reduced-motion: reduce) { .ek-initial-splash { display: none; } }
