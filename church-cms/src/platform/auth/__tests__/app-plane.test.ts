@@ -21,6 +21,13 @@ describe('classifyAppPlane', () => {
 });
 
 describe('planeAllowsPagePath', () => {
+  it('allows public attendance check-in on every production host', () => {
+    for (const plane of ['member', 'church_admin', 'platform'] as const) {
+      assert.equal(planeAllowsPagePath(plane, '/check-in'), true);
+    }
+    assert.equal(planeAllowsPagePath('church_admin', '/check-in-private'), false);
+  });
+
   it('keeps shells isolated on production planes', () => {
     assert.equal(planeAllowsPagePath('member', '/home'), true);
     assert.equal(planeAllowsPagePath('member', '/admin/dashboard'), false);

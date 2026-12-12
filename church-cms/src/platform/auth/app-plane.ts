@@ -26,6 +26,7 @@ const AUTH_PATH_PREFIXES = [
   '/reset',
   '/access-denied',
   '/register-church',
+  '/check-in',
 ] as const;
 
 function normalizeHost(raw: string | null | undefined): string {
