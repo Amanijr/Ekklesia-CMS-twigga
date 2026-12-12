@@ -33,11 +33,41 @@ function main() {
   if (!baseUrl) return;
 
   return (async () => {
-    const spec = await fetch(`${baseUrl}/api/openapi.json`);
+    const origin = new URL(baseUrl);
+    if (!['http:', 'https:'].includes(origin.protocol) || origin.username || origin.password) {
+      throw new Error('BASE_URL must be an HTTP(S) URL without credentials');
+    }
+    const get = (path, headers) => fetch(new URL(path, origin), {
+      headers,
+      redirect: 'manual',
+      signal: AbortSignal.timeout(10_000),
+    });
+    const requestId = 'smoke_release_liveness';
+    const health = await get('/api/v1/health', { 'X-Request-Id': requestId });
+    if (!health.ok || health.headers.get('x-request-id') !== requestId) {
+      throw new Error(`liveness or request ID failed (HTTP ${health.status})`);
+    }
+    const payload = await health.json();
+    if (payload.data?.status !== 'ok' || payload.data?.service !== 'church-cms') {
+      throw new Error('unexpected church CMS liveness payload');
+    }
+    for (const path of [
+      '/api/v1/platform/me',
+      '/api/v1/platform/accounts/directory',
+      '/api/v1/platform/support/content',
+    ]) {
+      const response = await get(path);
+      if (response.status !== 401 && response.status !== 403) {
+        throw new Error(`expected anonymous denial from ${path}, got HTTP ${response.status}`);
+      }
+    }
+    console.log('SMOKE_PLATFORM_ANONYMOUS_OK', { health: health.status });
+
+    const spec = await get('/api/openapi.json');
     if (!spec.ok) {
       throw new Error(`openapi.json HTTP ${spec.status}`);
     }
-    const docs = await fetch(`${baseUrl}/api/docs`);
+    const docs = await get('/api/docs');
     if (!docs.ok) {
       throw new Error(`docs HTTP ${docs.status}`);
     }
