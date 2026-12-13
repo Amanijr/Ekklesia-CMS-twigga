@@ -12,6 +12,8 @@ import {
 describe('SoD role templates', () => {
   it('church administrator does not approve or post finance by default', () => {
     const set = new Set(CHURCH_ADMINISTRATOR_PERMISSIONS);
+    assert.equal(set.has('finance_reports:read'), true);
+    assert.equal(set.has('offerings:read'), true);
     assert.equal(set.has('disbursements:approve'), false);
     assert.equal(set.has('journals:post'), false);
     assert.equal(set.has('journals:reverse'), false);

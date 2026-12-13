@@ -61,7 +61,7 @@ const ROLE_PERMS = {
     'pastoral_analytics:read', 'member_posts:moderate', 'preferences:self', 'messages:send',
     'messages:bulk_send', 'projects:read', 'projects:write', 'projects:assign', 'projects:interest',
     'directory:read', 'media:upload', 'audit:read', 'church:read', 'church:update', 'roles:read',
-    'roles:assign', 'exports:run', 'imports:run',
+    'roles:assign', 'exports:run', 'imports:run', 'offerings:read', 'finance_reports:read',
   ],
   senior_pastor: [
     'church:read', 'church:update', 'people:read', 'people:create', 'people:update',

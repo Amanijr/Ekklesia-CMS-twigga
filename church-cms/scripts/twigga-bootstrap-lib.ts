@@ -277,7 +277,26 @@ async function ensureRoles(
   }
   const now = new Date().toISOString();
   for (const roleDef of DEFAULT_CHURCH_ROLES) {
-    if (byCode[roleDef.code]) continue;
+    if (byCode[roleDef.code]) {
+      const roleId = byCode[roleDef.code];
+      const existingRole = await readDoc(
+        churchCollection(churchId, 'roles'),
+        roleId,
+      );
+      const current = Array.isArray(existingRole?.permissionCodes)
+        ? existingRole.permissionCodes.map(String)
+        : [];
+      const missing = roleDef.permissions.filter((code) => !current.includes(code));
+      if (existingRole && missing.length > 0) {
+        await twiggaSetDocument(churchCollection(churchId, 'roles'), roleId, {
+          ...existingRole,
+          permissionCodes: [...current, ...missing],
+          updatedAt: now,
+          updatedBy: actorUserId,
+        });
+      }
+      continue;
+    }
     const roleId = newId();
     await ensureDoc(churchCollection(churchId, 'roles'), roleId, {
       id: roleId,

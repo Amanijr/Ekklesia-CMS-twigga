@@ -50,6 +50,8 @@ export const CHURCH_ADMINISTRATOR_PERMISSIONS = [
   'projects:write',
   'projects:assign',
   'projects:interest',
+  'offerings:read',
+  'finance_reports:read',
   'directory:read',
   'media:upload',
   'audit:read',
@@ -333,7 +335,8 @@ export const ROLE_TEMPLATES: readonly RoleTemplateDef[] = [
   {
     code: 'church_administrator',
     name: 'Church Administrator',
-    description: 'Church-wide operations and access management without finance approve/post.',
+    description:
+      'Church-wide operations and finance report visibility without finance approve/post.',
     permissions: CHURCH_ADMINISTRATOR_PERMISSIONS,
     allowedScopes: ['church'],
     bootstrap: true,
