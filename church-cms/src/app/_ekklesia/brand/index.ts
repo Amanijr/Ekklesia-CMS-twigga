@@ -22,9 +22,3 @@ export {
   hasSeenEkklesiaIntro,
   markEkklesiaIntroSeen,
 } from './intro-session';
-
-export { ChurchThemeScope } from './church-theme-scope';
-export type { ChurchThemeScopeProps } from './church-theme-scope';
-export { ChurchThemePreview } from './church-theme-preview';
-export { deriveChurchThemeVars } from './church-theme-vars';
-export type { ChurchBrandingColours } from './church-theme-vars';

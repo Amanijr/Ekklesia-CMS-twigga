@@ -9,7 +9,6 @@ import {
   SessionProvider,
   type Session,
 } from '@/app/_ekklesia/session';
-import { ChurchThemeScope } from '@/app/_ekklesia/brand/church-theme-scope';
 import { AdminShell } from '@/app/_ekklesia/shell';
 import { ToastProvider } from '@/app/_ekklesia/ui';
 import { syncLocaleCookie } from '@/i18n/sync-locale-cookie';
@@ -146,17 +145,15 @@ export function AdminProviders({ children }: AdminProvidersProps): React.ReactEl
             {loading ? 'Loading…' : null}
           </div>
         ) : (
-          <ChurchThemeScope branding={session.church?.config?.branding}>
-            <AdminShell
-              groups={groups}
-              churchName={churchName ?? undefined}
-              topbarEnd={<TopbarEnd />}
-              sidebarFooter={<SidebarFooter />}
-              banner={error ? <SessionBanner error={error} /> : undefined}
-            >
-              {children}
-            </AdminShell>
-          </ChurchThemeScope>
+          <AdminShell
+            groups={groups}
+            churchName={churchName ?? undefined}
+            topbarEnd={<TopbarEnd />}
+            sidebarFooter={<SidebarFooter />}
+            banner={error ? <SessionBanner error={error} /> : undefined}
+          >
+            {children}
+          </AdminShell>
         )}
       </ToastProvider>
     </SessionProvider>
