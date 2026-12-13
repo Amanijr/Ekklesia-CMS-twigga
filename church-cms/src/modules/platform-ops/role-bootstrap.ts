@@ -1,7 +1,7 @@
 import type { PermissionCode } from '@/modules/access-control/permissions';
 import type { RoleScopeType } from '@/modules/access-control/constants';
 
-/** Church Administrator — ops without finance approve/post/reverse (SoD). */
+/** Church Administrator — ops plus demo finance operate (pilot). */
 export const CHURCH_ADMINISTRATOR_PERMISSIONS = [
   'people:read',
   'people:create',
@@ -51,7 +51,35 @@ export const CHURCH_ADMINISTRATOR_PERMISSIONS = [
   'projects:assign',
   'projects:interest',
   'offerings:read',
+  'offerings:write',
+  'offerings:verify',
+  'funds:read',
+  'funds:write',
+  'accounts:read',
+  'accounts:write',
+  'periods:write',
+  'pledges:read',
+  'pledges:write',
+  'pledges:follow_up',
+  'journals:read',
+  'journals:draft',
+  'journals:post',
+  'journals:reverse',
+  'disbursements:request',
+  'disbursements:pay',
+  'disbursements:approve',
   'finance_reports:read',
+  'budgets:read',
+  'budgets:write',
+  'budgets:approve',
+  'transfers:write',
+  'reconciliations:write',
+  'partnerships:confidential_read',
+  'partnerships:write',
+  'partnerships:approve',
+  'partnerships:payment_record',
+  'partnerships:payment_verify',
+  'partnerships:aggregate_read',
   'directory:read',
   'media:upload',
   'audit:read',
@@ -336,7 +364,7 @@ export const ROLE_TEMPLATES: readonly RoleTemplateDef[] = [
     code: 'church_administrator',
     name: 'Church Administrator',
     description:
-      'Church-wide operations and finance report visibility without finance approve/post.',
+      'Church-wide operations including demo finance operate (pilot).',
     permissions: CHURCH_ADMINISTRATOR_PERMISSIONS,
     allowedScopes: ['church'],
     bootstrap: true,

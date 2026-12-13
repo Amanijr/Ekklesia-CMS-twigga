@@ -10,13 +10,12 @@ import {
 } from '../../platform-ops/role-bootstrap.ts';
 
 describe('SoD role templates', () => {
-  it('church administrator does not approve or post finance by default', () => {
+  it('church administrator can operate finance for the demo pilot', () => {
     const set = new Set(CHURCH_ADMINISTRATOR_PERMISSIONS);
     assert.equal(set.has('finance_reports:read'), true);
-    assert.equal(set.has('offerings:read'), true);
-    assert.equal(set.has('disbursements:approve'), false);
-    assert.equal(set.has('journals:post'), false);
-    assert.equal(set.has('journals:reverse'), false);
+    assert.equal(set.has('offerings:write'), true);
+    assert.equal(set.has('journals:post'), true);
+    assert.equal(set.has('disbursements:approve'), true);
     assert.equal(set.has('roles:assign'), true);
   });
 

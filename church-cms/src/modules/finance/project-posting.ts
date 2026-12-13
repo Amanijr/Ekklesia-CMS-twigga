@@ -181,7 +181,7 @@ export async function allocateContributionToCommitment(
   let commitmentId = opts.commitmentId ?? contribution.commitmentId ?? null;
 
   if (opts.commitmentId) {
-    const commitment = await repo.getProjectCommitment(db, opts.commitmentId);
+    const commitment = await repo.getProjectCommitment(db, ctx, opts.commitmentId);
     if (!commitment) throw notFound();
     if (commitment.projectId !== contribution.projectId) {
       throw validationFailed([
@@ -205,9 +205,7 @@ export async function allocateContributionToCommitment(
     }
     commitmentId = opts.commitmentId;
   } else if (!commitmentId && contribution.personId) {
-    const target = await repo.findAllocatableCommitment(
-      db,
-      contribution.projectId,
+    const target = await repo.findAllocatableCommitment(db, ctx, contribution.projectId,
       contribution.personId,
     );
     if (target) {
@@ -226,11 +224,11 @@ export async function refreshCommitmentStatus(
   ctx: Ctx,
   commitmentId: string,
 ) {
-  const commitment = await repo.getProjectCommitment(db, commitmentId);
+  const commitment = await repo.getProjectCommitment(db, ctx, commitmentId);
   if (!commitment) return;
   if (commitment.status === 'cancelled') return;
 
-  const applied = await repo.sumPostedAgainstCommitment(db, commitmentId);
+  const applied = await repo.sumPostedAgainstCommitment(db, ctx, commitmentId);
   const next = commitmentStatusFromApplied(
     commitment.amountMinor,
     applied,

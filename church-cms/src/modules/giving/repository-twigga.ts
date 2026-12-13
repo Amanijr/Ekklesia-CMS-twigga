@@ -484,7 +484,7 @@ export async function listPostedProjectContributionsInPeriodTwigga(
     '@/modules/finance/docs-twigga'
   );
   const [childContributions, churchContributions, projects] = await Promise.all([
-    listChildFinanceDocs('project_contributions'),
+    listChildFinanceDocs(ctx.churchId, 'project_contributions'),
     listChurchDocs(ctx, 'project_contributions'),
     listChurchDocs(ctx, 'projects'),
   ]);

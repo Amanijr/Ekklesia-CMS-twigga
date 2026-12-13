@@ -462,7 +462,7 @@ export async function getFinanceOverview(ctx: Ctx, query: FinanceOverviewQuery =
   const unpaid = await repo.listUnpaidPledges(db, ctx, { limit: 50 });
   const unpaidWithApplied = await Promise.all(
     unpaid.map(async (p: any) => {
-      const applied = await repo.sumPledgeApplications(db, p.id);
+      const applied = await repo.sumPledgeApplications(db, ctx, p.id);
       return toPledgeResponse(p, applied);
     }),
   );
@@ -1035,7 +1035,7 @@ export async function applyPledgeReceipt(
   }
 
   const id = await repo.insertPledgeApplication(db, ctx, pledgeId, body);
-  const appliedMinor = await repo.sumPledgeApplications(db, pledgeId);
+  const appliedMinor = await repo.sumPledgeApplications(db, ctx, pledgeId);
   const nextStatus = pledgeStatusFromApplied(
     pledge.amountMinor,
     appliedMinor,
@@ -1052,7 +1052,7 @@ export async function applyPledgeReceipt(
     metadata: { applicationId: id, journalId: body.journalId, amountMinor: body.amountMinor, status: nextStatus },
   });
 
-  const application = await repo.getPledgeApplication(db, id);
+  const application = await repo.getPledgeApplication(db, ctx, id);
   if (!application) throw notFound();
   const updated = await repo.getPledge(db, ctx, pledgeId);
   if (!updated) throw notFound();
@@ -1078,7 +1078,7 @@ export async function listUnpaidPledges(ctx: Ctx, query: ListUnpaidPledgesQuery)
   const rows = await repo.listUnpaidPledges(db, ctx, { ...query, personId });
   const data = await Promise.all(
     rows.map(async (row: any) => {
-      const appliedMinor = await repo.sumPledgeApplications(db, row.id);
+      const appliedMinor = await repo.sumPledgeApplications(db, ctx, row.id);
       return toPledgeResponse(row, appliedMinor);
     }),
   );
@@ -1089,7 +1089,7 @@ export async function listJournals(ctx: Ctx, query: ListJournalsQuery) {
   assertCanReadJournals(ctx);
   const db = getDb();
   const rows = await repo.listJournals(db, ctx, query);
-  const lines = await repo.listJournalLinesFor(db, rows.map((r: any) => r.id));
+  const lines = await repo.listJournalLinesFor(db, ctx, rows.map((r: any) => r.id));
   return {
     data: rows.map((row: any) =>
       toJournalResponse(
@@ -1105,7 +1105,7 @@ export async function getJournal(ctx: Ctx, id: string) {
   const db = getDb();
   const row = await repo.getJournal(db, ctx, id);
   if (!row) throw notFound();
-  const lines = await repo.listJournalLines(db, id);
+  const lines = await repo.listJournalLines(db, ctx, id);
   return toJournalResponse(row, lines);
 }
 export async function createJournal(ctx: Ctx, body: CreateJournalBody) {
@@ -1141,7 +1141,7 @@ export async function postJournal(ctx: Ctx, id: string) {
   const year = await repo.getFinancialYear(db, ctx, row.financialYearId);
   if (!year) throw notFound();
   if (year.status !== 'open') throw conflict('Cannot post into a closed financial year.');
-  const lines = await repo.listJournalLines(db, id);
+  const lines = await repo.listJournalLines(db, ctx, id);
   if (!journalLinesBalance(lines)) throw conflict('Journal lines must balance before posting.');
   await repo.markJournalPosted(db, ctx, id);
   await writeAudit(db, ctx, { action: 'finance.journal.posted', entityType: 'journal', entityId: id });
@@ -1246,8 +1246,8 @@ async function mapReconciliation(ctx: Ctx, id: string) {
   const db = getDb();
   const row = await repo.getAccountReconciliation(db, ctx, id);
   if (!row) throw notFound();
-  const clearedNetMinor = await repo.sumClearedNetMinor(db, id);
-  const clearedIds = await repo.listClearedJournalLineIds(db, id);
+  const clearedNetMinor = await repo.sumClearedNetMinor(db, ctx, id);
+  const clearedIds = await repo.listClearedJournalLineIds(db, ctx, id);
   const differenceMinor =
     row.beginningBalanceMinor + clearedNetMinor - row.statementBalanceMinor;
   return toAccountReconciliationResponse(row, {
@@ -1385,7 +1385,7 @@ export async function completeAccountReconciliation(ctx: Ctx, reconciliationId: 
   if (!row) throw notFound();
   if (row.status !== 'open') throw conflict('Only open reconciliations can be completed.');
 
-  const clearedNetMinor = await repo.sumClearedNetMinor(db, reconciliationId);
+  const clearedNetMinor = await repo.sumClearedNetMinor(db, ctx, reconciliationId);
   const differenceMinor =
     row.beginningBalanceMinor + clearedNetMinor - row.statementBalanceMinor;
   if (differenceMinor !== 0) {
@@ -1414,7 +1414,7 @@ export async function cancelAccountReconciliation(ctx: Ctx, reconciliationId: st
   if (!row) throw notFound();
   if (row.status !== 'open') throw conflict('Only open reconciliations can be cancelled.');
 
-  await repo.deleteReconciliationClears(db, reconciliationId);
+  await repo.deleteReconciliationClears(db, ctx, reconciliationId);
   await repo.markReconciliationCancelled(db, ctx, reconciliationId);
   await writeAudit(db, ctx, {
     action: 'finance.reconciliation.cancelled',
@@ -1442,7 +1442,7 @@ export async function reverseJournal(ctx: Ctx, id: string) {
     throw conflict('Cannot reverse in a closed financial year.');
   }
 
-  const lines = await repo.listJournalLines(db, id);
+  const lines = await repo.listJournalLines(db, ctx, id);
   if (lines.length < 2) throw conflict('Journal has insufficient lines to reverse.');
   if (!journalLinesBalance(lines)) throw conflict('Original journal lines must balance.');
 
@@ -1614,6 +1614,7 @@ export async function listProjects(ctx: Ctx, query: ListProjectsQuery) {
   const rows = await repo.listProjects(db, ctx, query);
   const mediaRows = await repo.listProjectMediaForProjects(
     db,
+    ctx,
     rows.map((r: any) => r.id),
   );
   const mediaByProject = new Map<string, typeof mediaRows>();
@@ -1639,26 +1640,26 @@ export async function getProject(ctx: Ctx, id: string) {
     ? null
     : ((await findPersonIdForUser(db, ctx)) ?? ctx.actor.personId ?? null);
 
-  let contributions = await repo.listProjectContributions(db, id);
-  let commitments = await repo.listProjectCommitments(db, id);
+  let contributions = await repo.listProjectContributions(db, ctx, id);
+  let commitments = await repo.listProjectCommitments(db, ctx, id);
   const interestRequests = isFinance
-    ? await repo.listProjectInterests(db, id, 'pending')
+    ? await repo.listProjectInterests(db, ctx, id, 'pending')
     : [];
   if (!isFinance) {
     contributions = contributions.filter((c: any) => c.personId === actorPersonId);
     commitments = commitments.filter((c: any) => c.personId === actorPersonId);
   }
 
-  const assignments = await repo.listProjectAssignments(db, id);
-  const media = await repo.listProjectMedia(db, id);
-  const postedMinor = await repo.sumProjectContributionsByStatus(db, id, 'posted');
+  const assignments = await repo.listProjectAssignments(db, ctx, id);
+  const media = await repo.listProjectMedia(db, ctx, id);
+  const postedMinor = await repo.sumProjectContributionsByStatus(db, ctx, id, 'posted');
   const pendingMinor = isFinance
-    ? await repo.sumProjectContributionsByStatus(db, id, 'pending')
+    ? await repo.sumProjectContributionsByStatus(db, ctx, id, 'pending')
     : contributions
         .filter((c: any) => c.status === 'pending')
         .reduce((sum: any, c: any) => sum + c.amountMinor, 0);
   const committedMinor = isFinance
-    ? await repo.sumProjectCommitments(db, id)
+    ? await repo.sumProjectCommitments(db, ctx, id)
     : commitments
         .filter((c: any) => c.status !== 'cancelled')
         .reduce((sum: any, c: any) => sum + c.amountMinor, 0);
@@ -1871,9 +1872,7 @@ export async function closeProject(
     throw conflict('Only active projects can be closed.');
   }
 
-  const pendingMinor = await repo.sumProjectContributionsByStatus(
-    db,
-    projectId,
+  const pendingMinor = await repo.sumProjectContributionsByStatus(db, ctx, projectId,
     'pending',
   );
   if (pendingMinor > 0) {
@@ -1966,7 +1965,7 @@ export async function assignProjectPerson(
       entityId: projectId,
       metadata: { assignmentId: id, personId: body.personId },
     });
-    const row = await repo.getProjectAssignment(db, id);
+    const row = await repo.getProjectAssignment(db, ctx, id);
     if (!row) throw notFound();
     return toProjectAssignmentResponse(row);
   } catch (e) {
@@ -2012,7 +2011,7 @@ export async function recordProjectContribution(
   }
 
   if (body.commitmentId) {
-    const commitment = await repo.getProjectCommitment(db, body.commitmentId);
+    const commitment = await repo.getProjectCommitment(db, ctx, body.commitmentId);
     if (!commitment || commitment.projectId !== projectId) throw notFound();
     if (commitment.status === 'cancelled') {
       throw conflict('Cannot record against a cancelled commitment.');
@@ -2037,7 +2036,7 @@ export async function recordProjectContribution(
       source: isFinance ? 'finance' : 'member',
     },
   });
-  const row = await repo.getProjectContribution(db, id);
+  const row = await repo.getProjectContribution(db, ctx, id);
   if (!row) throw notFound();
   return toProjectContributionResponse(row);
 }
@@ -2079,7 +2078,7 @@ export async function decideProjectContribution(
       journalId,
       body.commitmentId ?? row.commitmentId,
     );
-    const afterPost = await repo.getProjectContribution(db, contributionId);
+    const afterPost = await repo.getProjectContribution(db, ctx, contributionId);
     if (!afterPost) throw notFound();
     const commitmentId = await allocateContributionToCommitment(db, ctx, afterPost, {
       commitmentId: body.commitmentId,
@@ -2097,7 +2096,7 @@ export async function decideProjectContribution(
     entityId: contributionId,
     metadata: { reason: body.reason ?? null },
   });
-  const after = await repo.getProjectContribution(db, contributionId);
+  const after = await repo.getProjectContribution(db, ctx, contributionId);
   if (!after) throw notFound();
   return toProjectContributionResponse(after);
 }
@@ -2154,7 +2153,7 @@ export async function createProjectCommitment(
       source: isFinance ? 'finance' : 'member',
     },
   });
-  const row = await repo.getProjectCommitment(db, id);
+  const row = await repo.getProjectCommitment(db, ctx, id);
   if (!row) throw notFound();
   return toProjectCommitmentResponse(row);
 }
@@ -2192,7 +2191,7 @@ export async function expressProjectInterest(
   const person = await getPersonInChurch(db, ctx, personId);
   if (!person) throw notFound();
 
-  const pending = await repo.findPendingProjectInterest(db, projectId, personId);
+  const pending = await repo.findPendingProjectInterest(db, ctx, projectId, personId);
   if (pending) {
     throw conflict('A pending interest request already exists for this person.');
   }
@@ -2245,7 +2244,7 @@ export async function decideProjectInterest(
     } catch (e) {
       if (isUniqueViolation(e)) {
         // Already assigned — still accept the interest request
-        const assignments = await repo.listProjectAssignments(db, existing.projectId);
+        const assignments = await repo.listProjectAssignments(db, ctx, existing.projectId);
         resultingAssignmentId = assignments.find(
           (a: any) => a.personId === existing.personId,
         )?.id;

@@ -86,6 +86,13 @@ const needsDateRange = (id: string): boolean =>
   id === 'R-FIN-09';
 const needsAsOf = (id: string): boolean => id === 'R-FIN-08';
 
+function monthToDateRange(): { from: string; to: string } {
+  const now = new Date();
+  const to = now.toISOString().slice(0, 10);
+  const from = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10);
+  return { from, to };
+}
+
 export function ReportsClient({
   initialReportId,
 }: {
@@ -98,13 +105,16 @@ export function ReportsClient({
   const saved = useApiList<SavedReport>('/api/v1/saved-reports');
   const units = useApiList<OrganisationalUnit>('/api/v1/organisational-units?limit=100');
   const [selected, setSelected] = useState<string | null>(initialReportId);
-  const [filters, setFilters] = useState<Filters>({
-    from: '',
-    to: '',
-    unitId: '',
-    accountId: '',
-    projectId: '',
-    asOf: '',
+  const [filters, setFilters] = useState<Filters>(() => {
+    const { from, to } = monthToDateRange();
+    return {
+      from,
+      to,
+      unitId: '',
+      accountId: '',
+      projectId: '',
+      asOf: to,
+    };
   });
   const [result, setResult] = useState<ReportResult | null>(null);
   const [running, setRunning] = useState(false);
@@ -145,7 +155,14 @@ export function ReportsClient({
   const autoRun = useCallback(async (): Promise<void> => {
     if (autoRan || !initialReportId || needsUnit(initialReportId)) return;
     setAutoRan(true);
-    await execute(() => apiFetch<ReportResult>(`/api/v1/reports/${initialReportId}`));
+    const { from, to } = monthToDateRange();
+    const params = new URLSearchParams();
+    params.set('from', from);
+    params.set('to', to);
+    if (needsAsOf(initialReportId)) params.set('asOf', to);
+    await execute(() =>
+      apiFetch<ReportResult>(`/api/v1/reports/${initialReportId}?${params.toString()}`),
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialReportId]);
   useLoadEffect(autoRun);

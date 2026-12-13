@@ -299,10 +299,10 @@ export async function listBudgets(db: Db, ctx: Ctx) {
     return ops.listBudgetsTwigga(ctx) as any;
 }
 
-export async function listBudgetLines(db: Db, budgetId: string) {
+export async function listBudgetLines(db: Db, ctx: Ctx, budgetId: string) {
   
     const ops = await import('@/modules/finance/ops-twigga');
-    return ops.listBudgetLinesTwigga(budgetId) as any;
+    return ops.listBudgetLinesTwigga(ctx, budgetId) as any;
 }
 
 export async function setBudgetStatus(

@@ -507,7 +507,7 @@ export async function insertPledgeFollowUpTwigga(
   note: string,
 ) {
   const id = newId();
-  await saveChildFinanceDoc('pledge_follow_ups', {
+  await saveChildFinanceDoc(ctx.churchId, 'pledge_follow_ups', {
     id,
     churchId: ctx.churchId,
     pledgeId,
@@ -524,7 +524,7 @@ export async function insertPledgeApplicationTwigga(
   body: CreatePledgeApplicationBody,
 ) {
   const id = newId();
-  await saveChildFinanceDoc('pledge_applications', {
+  await saveChildFinanceDoc(ctx.churchId, 'pledge_applications', {
     id,
     churchId: ctx.churchId,
     pledgeId,
@@ -534,11 +534,11 @@ export async function insertPledgeApplicationTwigga(
   });
   return id;
 }
-export async function getPledgeApplicationTwigga(id: string) {
-  return getChildFinanceDoc('pledge_applications', id);
+export async function getPledgeApplicationTwigga(churchId: string, id: string) {
+  return getChildFinanceDoc(churchId, 'pledge_applications', id);
 }
-export async function sumPledgeApplicationsTwigga(pledgeId: string) {
-  const rows = await listChildFinanceDocs('pledge_applications');
+export async function sumPledgeApplicationsTwigga(churchId: string, pledgeId: string) {
+  const rows = await listChildFinanceDocs(churchId, 'pledge_applications');
   return rows
     .filter((r) => String(r.pledgeId) === pledgeId)
     .reduce((sum, r) => sum + Number(r.amountMinor ?? 0), 0);
@@ -595,29 +595,31 @@ export async function listJournalsTwigga(ctx: Ctx, query: ListJournalsQuery) {
     });
 }
 
-async function findJournalById(journalId: string) {
-  const indexed = await getChildFinanceDoc('journal_index', journalId);
+async function findJournalById(churchId: string, journalId: string) {
+  const indexed = await getChildFinanceDoc(churchId, 'journal_index', journalId);
   return indexed;
 }
 
-export async function listJournalLinesForTwigga(journalIds: string[]) {
+export async function listJournalLinesForTwigga(ctx: Ctx, journalIds: string[]) {
   if (journalIds.length === 0) return [];
   const out: Record<string, unknown>[] = [];
   for (const journalId of journalIds) {
-    const indexed = await findJournalById(journalId);
-    if (!indexed) continue;
-    const lines = Array.isArray(indexed.lines) ? indexed.lines : [];
+    const journal = await getChurchFinanceDoc(ctx, 'journals', journalId);
+    const source =
+      journal ?? (await findJournalById(ctx.churchId, journalId));
+    if (!source) continue;
+    const lines = Array.isArray(source.lines) ? source.lines : [];
     for (const line of lines) {
       if (!line || typeof line !== 'object') continue;
       const row = line as Record<string, unknown>;
       if (row.deletedAt) continue;
-      out.push(row);
+      out.push({ ...row, journalId });
     }
   }
   return out;
 }
-export async function listJournalLinesTwigga(journalId: string) {
-  return listJournalLinesForTwigga([journalId]);
+export async function listJournalLinesTwigga(ctx: Ctx, journalId: string) {
+  return listJournalLinesForTwigga(ctx, [journalId]);
 }
 
 async function writeJournal(
@@ -625,7 +627,7 @@ async function writeJournal(
   doc: Record<string, unknown>,
 ) {
   await saveChurchFinanceDoc(ctx, 'journals', doc);
-  await saveChildFinanceDoc('journal_index', {
+  await saveChildFinanceDoc(ctx.churchId, 'journal_index', {
     id: String(doc.id),
     churchId: ctx.churchId,
     lines: doc.lines ?? [],
@@ -785,19 +787,19 @@ export async function insertProjectTwigga(ctx: Ctx, body: CreateProjectBody) {
   });
   return id;
 }
-export async function listProjectMediaTwigga(projectId: string) {
+export async function listProjectMediaTwigga(churchId: string, projectId: string) {
   return sortBy(
-    (await listChildFinanceDocs('project_media')).filter(
+    (await listChildFinanceDocs(churchId, 'project_media')).filter(
       (r) => String(r.projectId) === projectId,
     ),
     'sortOrder',
     'asc',
   );
 }
-export async function listProjectMediaForProjectsTwigga(projectIds: string[]) {
+export async function listProjectMediaForProjectsTwigga(churchId: string, projectIds: string[]) {
   if (projectIds.length === 0) return [];
   const wanted = new Set(projectIds);
-  return (await listChildFinanceDocs('project_media'))
+  return (await listChildFinanceDocs(churchId, 'project_media'))
     .filter((r) => wanted.has(String(r.projectId)))
     .sort((a, b) => Number(a.sortOrder ?? 0) - Number(b.sortOrder ?? 0));
 }
@@ -806,10 +808,10 @@ export async function replaceProjectMediaTwigga(
   projectId: string,
   mediaIds: string[],
 ) {
-  const existing = await listProjectMediaTwigga(projectId);
+  const existing = await listProjectMediaTwigga(ctx.churchId, projectId);
   const now = new Date().toISOString();
   for (const row of existing) {
-    await saveChildFinanceDoc('project_media', {
+    await saveChildFinanceDoc(ctx.churchId, 'project_media', {
       ...row,
       deletedAt: now,
       updatedAt: now,
@@ -817,7 +819,7 @@ export async function replaceProjectMediaTwigga(
     });
   }
   for (const [index, mediaAssetId] of mediaIds.entries()) {
-    await saveChildFinanceDoc('project_media', {
+    await saveChildFinanceDoc(ctx.churchId, 'project_media', {
       id: newId(),
       churchId: ctx.churchId,
       projectId,
@@ -879,18 +881,18 @@ export async function listProjectsTwigga(ctx: Ctx, query: ListProjectsQuery) {
   if (query.status) rows = rows.filter((r) => r.status === query.status);
   return sortBy(rows, 'createdAt', 'desc').slice(0, query.limit);
 }
-export async function listProjectAssignmentsTwigga(projectId: string) {
+export async function listProjectAssignmentsTwigga(churchId: string, projectId: string) {
   return sortBy(
-    (await listChildFinanceDocs('project_assignments')).filter(
+    (await listChildFinanceDocs(churchId, 'project_assignments')).filter(
       (r) => String(r.projectId) === projectId,
     ),
     'createdAt',
     'asc',
   );
 }
-export async function listProjectContributionsTwigga(projectId: string) {
+export async function listProjectContributionsTwigga(churchId: string, projectId: string) {
   return sortBy(
-    (await listChildFinanceDocs('project_contributions')).filter(
+    (await listChildFinanceDocs(churchId, 'project_contributions')).filter(
       (r) => String(r.projectId) === projectId,
     ),
     'contributedOn',
@@ -898,32 +900,33 @@ export async function listProjectContributionsTwigga(projectId: string) {
   );
 }
 export async function sumProjectContributionsByStatusTwigga(
+  churchId: string,
   projectId: string,
   status: 'pending' | 'posted' | 'rejected',
 ) {
-  return (await listProjectContributionsTwigga(projectId))
+  return (await listProjectContributionsTwigga(churchId, projectId))
     .filter((r) => r.status === status)
     .reduce((sum, r) => sum + Number(r.amountMinor ?? 0), 0);
 }
-export async function sumProjectContributionsTwigga(projectId: string) {
-  return sumProjectContributionsByStatusTwigga(projectId, 'posted');
+export async function sumProjectContributionsTwigga(churchId: string, projectId: string) {
+  return sumProjectContributionsByStatusTwigga(churchId, projectId, 'posted');
 }
-export async function sumProjectCommitmentsTwigga(projectId: string) {
-  return (await listChildFinanceDocs('project_commitments'))
+export async function sumProjectCommitmentsTwigga(churchId: string, projectId: string) {
+  return (await listChildFinanceDocs(churchId, 'project_commitments'))
     .filter((r) => String(r.projectId) === projectId && r.status !== 'cancelled')
     .reduce((sum, r) => sum + Number(r.amountMinor ?? 0), 0);
 }
-export async function listProjectCommitmentsTwigga(projectId: string) {
+export async function listProjectCommitmentsTwigga(churchId: string, projectId: string) {
   return sortBy(
-    (await listChildFinanceDocs('project_commitments')).filter(
+    (await listChildFinanceDocs(churchId, 'project_commitments')).filter(
       (r) => String(r.projectId) === projectId,
     ),
     'createdAt',
     'desc',
   );
 }
-export async function getProjectCommitmentTwigga(id: string) {
-  return getChildFinanceDoc('project_commitments', id);
+export async function getProjectCommitmentTwigga(churchId: string, id: string) {
+  return getChildFinanceDoc(churchId, 'project_commitments', id);
 }
 export async function insertProjectCommitmentTwigga(
   ctx: Ctx,
@@ -931,7 +934,7 @@ export async function insertProjectCommitmentTwigga(
   body: CreateProjectCommitmentBody & { personId: string },
 ) {
   const id = newId();
-  await saveChildFinanceDoc('project_commitments', {
+  await saveChildFinanceDoc(ctx.churchId, 'project_commitments', {
     id,
     churchId: ctx.churchId,
     projectId,
@@ -949,24 +952,22 @@ export async function setProjectCommitmentStatusTwigga(
   id: string,
   status: string,
 ) {
-  await patchChildFinanceDoc('project_commitments', id, {
+  await patchChildFinanceDoc(ctx.churchId, 'project_commitments', id, {
     status,
     updatedBy: ctx.actor.userAccountId,
   });
 }
-export async function sumPostedAgainstCommitmentTwigga(commitmentId: string) {
-  return (await listChildFinanceDocs('project_contributions'))
+export async function sumPostedAgainstCommitmentTwigga(churchId: string, commitmentId: string) {
+  return (await listChildFinanceDocs(churchId, 'project_contributions'))
     .filter(
       (r) => String(r.commitmentId) === commitmentId && r.status === 'posted',
     )
     .reduce((sum, r) => sum + Number(r.amountMinor ?? 0), 0);
 }
-export async function findAllocatableCommitmentTwigga(
-  projectId: string,
-  personId: string,
-) {
+export async function findAllocatableCommitmentTwigga(churchId: string, projectId: string,
+  personId: string,) {
   const rows = sortBy(
-    (await listChildFinanceDocs('project_commitments')).filter(
+    (await listChildFinanceDocs(churchId, 'project_commitments')).filter(
       (r) =>
         String(r.projectId) === projectId &&
         String(r.personId) === personId &&
@@ -983,7 +984,7 @@ export async function insertProjectAssignmentTwigga(
   body: CreateProjectAssignmentBody,
 ) {
   const id = newId();
-  await saveChildFinanceDoc('project_assignments', {
+  await saveChildFinanceDoc(ctx.churchId, 'project_assignments', {
     id,
     churchId: ctx.churchId,
     projectId,
@@ -994,8 +995,8 @@ export async function insertProjectAssignmentTwigga(
   });
   return id;
 }
-export async function getProjectAssignmentTwigga(id: string) {
-  return getChildFinanceDoc('project_assignments', id);
+export async function getProjectAssignmentTwigga(churchId: string, id: string) {
+  return getChildFinanceDoc(churchId, 'project_assignments', id);
 }
 export async function insertProjectContributionTwigga(
   ctx: Ctx,
@@ -1003,7 +1004,7 @@ export async function insertProjectContributionTwigga(
   body: CreateProjectContributionBody,
 ) {
   const id = newId();
-  await saveChildFinanceDoc('project_contributions', {
+  await saveChildFinanceDoc(ctx.churchId, 'project_contributions', {
     id,
     churchId: ctx.churchId,
     projectId,
@@ -1021,11 +1022,11 @@ export async function insertProjectContributionTwigga(
   });
   return id;
 }
-export async function getProjectContributionTwigga(id: string) {
-  return getChildFinanceDoc('project_contributions', id);
+export async function getProjectContributionTwigga(churchId: string, id: string) {
+  return getChildFinanceDoc(churchId, 'project_contributions', id);
 }
 export async function getProjectContributionInChurchTwigga(ctx: Ctx, id: string) {
-  const row = await getChildFinanceDoc('project_contributions', id);
+  const row = await getChildFinanceDoc(ctx.churchId, 'project_contributions', id);
   if (!row) return null;
   if (row.churchId && String(row.churchId) !== ctx.churchId) return null;
   const project = await getChurchFinanceDoc(ctx, 'projects', String(row.projectId));
@@ -1038,7 +1039,7 @@ export async function markProjectContributionPostedTwigga(
   journalId: string,
   commitmentId: string | null,
 ) {
-  await patchChildFinanceDoc('project_contributions', id, {
+  await patchChildFinanceDoc(ctx.churchId, 'project_contributions', id, {
     status: 'posted',
     journalId,
     ...(commitmentId ? { commitmentId } : {}),
@@ -1052,7 +1053,7 @@ export async function markProjectContributionRejectedTwigga(
   id: string,
   reason: string,
 ) {
-  await patchChildFinanceDoc('project_contributions', id, {
+  await patchChildFinanceDoc(ctx.churchId, 'project_contributions', id, {
     status: 'rejected',
     rejectedReason: reason,
     verifiedByUserId: ctx.actor.userAccountId,
@@ -1065,7 +1066,7 @@ export async function linkProjectContributionCommitmentTwigga(
   id: string,
   commitmentId: string,
 ) {
-  await patchChildFinanceDoc('project_contributions', id, {
+  await patchChildFinanceDoc(ctx.churchId, 'project_contributions', id, {
     commitmentId,
     updatedBy: ctx.actor.userAccountId,
   });
@@ -1077,7 +1078,7 @@ export async function insertProjectInterestTwigga(
   body: ExpressProjectInterestBody,
 ) {
   const id = newId();
-  await saveChildFinanceDoc('project_interest_requests', {
+  await saveChildFinanceDoc(ctx.churchId, 'project_interest_requests', {
     id,
     churchId: ctx.churchId,
     projectId,
@@ -1089,30 +1090,26 @@ export async function insertProjectInterestTwigga(
   return id;
 }
 export async function getProjectInterestTwigga(ctx: Ctx, id: string) {
-  const row = await getChildFinanceDoc('project_interest_requests', id);
+  const row = await getChildFinanceDoc(ctx.churchId, 'project_interest_requests', id);
   if (!row) return null;
   const project = await getChurchFinanceDoc(ctx, 'projects', String(row.projectId));
   if (!project) return null;
   return { ...row, churchId: ctx.churchId };
 }
-export async function listProjectInterestsTwigga(
-  projectId: string,
-  status = 'pending',
-) {
+export async function listProjectInterestsTwigga(churchId: string, projectId: string,
+  status = 'pending',) {
   return sortBy(
-    (await listChildFinanceDocs('project_interest_requests')).filter(
+    (await listChildFinanceDocs(churchId, 'project_interest_requests')).filter(
       (r) => String(r.projectId) === projectId && r.status === status,
     ),
     'createdAt',
     'desc',
   );
 }
-export async function findPendingProjectInterestTwigga(
-  projectId: string,
-  personId: string,
-) {
+export async function findPendingProjectInterestTwigga(churchId: string, projectId: string,
+  personId: string,) {
   return (
-    (await listChildFinanceDocs('project_interest_requests')).find(
+    (await listChildFinanceDocs(churchId, 'project_interest_requests')).find(
       (r) =>
         String(r.projectId) === projectId &&
         String(r.personId) === personId &&
@@ -1127,7 +1124,7 @@ export async function decideProjectInterestRowTwigga(
   decisionNote: string | undefined,
   resultingAssignmentId?: string,
 ) {
-  await patchChildFinanceDoc('project_interest_requests', id, {
+  await patchChildFinanceDoc(ctx.churchId, 'project_interest_requests', id, {
     status,
     decisionNote: decisionNote ?? null,
     decidedByUserId: ctx.actor.userAccountId,
@@ -1263,10 +1260,9 @@ export async function markReconciliationCancelledTwigga(ctx: Ctx, id: string) {
     updatedBy: ctx.actor.userAccountId,
   });
 }
-export async function listClearedJournalLineIdsTwigga(reconciliationId: string) {
-  const rows = await listChildFinanceDocs('account_reconciliation_clears');
-  const indexed = await getChildFinanceDoc(
-    'account_reconciliation_clears',
+export async function listClearedJournalLineIdsTwigga(churchId: string, reconciliationId: string) {
+  const rows = await listChildFinanceDocs(churchId, 'account_reconciliation_clears');
+  const indexed = await getChildFinanceDoc(churchId, 'account_reconciliation_clears',
     reconciliationId,
   );
   if (indexed && Array.isArray(indexed.journalLineIds)) {
@@ -1281,7 +1277,7 @@ export async function replaceReconciliationClearsTwigga(
   reconciliationId: string,
   journalLineIds: string[],
 ) {
-  await saveChildFinanceDoc('account_reconciliation_clears', {
+  await saveChildFinanceDoc(ctx.churchId, 'account_reconciliation_clears', {
     id: reconciliationId,
     churchId: ctx.churchId,
     reconciliationId,
@@ -1291,13 +1287,12 @@ export async function replaceReconciliationClearsTwigga(
     createdBy: ctx.actor.userAccountId,
   });
 }
-export async function deleteReconciliationClearsTwigga(reconciliationId: string) {
-  const current = await getChildFinanceDoc(
-    'account_reconciliation_clears',
+export async function deleteReconciliationClearsTwigga(churchId: string, reconciliationId: string) {
+  const current = await getChildFinanceDoc(churchId, 'account_reconciliation_clears',
     reconciliationId,
   );
   if (!current) return;
-  await saveChildFinanceDoc('account_reconciliation_clears', {
+  await saveChildFinanceDoc(churchId, 'account_reconciliation_clears', {
     ...current,
     journalLineIds: [],
     deletedAt: new Date().toISOString(),
@@ -1316,13 +1311,13 @@ async function allJournalLines(ctx: Ctx) {
 }
 
 export async function sumClearedNetMinorTwigga(
-  ctx: Ctx | null,
+  ctx: Ctx,
   reconciliationId: string,
 ) {
-  const ids = await listClearedJournalLineIdsTwigga(reconciliationId);
+  const ids = await listClearedJournalLineIdsTwigga(ctx.churchId, reconciliationId);
   if (ids.length === 0) return 0;
   const wanted = new Set(ids);
-  const lines = await listChildFinanceDocs('journal_index');
+  const lines = await listChildFinanceDocs(ctx.churchId, 'journal_index');
   let net = 0;
   for (const indexed of lines) {
     const embedded = Array.isArray(indexed.lines) ? indexed.lines : [];
@@ -1333,7 +1328,6 @@ export async function sumClearedNetMinorTwigga(
       net += Number(row.debitMinor ?? 0) - Number(row.creditMinor ?? 0);
     }
   }
-  void ctx;
   return net;
 }
 
@@ -1349,12 +1343,12 @@ export async function listReconcilableJournalLinesTwigga(
   );
   const clearedElsewhere = new Set<string>();
   for (const reconId of completedIds) {
-    for (const lineId of await listClearedJournalLineIdsTwigga(reconId)) {
+    for (const lineId of await listClearedJournalLineIdsTwigga(ctx.churchId, reconId)) {
       clearedElsewhere.add(lineId);
     }
   }
   const currentCleared = new Set(
-    await listClearedJournalLineIdsTwigga(currentReconciliationId),
+    await listClearedJournalLineIdsTwigga(ctx.churchId, currentReconciliationId),
   );
   const journals = await listChurchFinanceDocs(ctx, 'journals');
   const out = [];

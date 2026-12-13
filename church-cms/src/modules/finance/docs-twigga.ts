@@ -105,50 +105,70 @@ export async function patchChurchFinanceDoc(
   });
 }
 
-function childPath(collection: string) {
-  return `finance_children_${collection}`;
+/** Nested finance rows stay under the church tenant, same as journals/funds. */
+export function financeChildCollection(
+  churchId: string,
+  collection: string,
+): string {
+  return churchCollection(churchId, collection);
 }
 
 export async function listChildFinanceDocs(
+  churchId: string,
   collection: string,
 ): Promise<Record<string, unknown>[]> {
-  const rows = await twiggaQueryDocuments(childPath(collection), { limit: 500 });
+  const rows = await twiggaQueryDocuments(
+    financeChildCollection(churchId, collection),
+    { limit: 500 },
+  );
   return rows
     .map((r) => hydrateFinanceRow({ ...r.fields, id: r.fields.id ?? r.id }))
-    .filter((f) => !f.deletedAt);
+    .filter((f) => !f.deletedAt && (!f.churchId || String(f.churchId) === churchId));
 }
 
 export async function getChildFinanceDoc(
+  churchId: string,
   collection: string,
   id: string,
 ): Promise<Record<string, unknown> | null> {
-  const fields = await twiggaGetDocument(childPath(collection), id);
+  const fields = await twiggaGetDocument(
+    financeChildCollection(churchId, collection),
+    id,
+  );
   if (!fields || fields.deletedAt) return null;
+  if (fields.churchId && String(fields.churchId) !== churchId) return null;
   return hydrateFinanceRow({ ...fields, id: fields.id ?? id });
 }
 
 export async function saveChildFinanceDoc(
+  churchId: string,
   collection: string,
   doc: Record<string, unknown>,
 ): Promise<void> {
   await twiggaSetDocument(
-    childPath(collection),
+    financeChildCollection(churchId, collection),
     String(doc.id),
-    serializeFinanceRow(doc),
+    serializeFinanceRow({ ...doc, churchId }),
   );
 }
 
 export async function patchChildFinanceDoc(
+  churchId: string,
   collection: string,
   id: string,
   patch: Record<string, unknown>,
 ): Promise<void> {
-  const current = await twiggaGetDocument(childPath(collection), id);
+  const current = await twiggaGetDocument(
+    financeChildCollection(churchId, collection),
+    id,
+  );
   if (!current || current.deletedAt) return;
-  await saveChildFinanceDoc(collection, {
+  if (current.churchId && String(current.churchId) !== churchId) return;
+  await saveChildFinanceDoc(churchId, collection, {
     ...current,
     ...patch,
     id,
+    churchId,
     updatedAt: new Date().toISOString(),
   });
 }

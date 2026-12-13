@@ -131,6 +131,7 @@ export async function twiggaQueryDocuments(
       orderBy: input.orderBy ?? [],
     }),
   });
+  if (res.status === 404) return [];
   if (!res.ok) {
     throw new Error(`Twigga document query failed: HTTP ${res.status}`);
   }

@@ -1193,7 +1193,7 @@ export async function getBudget(ctx: Ctx, id: string) {
   const db = getDb();
   const row = await repo.getBudget(db, ctx, id);
   if (!row) throw notFound();
-  const lines = await repo.listBudgetLines(db, id);
+  const lines = await repo.listBudgetLines(db, ctx, id);
   return toBudgetResponse(row, lines);
 }
 
@@ -1203,7 +1203,7 @@ export async function listBudgets(ctx: Ctx) {
   return {
     data: await Promise.all(
       rows.map(async (row: any) =>
-        toBudgetResponse(row, await repo.listBudgetLines(getDb(), row.id)),
+        toBudgetResponse(row, await repo.listBudgetLines(getDb(), ctx, row.id)),
       ),
     ),
   };
@@ -1221,7 +1221,7 @@ export async function submitBudget(
   if (budget.status !== 'draft' && budget.status !== 'rejected') {
     throw conflict('Only draft or rejected budgets can be submitted.');
   }
-  const lines = await repo.listBudgetLines(db, budgetId);
+  const lines = await repo.listBudgetLines(db, ctx, budgetId);
   if (lines.length === 0) {
     throw conflict('Add at least one budget line before submitting.');
   }

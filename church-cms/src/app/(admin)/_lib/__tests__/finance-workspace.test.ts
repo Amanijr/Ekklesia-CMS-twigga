@@ -32,11 +32,14 @@ describe('isFinanceWorkspace', () => {
     for (const perms of [
       SENIOR_PASTOR_PERMISSIONS,
       PASTORAL_LEADERSHIP_PERMISSIONS,
-      CHURCH_ADMINISTRATOR_PERMISSIONS,
       MINISTRY_LEADER_PERMISSIONS,
     ]) {
       assert.equal(isFinanceWorkspace(perms), false);
     }
+  });
+
+  it('keeps church administrator on the full nav, not finance-only', () => {
+    assert.equal(isFinanceWorkspace(CHURCH_ADMINISTRATOR_PERMISSIONS), false);
   });
 
   it('turns off as soon as a finance user gains a non-finance permission', () => {

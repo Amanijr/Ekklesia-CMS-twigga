@@ -236,12 +236,12 @@ export async function insertPledgeApplication(
    return (await twigga.insertPledgeApplicationTwigga(ctx, pledgeId, body)) as any;
 }
 
-export async function getPledgeApplication(db: Db, id: string) {
-   return (await twigga.getPledgeApplicationTwigga(id)) as any;
+export async function getPledgeApplication(db: Db, ctx: Ctx, id: string) {
+   return (await twigga.getPledgeApplicationTwigga(ctx.churchId, id)) as any;
 }
 
-export async function sumPledgeApplications(db: Db, pledgeId: string) {
-   return (await twigga.sumPledgeApplicationsTwigga(pledgeId)) as number;
+export async function sumPledgeApplications(db: Db, ctx: Ctx, pledgeId: string) {
+   return (await twigga.sumPledgeApplicationsTwigga(ctx.churchId, pledgeId)) as number;
 }
 
 export async function updatePledgeStatus(
@@ -268,11 +268,11 @@ export async function listJournals(db: Db, ctx: Ctx, query: ListJournalsQuery) {
    return (await twigga.listJournalsTwigga(ctx, query)) as any;
 }
 /** Lines for many journals in one query (list views). */
-export async function listJournalLinesFor(db: Db, journalIds: string[]) {
-   return (await twigga.listJournalLinesForTwigga(journalIds)) as any;
+export async function listJournalLinesFor(db: Db, ctx: Ctx, journalIds: string[]) {
+   return (await twigga.listJournalLinesForTwigga(ctx, journalIds)) as any;
 }
-export async function listJournalLines(db: Db, journalId: string) {
-   return (await twigga.listJournalLinesTwigga(journalId)) as any;
+export async function listJournalLines(db: Db, ctx: Ctx, journalId: string) {
+   return (await twigga.listJournalLinesTwigga(ctx, journalId)) as any;
 }
 export async function insertJournal(db: Db, ctx: Ctx, body: CreateJournalBody) {
    return (await twigga.insertJournalTwigga(ctx, body)) as any;
@@ -332,15 +332,16 @@ export async function insertProject(db: Db, ctx: Ctx, body: CreateProjectBody) {
    return (await twigga.insertProjectTwigga(ctx, body)) as any;
 }
 
-export async function listProjectMedia(db: Db, projectId: string) {
-   return (await twigga.listProjectMediaTwigga(projectId)) as any;
+export async function listProjectMedia(db: Db, ctx: Ctx, projectId: string) {
+   return (await twigga.listProjectMediaTwigga(ctx.churchId, projectId)) as any;
 }
 
 export async function listProjectMediaForProjects(
   db: Db,
+  ctx: Ctx,
   projectIds: string[],
 ) {
-   return (await twigga.listProjectMediaForProjectsTwigga(projectIds)) as any;
+   return (await twigga.listProjectMediaForProjectsTwigga(ctx.churchId, projectIds)) as any;
 }
 
 /** Replace the full gallery for a project (soft-delete then insert). */
@@ -396,37 +397,38 @@ export async function listProjects(db: Db, ctx: Ctx, query: ListProjectsQuery) {
    return (await twigga.listProjectsTwigga(ctx, query)) as any;
 }
 
-export async function listProjectAssignments(db: Db, projectId: string) {
-   return (await twigga.listProjectAssignmentsTwigga(projectId)) as any;
+export async function listProjectAssignments(db: Db, ctx: Ctx, projectId: string) {
+   return (await twigga.listProjectAssignmentsTwigga(ctx.churchId, projectId)) as any;
 }
 
-export async function listProjectContributions(db: Db, projectId: string) {
-   return (await twigga.listProjectContributionsTwigga(projectId)) as any;
+export async function listProjectContributions(db: Db, ctx: Ctx, projectId: string) {
+   return (await twigga.listProjectContributionsTwigga(ctx.churchId, projectId)) as any;
 }
 
 export async function sumProjectContributionsByStatus(
   db: Db,
+  ctx: Ctx,
   projectId: string,
   status: 'pending' | 'posted' | 'rejected',
 ) {
-   return (await twigga.sumProjectContributionsByStatusTwigga(projectId, status)) as number;
+   return (await twigga.sumProjectContributionsByStatusTwigga(ctx.churchId, projectId, status)) as number;
 }
 
 /** @deprecated Use sumProjectContributionsByStatus(..., 'posted') for income totals. */
-export async function sumProjectContributions(db: Db, projectId: string) {
-   return (await twigga.sumProjectContributionsTwigga(projectId)) as number;
+export async function sumProjectContributions(db: Db, ctx: Ctx, projectId: string) {
+   return (await twigga.sumProjectContributionsTwigga(ctx.churchId, projectId)) as number;
 }
 
-export async function sumProjectCommitments(db: Db, projectId: string) {
-   return (await twigga.sumProjectCommitmentsTwigga(projectId)) as number;
+export async function sumProjectCommitments(db: Db, ctx: Ctx, projectId: string) {
+   return (await twigga.sumProjectCommitmentsTwigga(ctx.churchId, projectId)) as number;
 }
 
-export async function listProjectCommitments(db: Db, projectId: string) {
-   return (await twigga.listProjectCommitmentsTwigga(projectId)) as any;
+export async function listProjectCommitments(db: Db, ctx: Ctx, projectId: string) {
+   return (await twigga.listProjectCommitmentsTwigga(ctx.churchId, projectId)) as any;
 }
 
-export async function getProjectCommitment(db: Db, id: string) {
-   return (await twigga.getProjectCommitmentTwigga(id)) as any;
+export async function getProjectCommitment(db: Db, ctx: Ctx, id: string) {
+   return (await twigga.getProjectCommitmentTwigga(ctx.churchId, id)) as any;
 }
 
 export async function insertProjectCommitment(
@@ -447,16 +449,17 @@ export async function setProjectCommitmentStatus(
    return (await twigga.setProjectCommitmentStatusTwigga(ctx, id, status)) as any;
 }
 
-export async function sumPostedAgainstCommitment(db: Db, commitmentId: string) {
-   return (await twigga.sumPostedAgainstCommitmentTwigga(commitmentId)) as number;
+export async function sumPostedAgainstCommitment(db: Db, ctx: Ctx, commitmentId: string) {
+   return (await twigga.sumPostedAgainstCommitmentTwigga(ctx.churchId, commitmentId)) as number;
 }
 
 export async function findAllocatableCommitment(
   db: Db,
+  ctx: Ctx,
   projectId: string,
   personId: string,
 ) {
-   return (await twigga.findAllocatableCommitmentTwigga(projectId, personId)) as any;
+   return (await twigga.findAllocatableCommitmentTwigga(ctx.churchId, projectId, personId)) as any;
 }
 
 export async function insertProjectAssignment(
@@ -468,8 +471,8 @@ export async function insertProjectAssignment(
    return (await twigga.insertProjectAssignmentTwigga(ctx, projectId, body)) as any;
 }
 
-export async function getProjectAssignment(db: Db, id: string) {
-   return (await twigga.getProjectAssignmentTwigga(id)) as any;
+export async function getProjectAssignment(db: Db, ctx: Ctx, id: string) {
+   return (await twigga.getProjectAssignmentTwigga(ctx.churchId, id)) as any;
 }
 
 export async function insertProjectContribution(
@@ -481,8 +484,8 @@ export async function insertProjectContribution(
    return (await twigga.insertProjectContributionTwigga(ctx, projectId, body)) as any;
 }
 
-export async function getProjectContribution(db: Db, id: string) {
-   return (await twigga.getProjectContributionTwigga(id)) as any;
+export async function getProjectContribution(db: Db, ctx: Ctx, id: string) {
+   return (await twigga.getProjectContributionTwigga(ctx.churchId, id)) as any;
 }
 
 export async function getProjectContributionInChurch(
@@ -535,16 +538,17 @@ export async function getProjectInterest(db: Db, ctx: Ctx, id: string) {
    return (await twigga.getProjectInterestTwigga(ctx, id)) as any;
 }
 
-export async function listProjectInterests(db: Db, projectId: string, status = 'pending') {
-   return (await twigga.listProjectInterestsTwigga(projectId, status)) as any;
+export async function listProjectInterests(db: Db, ctx: Ctx, projectId: string, status = 'pending') {
+   return (await twigga.listProjectInterestsTwigga(ctx.churchId, projectId, status)) as any;
 }
 
 export async function findPendingProjectInterest(
   db: Db,
+  ctx: Ctx,
   projectId: string,
   personId: string,
 ) {
-   return (await twigga.findPendingProjectInterestTwigga(projectId, personId)) as any;
+   return (await twigga.findPendingProjectInterestTwigga(ctx.churchId, projectId, personId)) as any;
 }
 
 export async function decideProjectInterestRow(
@@ -635,9 +639,10 @@ export async function markReconciliationCancelled(
 
 export async function listClearedJournalLineIds(
   db: Db,
+  ctx: Ctx,
   reconciliationId: string,
 ) {
-   return (await twigga.listClearedJournalLineIdsTwigga(reconciliationId)) as string[];
+   return (await twigga.listClearedJournalLineIdsTwigga(ctx.churchId, reconciliationId)) as string[];
 }
 
 export async function replaceReconciliationClears(
@@ -649,13 +654,13 @@ export async function replaceReconciliationClears(
    return (await twigga.replaceReconciliationClearsTwigga(ctx, reconciliationId, journalLineIds)) as any;
 }
 
-export async function deleteReconciliationClears(db: Db, reconciliationId: string) {
-   return (await twigga.deleteReconciliationClearsTwigga(reconciliationId)) as any;
+export async function deleteReconciliationClears(db: Db, ctx: Ctx, reconciliationId: string) {
+   return (await twigga.deleteReconciliationClearsTwigga(ctx.churchId, reconciliationId)) as any;
 }
 
 /** Cleared net (debit − credit) for lines on this recon. */
-export async function sumClearedNetMinor(db: Db, reconciliationId: string) {
-   return (await twigga.sumClearedNetMinorTwigga(null, reconciliationId)) as number;
+export async function sumClearedNetMinor(db: Db, ctx: Ctx, reconciliationId: string) {
+   return (await twigga.sumClearedNetMinorTwigga(ctx, reconciliationId)) as number;
 }
 
 /**

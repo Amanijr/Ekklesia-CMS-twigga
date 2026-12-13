@@ -227,13 +227,13 @@ export async function setExpenseStatusTwigga(
   });
 }
 
-async function budgetLinesOf(budget: Record<string, unknown>) {
+async function budgetLinesOf(churchId: string, budget: Record<string, unknown>) {
   if (Array.isArray(budget.lines)) {
     return budget.lines.filter(
       (l): l is Record<string, unknown> => !!l && typeof l === 'object' && !l.deletedAt,
     );
   }
-  return (await listChildFinanceDocs('budget_lines')).filter(
+  return (await listChildFinanceDocs(churchId, 'budget_lines')).filter(
     (l) => String(l.budgetId) === String(budget.id),
   );
 }
@@ -264,7 +264,10 @@ export async function insertBudgetTwigga(ctx: Ctx, body: CreateBudgetBody) {
     ...stamp,
   });
   for (const line of lines) {
-    await saveChildFinanceDoc('budget_lines', { ...line, churchId: ctx.churchId });
+    await saveChildFinanceDoc(ctx.churchId, 'budget_lines', {
+      ...line,
+      churchId: ctx.churchId,
+    });
   }
   return id;
 }
@@ -279,8 +282,8 @@ export async function listBudgetsTwigga(ctx: Ctx) {
     .slice(0, 100);
 }
 
-export async function listBudgetLinesTwigga(budgetId: string) {
-  return (await listChildFinanceDocs('budget_lines')).filter(
+export async function listBudgetLinesTwigga(ctx: Ctx, budgetId: string) {
+  return (await listChildFinanceDocs(ctx.churchId, 'budget_lines')).filter(
     (l) => String(l.budgetId) === budgetId,
   );
 }
@@ -300,7 +303,7 @@ export async function budgetVsActualTwigga(ctx: Ctx) {
   const budgets = await listChurchFinanceDocs(ctx, 'budgets');
   const out = [];
   for (const budget of budgets) {
-    const lines = await budgetLinesOf(budget);
+    const lines = await budgetLinesOf(ctx.churchId, budget);
     out.push({
       budgetId: String(budget.id),
       name: String(budget.name),
@@ -459,7 +462,7 @@ export async function resolveApprovalSubjectSummariesTwigga(
   if (budgetIds.size > 0) {
     for (const b of await listChurchFinanceDocs(ctx, 'budgets')) {
       if (!budgetIds.has(String(b.id))) continue;
-      const lines = await budgetLinesOf(b);
+      const lines = await budgetLinesOf(ctx.churchId, b);
       out.set(`budget:${b.id}`, {
         title: String(b.name),
         subtitle: `${b.periodKind} · ${b.periodKey}`,
@@ -845,7 +848,7 @@ export async function budgetVsActualFromPostedTwigga(
   const accountById = new Map(accounts.map((a) => [String(a.id), a]));
   const out = [];
   for (const budget of budgets.sort((a, b) => String(a.name).localeCompare(String(b.name)))) {
-    const lines = await budgetLinesOf(budget);
+    const lines = await budgetLinesOf(ctx.churchId, budget);
     const mapped = [];
     let plannedMinor = 0;
     let actualMinor = 0;
@@ -892,7 +895,7 @@ export async function budgetVsActualFromPostedTwigga(
 export async function projectFinancialReportTwigga(ctx: Ctx, projectId?: string) {
   const [projects, contributions, expenses] = await Promise.all([
     listChurchFinanceDocs(ctx, 'projects'),
-    listChildFinanceDocs('project_contributions'),
+    listChildFinanceDocs(ctx.churchId, 'project_contributions'),
     listChurchFinanceDocs(ctx, 'expenses'),
   ]);
   return projects
