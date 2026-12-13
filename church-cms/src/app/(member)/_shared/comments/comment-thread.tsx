@@ -5,7 +5,12 @@ import { useTranslations } from 'next-intl';
 import { apiFetch } from '@/app/_ekklesia/session';
 import { Button, Textarea } from '@/app/_ekklesia/ui';
 
-export type CommentReactionCode = 'amen' | 'encouraging' | 'inspired' | 'thankful';
+export type CommentReactionCode =
+  | 'like'
+  | 'amen'
+  | 'encouraging'
+  | 'inspired'
+  | 'thankful';
 
 export interface CommentItem {
   id: string;
