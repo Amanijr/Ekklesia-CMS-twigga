@@ -20,6 +20,7 @@ type LocalEngagement = {
 
 function asReaction(value: string | null | undefined): FeedReactionCode | null {
   if (
+    value === 'like' ||
     value === 'amen' ||
     value === 'encouraging' ||
     value === 'inspired' ||

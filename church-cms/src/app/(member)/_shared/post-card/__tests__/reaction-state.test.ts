@@ -29,4 +29,10 @@ describe('nextReactionState', () => {
       null,
     );
   });
+
+  it('pick: like toggles independently of amen', () => {
+    assert.equal(nextReactionState(null, { type: 'pick', code: 'like' }), 'like');
+    assert.equal(nextReactionState('like', { type: 'pick', code: 'like' }), null);
+    assert.equal(nextReactionState('like', { type: 'pick', code: 'amen' }), 'amen');
+  });
 });

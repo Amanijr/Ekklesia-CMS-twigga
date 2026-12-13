@@ -1,4 +1,5 @@
 export type FeedReactionCode =
+  | 'like'
   | 'amen'
   | 'encouraging'
   | 'inspired'

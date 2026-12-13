@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslations } from 'next-intl';
-import { EkklesiaBrandMark } from '@/app/_ekklesia/brand/ekklesia-brand-mark';
+import { Icon } from '@/app/_ekklesia/icons';
 import { usePrefersReducedMotion } from '@/app/_ekklesia/brand/use-prefers-reduced-motion';
 import { cn } from '@/app/_ekklesia/ui/utils';
 import {
@@ -10,7 +10,6 @@ import {
   type FeedReactionCode,
 } from './reaction-state';
 
-const COACH_KEY = 'ekklesia.amenCoachSeen';
 const BURST_MS = 850;
 
 const SPARKS = [
@@ -20,9 +19,12 @@ const SPARKS = [
   { x: '0.35rem', y: '-0.85rem', delay: '60ms' },
 ] as const;
 
+/** Shared hit target for Amen / like / comment / share / save. */
+export const POST_ACTION_ICON_CLASS =
+  'inline-flex size-10 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-surface-muted hover:text-foreground focus-ring disabled:opacity-60';
+
 /**
- * Instagram-simple Amen control: Ekklesia symbol tap toggles Amen.
- * Festive floating "Amen" on engage; one-time coach mark for meaning.
+ * Heart (like) then the gold/white ichthys (Amen), one baseline with the row.
  */
 export function ReactionButton({
   myReaction,
@@ -40,19 +42,9 @@ export function ReactionButton({
   const t = useTranslations('Home');
   const reducedMotion = usePrefersReducedMotion();
   const [pending, setPending] = useState(false);
-  const [pulse, setPulse] = useState(false);
+  const [pulse, setPulse] = useState<'like' | 'amen' | null>(null);
   const [burst, setBurst] = useState(false);
-  const [showCoach, setShowCoach] = useState(false);
-  const amenRef = useRef<HTMLButtonElement>(null);
   const burstTimer = useRef<number | null>(null);
-
-  useEffect(() => {
-    try {
-      if (!window.localStorage.getItem(COACH_KEY)) setShowCoach(true);
-    } catch {
-      /* ignore */
-    }
-  }, []);
 
   useEffect(() => {
     return () => {
@@ -60,88 +52,103 @@ export function ReactionButton({
     };
   }, []);
 
-  const markCoachSeen = () => {
-    setShowCoach(false);
-    try {
-      window.localStorage.setItem(COACH_KEY, '1');
-    } catch {
-      /* ignore */
-    }
-  };
-
   const playBurst = () => {
     if (reducedMotion) return;
     setBurst(true);
-    setPulse(true);
+    setPulse('amen');
     if (burstTimer.current != null) window.clearTimeout(burstTimer.current);
     burstTimer.current = window.setTimeout(() => {
       setBurst(false);
-      setPulse(false);
+      setPulse(null);
       burstTimer.current = null;
     }, BURST_MS);
   };
 
-  const apply = async (next: FeedReactionCode | null) => {
+  const apply = async (next: FeedReactionCode | null, kind: 'like' | 'amen') => {
     setPending(true);
-    const turningOn = next === 'amen';
-    if (turningOn) playBurst();
+    if (kind === 'amen' && next === 'amen') playBurst();
     else if (!reducedMotion) {
-      setPulse(true);
-      window.setTimeout(() => setPulse(false), 180);
+      setPulse(kind);
+      window.setTimeout(() => setPulse(null), 180);
     }
     try {
       await onChange(next);
     } finally {
       setPending(false);
-      markCoachSeen();
     }
   };
 
-  const toggle = () => {
+  const tap = (code: 'like' | 'amen') => {
     if (disabled || pending) return;
-    void apply(nextReactionState(myReaction, { type: 'tap' }));
+    void apply(nextReactionState(myReaction, { type: 'pick', code }), code);
   };
 
-  const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
-    if (disabled || pending) return;
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      toggle();
-    }
-  };
+  const onKeyDown =
+    (code: 'like' | 'amen') => (e: KeyboardEvent<HTMLButtonElement>) => {
+      if (disabled || pending) return;
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        tap(code);
+      }
+    };
 
-  const active = myReaction != null;
-  const label = t('amen');
+  const liked = myReaction === 'like';
+  const amened = myReaction === 'amen';
+  const busy = disabled || pending;
 
   return (
-    <div className="relative inline-flex flex-col items-start">
-      <div className="relative inline-flex items-center gap-1">
+    <div className="inline-flex items-center">
+      <button
+        type="button"
+        className={cn(
+          POST_ACTION_ICON_CLASS,
+          liked && 'text-[color:var(--brand-gold-ink)]',
+        )}
+        style={
+          pulse === 'like' && !reducedMotion
+            ? { animation: 'ek-react-pulse 180ms ease-out' }
+            : undefined
+        }
+        aria-label={t('like')}
+        aria-pressed={liked}
+        disabled={busy}
+        onClick={() => tap('like')}
+        onKeyDown={onKeyDown('like')}
+      >
+        <Icon
+          name="heart"
+          size={24}
+          fill={liked ? 'currentColor' : 'none'}
+        />
+      </button>
+
+      <div className="relative inline-flex">
         <button
-          ref={amenRef}
           type="button"
-          className={cn(
-            'relative inline-flex items-center gap-1.5 rounded-full p-1.5 focus-ring',
-            active
-              ? 'bg-[color:var(--brand-gold-tint)] ring-1 ring-[color:var(--brand-gold-soft)]'
-              : 'hover:bg-surface-muted',
-          )}
+          className={POST_ACTION_ICON_CLASS}
           style={
-            pulse && !reducedMotion
+            pulse === 'amen' && !reducedMotion
               ? { animation: 'ek-react-pulse 180ms ease-out' }
               : undefined
           }
-          aria-label={label}
-          aria-pressed={active}
-          disabled={disabled || pending}
-          onClick={toggle}
-          onKeyDown={onKeyDown}
+          aria-label={t('amen')}
+          aria-pressed={amened}
+          title={t('amen')}
+          disabled={busy}
+          onClick={() => tap('amen')}
+          onKeyDown={onKeyDown('amen')}
         >
-          <EkklesiaBrandMark mode="static" tone="dark" size={22} />
-          {showCounts && reactionTotal > 0 ? (
-            <span className="tabular-nums text-xs text-muted-foreground">
-              {reactionTotal}
-            </span>
-          ) : null}
+          {/* Gold + white ichthys on light — not the black app tile. */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/brand/ekklesia-amen-mark.png"
+            alt=""
+            width={36}
+            height={20}
+            className={cn('block h-5 w-auto', amened && 'drop-shadow-sm')}
+            decoding="async"
+            draggable={false}
+          />
         </button>
 
         {burst && !reducedMotion ? (
@@ -165,12 +172,13 @@ export function ReactionButton({
             ))}
           </div>
         ) : null}
+
       </div>
 
-      {showCoach ? (
-        <p className="mt-1 max-w-[10rem] text-[0.65rem] leading-snug text-muted-foreground">
-          {t('tapToSayAmen')}
-        </p>
+      {showCounts && reactionTotal > 0 ? (
+        <span className="ml-0.5 tabular-nums text-xs text-muted-foreground">
+          {reactionTotal}
+        </span>
       ) : null}
     </div>
   );

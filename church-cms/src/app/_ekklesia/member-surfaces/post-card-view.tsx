@@ -12,7 +12,10 @@ import {
 } from 'react';
 import { useTranslations } from 'next-intl';
 import { Icon } from '@/app/_ekklesia/icons';
-import { ReactionButton } from '@/app/(member)/_shared/post-card/reaction-button';
+import {
+  POST_ACTION_ICON_CLASS,
+  ReactionButton,
+} from '@/app/(member)/_shared/post-card/reaction-button';
 import type { FeedReactionCode } from '@/app/(member)/_shared/post-card/reaction-state';
 import { shouldShowEditedLabel } from '@/modules/pastoral/live-edit';
 import { ChurchPostAvatar } from './church-post-avatar';
@@ -54,6 +57,7 @@ function contentTypeLabel(
 
 function asReaction(value: string | null | undefined): FeedReactionCode | null {
   if (
+    value === 'like' ||
     value === 'amen' ||
     value === 'encouraging' ||
     value === 'inspired' ||
@@ -456,10 +460,10 @@ export function PostCardView({
         </div>
       ) : null}
 
-      {/* 3. Action row — Amen · Discuss · Share · Save */}
+      {/* 3. Action row — Like · Amen · Discuss · Share · Save */}
       {showActions ? (
-        <div className="flex items-center px-2 pt-2">
-          <div className="flex items-center gap-3">
+        <div className="flex items-center px-1 pt-1">
+          <div className="flex items-center">
             {policy?.reactionsEnabled ? (
               <ReactionButton
                 myReaction={eng.myReaction}
@@ -475,22 +479,22 @@ export function PostCardView({
               <button
                 type="button"
                 disabled={!canAct}
-                className="inline-flex items-center gap-1.5 rounded-sm p-1.5 text-muted-foreground hover:text-[color:var(--brand-gold-ink)] focus-ring disabled:opacity-60"
+                className={POST_ACTION_ICON_CLASS}
                 aria-label={t('discuss')}
                 onClick={() => canAct && onOpenComments?.()}
               >
-                <Icon name="chat" size={22} />
+                <Icon name="chat" size={24} />
               </button>
             ) : null}
             {policy?.shareEnabled ? (
               <button
                 type="button"
                 disabled={!canAct}
-                className="inline-flex items-center gap-1.5 rounded-sm p-1.5 text-muted-foreground hover:text-[color:var(--brand-gold-ink)] focus-ring disabled:opacity-60"
+                className={POST_ACTION_ICON_CLASS}
                 aria-label={t('share')}
                 onClick={() => canAct && onShare?.()}
               >
-                <Icon name="share" size={22} />
+                <Icon name="share" size={24} />
               </button>
             ) : null}
           </div>
@@ -500,16 +504,14 @@ export function PostCardView({
               type="button"
               disabled={!canAct}
               className={[
-                'inline-flex items-center rounded-sm p-1.5 focus-ring disabled:opacity-60',
-                eng.saved
-                  ? 'text-[color:var(--brand-gold-ink)]'
-                  : 'text-muted-foreground hover:text-[color:var(--brand-gold-ink)]',
+                POST_ACTION_ICON_CLASS,
+                eng.saved ? 'text-[color:var(--brand-gold-ink)]' : '',
               ].join(' ')}
               aria-label={eng.saved ? t('saved') : t('save')}
               aria-pressed={eng.saved}
               onClick={() => canAct && onToggleSave?.()}
             >
-              <Icon name="bookmark" size={22} />
+              <Icon name="bookmark" size={24} />
             </button>
           ) : null}
         </div>

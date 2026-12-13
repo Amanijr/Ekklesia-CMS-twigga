@@ -13,6 +13,7 @@ export const MEMBER_POST_AUDIENCE_TYPES = [
 export type MemberPostAudienceType = (typeof MEMBER_POST_AUDIENCE_TYPES)[number];
 
 export const MEMBER_POST_REACTION_CODES = [
+  'like',
   'amen',
   'encouraging',
   'inspired',

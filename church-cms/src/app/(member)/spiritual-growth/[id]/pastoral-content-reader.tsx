@@ -46,7 +46,7 @@ interface Activity {
   reflection: { body: string; updatedAt: string } | null;
 }
 
-type ReactionCode = 'amen' | 'encouraging' | 'inspired' | 'thankful';
+type ReactionCode = 'like' | 'amen' | 'encouraging' | 'inspired' | 'thankful';
 
 interface EngagementComment {
   id: string;
@@ -94,6 +94,7 @@ interface PastoralContentDetail {
 }
 
 const REACTION_CODES: ReactionCode[] = [
+  'like',
   'amen',
   'encouraging',
   'inspired',

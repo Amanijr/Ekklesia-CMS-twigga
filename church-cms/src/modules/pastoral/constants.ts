@@ -67,6 +67,7 @@ export function isPastoralEditableStatus(
 
 /** Restrained member reactions on published pastoral content. */
 export const PASTORAL_REACTION_CODES = [
+  'like',
   'amen',
   'encouraging',
   'inspired',

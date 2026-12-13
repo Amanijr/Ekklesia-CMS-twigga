@@ -22,7 +22,7 @@ import {
   useToast,
 } from '@/app/_ekklesia/ui';
 import type { MemberFeedItem } from '../api-types';
-import { ReactionButton } from './reaction-button';
+import { POST_ACTION_ICON_CLASS, ReactionButton } from './reaction-button';
 import type { FeedReactionCode } from './reaction-state';
 
 type CommentRow = {
@@ -463,7 +463,7 @@ export function PostDetailModal({
         {policy?.reactionsEnabled ||
         policy?.commentsEnabled ||
         policy?.shareEnabled ? (
-          <div className="flex items-center gap-1 px-2 pt-2">
+          <div className="flex items-center px-1 pt-1">
             {policy?.reactionsEnabled ? (
               <ReactionButton
                 myReaction={engagement.myReaction}
@@ -475,21 +475,21 @@ export function PostDetailModal({
             {policy?.commentsEnabled ? (
               <button
                 type="button"
-                className="inline-flex items-center rounded-sm p-1.5 text-muted-foreground hover:text-[color:var(--brand-gold-ink)] focus-ring"
+                className={POST_ACTION_ICON_CLASS}
                 aria-label={t('discuss')}
                 onClick={() => composerRef.current?.focus()}
               >
-                <Icon name="chat" size={22} />
+                <Icon name="chat" size={24} />
               </button>
             ) : null}
             {policy?.shareEnabled && isPastoral ? (
               <button
                 type="button"
-                className="inline-flex items-center rounded-sm p-1.5 text-muted-foreground hover:text-[color:var(--brand-gold-ink)] focus-ring"
+                className={POST_ACTION_ICON_CLASS}
                 aria-label={t('share')}
                 onClick={() => onShare?.()}
               >
-                <Icon name="share" size={22} />
+                <Icon name="share" size={24} />
               </button>
             ) : null}
             <span className="flex-1" />
@@ -497,16 +497,14 @@ export function PostDetailModal({
               <button
                 type="button"
                 className={[
-                  'inline-flex items-center rounded-sm p-1.5 focus-ring',
-                  engagement.saved
-                    ? 'text-[color:var(--brand-gold-ink)]'
-                    : 'text-muted-foreground hover:text-[color:var(--brand-gold-ink)]',
+                  POST_ACTION_ICON_CLASS,
+                  engagement.saved ? 'text-[color:var(--brand-gold-ink)]' : '',
                 ].join(' ')}
                 aria-label={engagement.saved ? t('saved') : t('save')}
                 aria-pressed={engagement.saved}
                 onClick={() => onToggleSave?.()}
               >
-                <Icon name="bookmark" size={22} />
+                <Icon name="bookmark" size={24} />
               </button>
             ) : null}
           </div>

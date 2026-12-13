@@ -16,7 +16,7 @@ describe('pastoral engagement schemas', () => {
         reactionCode,
       );
     }
-    assert.throws(() => setReactionBodySchema.parse({ reactionCode: 'like' }));
+    assert.throws(() => setReactionBodySchema.parse({ reactionCode: 'haha' }));
   });
 
   it('requires comment body and optional parent', () => {
