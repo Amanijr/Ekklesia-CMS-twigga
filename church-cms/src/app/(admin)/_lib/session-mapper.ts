@@ -17,10 +17,13 @@ import type { AuthMeResponse } from './api-types';
 export function toUiSession(me: AuthMeResponse): Session {
   const email = me.actor.email ?? undefined;
   const phoneE164 = me.actor.phoneE164 ?? undefined;
-  // No person name on /auth/me: derive a readable one from the email
-  // ("amani.juma@…" → "Amani Juma"), else the phone number.
+  const personName =
+    me.person?.displayName?.trim() || me.person?.fullName?.trim() || '';
   const displayName =
-    (email && nameFromEmail(email)) || phoneE164 || 'Signed-in user';
+    personName ||
+    (email && nameFromEmail(email)) ||
+    phoneE164 ||
+    'Signed-in user';
   const initials = computeInitials(displayName);
 
   const user: SessionUser = {

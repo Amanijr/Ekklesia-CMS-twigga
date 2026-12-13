@@ -342,6 +342,10 @@ export interface AuthMeResponse {
     personId: string | null;
     status: string;
   } | null;
+  person?: {
+    displayName?: string | null;
+    fullName?: string | null;
+  } | null;
   roles: ReadonlyArray<{
     assignmentId: string;
     roleId: string;

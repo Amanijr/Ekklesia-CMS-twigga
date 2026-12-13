@@ -127,7 +127,6 @@ export function UiPreviewClient(): React.ReactElement {
           bottomItems={MEMBER_BOTTOM}
           churchName="CrossLife · Dar es Salaam"
           topbarEnd={<ShellSwitcher shell={shell} onChange={setShell} />}
-          railFooter={<ShellSwitcher shell={shell} onChange={setShell} />}
         >
           {content}
         </MemberShell>

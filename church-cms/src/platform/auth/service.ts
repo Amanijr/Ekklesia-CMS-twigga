@@ -116,6 +116,9 @@ export async function getAuthMe(ctx: Ctx) {
       }
     | undefined;
   let personLocaleRow: { preferredLocale: string } | undefined;
+  let personNameRow:
+    | { displayName: string | null; fullName: string | null }
+    | undefined;
 
   const { findIdentityAccountById } = await import('./identity-twigga');
     const { twiggaGetDocument, twiggaQueryDocuments } = await import(
@@ -187,6 +190,11 @@ export async function getAuthMe(ctx: Ctx) {
         personLocaleRow = {
           preferredLocale: String(person.preferredLocale ?? 'sw'),
         };
+        personNameRow = {
+          displayName:
+            typeof person.displayName === 'string' ? person.displayName : null,
+          fullName: typeof person.fullName === 'string' ? person.fullName : null,
+        };
       }
     }
   const logoMediaId = readLogoMediaId(settingsRaw);
@@ -255,6 +263,12 @@ export async function getAuthMe(ctx: Ctx) {
           coverUrl: null,
           config: null,
         },
+    person: personNameRow
+      ? {
+          displayName: personNameRow.displayName,
+          fullName: personNameRow.fullName,
+        }
+      : null,
     organisationUser: orgUser
       ? {
           id: orgUser.id,

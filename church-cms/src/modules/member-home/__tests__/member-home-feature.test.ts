@@ -126,18 +126,18 @@ describe('Feature 03 member home', () => {
     assert.match(home, /countMyUnreadAnnouncements/);
   });
 
-  it('desktop member rail can retract to icons', () => {
-    const rail = fs.readFileSync(
-      path.join(srcRoot, 'app/_ekklesia/shell/member-side-rail.tsx'),
+  it('desktop member shell uses a top bar instead of a side rail', () => {
+    const shell = fs.readFileSync(
+      path.join(srcRoot, 'app/_ekklesia/shell/member-shell.tsx'),
       'utf8',
     );
-    assert.match(rail, /ek-member-rail-collapsed/);
-    assert.match(rail, /MEMBER_RAIL_ITEM_CLASS/);
-    const mount = fs.readFileSync(
-      path.join(srcRoot, 'app/(member)/member-shell-mount.tsx'),
-      'utf8',
+    assert.match(shell, /function DesktopNav/);
+    assert.match(shell, /after:bg-brand-gold/);
+    assert.equal(
+      fs.existsSync(
+        path.join(srcRoot, 'app/_ekklesia/shell/member-side-rail.tsx'),
+      ),
+      false,
     );
-    assert.match(mount, /tNav\('more'\)/);
-    assert.match(mount, /collapseSidebar/);
   });
 });
