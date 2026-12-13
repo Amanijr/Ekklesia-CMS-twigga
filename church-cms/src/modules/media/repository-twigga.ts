@@ -152,6 +152,22 @@ export async function getMediaAssetTwigga(ctx: Ctx, id: string) {
   return doc ? mediaAssetRowFromDoc(doc) : null;
 }
 
+/**
+ * Twigga equality filters are not reliable (a non-matching query still
+ * returns the first page). Always compare the hash in memory, or a new
+ * upload is attached to an older asset and posts show the wrong image.
+ */
+export function mediaFieldsMatchSha256(
+  fields: Record<string, unknown>,
+  sha256: string,
+  kinds?: string[],
+): boolean {
+  if (fields.deletedAt) return false;
+  if (String(fields.contentSha256 ?? '') !== sha256) return false;
+  if (kinds?.length && !kinds.includes(String(fields.kind ?? ''))) return false;
+  return true;
+}
+
 export async function findMediaBySha256Twigga(
   ctx: Ctx,
   sha256: string,
@@ -159,14 +175,12 @@ export async function findMediaBySha256Twigga(
 ) {
   const rows = await twiggaQueryDocuments(path(ctx.churchId), {
     filters: [{ fieldPath: 'contentSha256', op: '==', value: sha256 }],
-    limit: 50,
+    limit: 500,
   });
   for (const row of rows) {
-    if (row.fields.deletedAt) continue;
+    if (!mediaFieldsMatchSha256(row.fields, sha256, kinds)) continue;
     assertTenantDoc(ctx, row.fields);
-    const doc = toMediaAssetDoc(row.fields);
-    if (kinds?.length && !kinds.includes(doc.kind)) continue;
-    return mediaAssetRowFromDoc(doc);
+    return mediaAssetRowFromDoc(toMediaAssetDoc(row.fields));
   }
   return null;
 }

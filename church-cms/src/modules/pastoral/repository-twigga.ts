@@ -715,7 +715,7 @@ export async function listPastoralContentsTwigga(
 
   const rows = await twiggaQueryDocuments(path(ctx.churchId), {
     filters,
-    limit: Math.min(Math.max(query.limit * 5, 50), 200),
+    limit: 500,
     orderBy: [{ fieldPath: 'updatedAt', direction: 'DESCENDING' }],
   });
 
@@ -764,6 +764,11 @@ export async function listPastoralContentsTwigga(
       return inRange(published) || inRange(scheduled);
     });
   }
+
+  docs.sort((a, b) => {
+    const byUpdated = b.updatedAt.localeCompare(a.updatedAt);
+    return byUpdated !== 0 ? byUpdated : b.id.localeCompare(a.id);
+  });
 
   if (query.cursor) {
     try {
@@ -1014,6 +1019,40 @@ export async function setPastoralContentStatusTwigga(
   await save(ctx, next);
 }
 
+const TWIGGA_SCAN_LIMIT = 500;
+
+/**
+ * Twigga equality filters and orderBy are not reliable (queries still
+ * return the first page). Always filter and sort in memory.
+ */
+export function selectPublishedPastoralDocs(
+  docs: PastoralContentDoc[],
+  opts: {
+    showInHome?: boolean;
+    showInSpiritualGrowth?: boolean;
+  } = {},
+): PastoralContentDoc[] {
+  let next = docs.filter((d) => !d.deletedAt && d.status === 'published');
+  if (opts.showInHome) next = next.filter((d) => d.showInHome);
+  if (opts.showInSpiritualGrowth) {
+    next = next.filter((d) => d.showInSpiritualGrowth);
+  }
+  next.sort((a, b) =>
+    String(b.publishedAt ?? '').localeCompare(String(a.publishedAt ?? '')),
+  );
+  return next;
+}
+
+export function isDueScheduledPastoral(
+  doc: PastoralContentDoc,
+  nowMs: number,
+): boolean {
+  if (doc.deletedAt) return false;
+  if (doc.status !== 'scheduled') return false;
+  if (!doc.scheduledPublishAt) return false;
+  return Date.parse(doc.scheduledPublishAt) <= nowMs;
+}
+
 export async function listPublishedPastoralDocsTwigga(
   ctx: Ctx,
   opts: {
@@ -1024,20 +1063,14 @@ export async function listPublishedPastoralDocsTwigga(
 ): Promise<PastoralContentDoc[]> {
   const rows = await twiggaQueryDocuments(path(ctx.churchId), {
     filters: [{ fieldPath: 'status', op: '==', value: 'published' }],
-    limit: Math.max((opts.limit ?? 50) * 3, 50),
+    limit: TWIGGA_SCAN_LIMIT,
     orderBy: [{ fieldPath: 'publishedAt', direction: 'DESCENDING' }],
   });
-  let docs = rows
-    .map((r) => {
-      assertTenantDoc(ctx, r.fields);
-      return toContentDoc(r.fields);
-    })
-    .filter((d) => !d.deletedAt && d.status === 'published');
-  if (opts.showInHome) docs = docs.filter((d) => d.showInHome);
-  if (opts.showInSpiritualGrowth) {
-    docs = docs.filter((d) => d.showInSpiritualGrowth);
-  }
-  return docs;
+  const docs = rows.map((r) => {
+    assertTenantDoc(ctx, r.fields);
+    return toContentDoc(r.fields);
+  });
+  return selectPublishedPastoralDocs(docs, opts);
 }
 
 export async function promoteDueScheduledPastoralTwigga(
@@ -1046,19 +1079,13 @@ export async function promoteDueScheduledPastoralTwigga(
   const now = new Date();
   const rows = await twiggaQueryDocuments(path(ctx.churchId), {
     filters: [{ fieldPath: 'status', op: '==', value: 'scheduled' }],
-    limit: 100,
+    limit: TWIGGA_SCAN_LIMIT,
   });
   const due: PastoralContentDoc[] = [];
   for (const row of rows) {
     assertTenantDoc(ctx, row.fields);
     const doc = toContentDoc(row.fields);
-    if (doc.deletedAt) continue;
-    if (
-      !doc.scheduledPublishAt ||
-      Date.parse(doc.scheduledPublishAt) > now.getTime()
-    ) {
-      continue;
-    }
+    if (!isDueScheduledPastoral(doc, now.getTime())) continue;
     const next: PastoralContentDoc = {
       ...doc,
       status: 'published',

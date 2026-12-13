@@ -9,6 +9,7 @@ import {
 
 const POSTS = 'member_posts';
 const NOTICES = 'member_post_notices';
+const TWIGGA_SCAN_LIMIT = 500;
 
 export type MemberPostDoc = {
   id: string;
@@ -181,7 +182,7 @@ export async function listMemberPostsByPersonTwigga(
   }
   const rows = await twiggaQueryDocuments(postsPath(ctx.churchId), {
     filters,
-    limit: opts.limit,
+    limit: TWIGGA_SCAN_LIMIT,
     orderBy: [{ fieldPath: 'createdAt', direction: 'DESCENDING' }],
   });
   return rows
@@ -189,7 +190,14 @@ export async function listMemberPostsByPersonTwigga(
       assertTenantDoc(ctx, r.fields);
       return toPostDoc(r.fields);
     })
-    .filter((p) => !p.deletedAt && p.personId === personId && (!opts.status || p.status === opts.status));
+    .filter(
+      (p) =>
+        !p.deletedAt &&
+        p.personId === personId &&
+        (!opts.status || p.status === opts.status),
+    )
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .slice(0, opts.limit);
 }
 
 export async function listPendingMemberPostsTwigga(
@@ -198,7 +206,7 @@ export async function listPendingMemberPostsTwigga(
 ): Promise<MemberPostDoc[]> {
   const rows = await twiggaQueryDocuments(postsPath(ctx.churchId), {
     filters: [{ fieldPath: 'status', op: '==', value: 'pending' }],
-    limit,
+    limit: TWIGGA_SCAN_LIMIT,
     orderBy: [{ fieldPath: 'createdAt', direction: 'ASCENDING' }],
   });
   return rows
@@ -206,7 +214,9 @@ export async function listPendingMemberPostsTwigga(
       assertTenantDoc(ctx, r.fields);
       return toPostDoc(r.fields);
     })
-    .filter((p) => !p.deletedAt && p.status === 'pending');
+    .filter((p) => !p.deletedAt && p.status === 'pending')
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+    .slice(0, limit);
 }
 
 export async function listPublishedMemberPostsTwigga(
@@ -215,7 +225,7 @@ export async function listPublishedMemberPostsTwigga(
 ): Promise<MemberPostDoc[]> {
   const rows = await twiggaQueryDocuments(postsPath(ctx.churchId), {
     filters: [{ fieldPath: 'status', op: '==', value: 'published' }],
-    limit,
+    limit: TWIGGA_SCAN_LIMIT,
     orderBy: [{ fieldPath: 'publishedAt', direction: 'DESCENDING' }],
   });
   return rows
@@ -223,7 +233,11 @@ export async function listPublishedMemberPostsTwigga(
       assertTenantDoc(ctx, r.fields);
       return toPostDoc(r.fields);
     })
-    .filter((p) => !p.deletedAt && p.status === 'published');
+    .filter((p) => !p.deletedAt && p.status === 'published')
+    .sort((a, b) =>
+      String(b.publishedAt ?? '').localeCompare(String(a.publishedAt ?? '')),
+    )
+    .slice(0, limit);
 }
 
 export async function countMemberPostsSinceTwigga(
