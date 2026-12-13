@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from 'react';
 import { SkipLink } from '../ui/skip-link';
 import { cn } from '../ui/utils';
-import { AppFooter, type AppFooterProps } from './app-footer';
+import type { AppFooterProps } from './app-footer';
 import { BottomNav, type BottomNavItem } from './bottom-nav';
 import { MemberSideRail } from './member-side-rail';
 import { MobileDrawer } from './mobile-drawer';
@@ -25,10 +25,7 @@ export interface MemberShellProps {
   desktopItems?: readonly BottomNavItem[];
   /** Right cluster on the phone topbar (notifications, language, account). */
   topbarEnd?: ReactNode;
-  /**
-   * Desktop rail footer. Stacked account/language chrome — not the phone
-   * topbar cluster (that wrapping row is what made the rail look broken).
-   */
+  /** Desktop rail footer: profile + More (Instagram bottom cluster). */
   railFooter?: ReactNode;
   /** Sticky banner above content (e.g. "Giving pledge due"). */
   banner?: ReactNode;
@@ -38,7 +35,7 @@ export interface MemberShellProps {
   churchLogoUrl?: string | null;
   /** Optional drawer footer (e.g. language switcher). */
   drawerFooter?: ReactNode;
-  /** Footer customisation. */
+  /** Kept for call-site compatibility; member desktop has no page footer. */
   footerProps?: AppFooterProps;
   children: ReactNode;
 }
@@ -47,7 +44,7 @@ export interface MemberShellProps {
  * Member-facing shell.
  *
  * - Phones: compact topbar + content + sticky bottom nav + off-canvas drawer.
- * - Desktop (lg+): Instagram-style left rail (no top bar); feed column + footer.
+ * - Desktop (lg+): retractable Instagram-style left rail (no top bar or page footer).
  */
 export function MemberShell({
   drawerGroups,
@@ -59,7 +56,7 @@ export function MemberShell({
   churchName,
   churchLogoUrl,
   drawerFooter,
-  footerProps,
+  footerProps: _footerProps,
   children,
 }: MemberShellProps): React.ReactElement {
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -98,7 +95,6 @@ export function MemberShell({
         >
           <div className="mx-auto w-full max-w-lg md:max-w-2xl">{children}</div>
         </main>
-        <AppFooter className="hidden lg:block" {...footerProps} />
         <BottomNav items={bottomItems} />
         <MobileDrawer
           open={drawerOpen}

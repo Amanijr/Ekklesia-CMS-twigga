@@ -42,6 +42,8 @@ export interface MenuProps {
    * Horizontal alignment relative to the trigger. Defaults to `end` (right).
    */
   align?: 'start' | 'end';
+  /** Open below the trigger (default) or above it (bottom-of-rail menus). */
+  side?: 'top' | 'bottom';
   /** Accessible menu label (shown to screen readers). */
   label?: string;
 }
@@ -58,6 +60,7 @@ export function Menu({
   trigger,
   children,
   align = 'end',
+  side = 'bottom',
   label,
 }: MenuProps): React.ReactElement {
   const wrapperRef = useRef<HTMLDivElement | null>(null);
@@ -168,7 +171,8 @@ export function Menu({
           aria-label={label}
           onKeyDown={handleMenuKey}
           className={cn(
-            'absolute top-full mt-1 z-40 min-w-[12rem] rounded-md border border-border bg-surface p-1 shadow-pop',
+            'absolute z-40 min-w-[12rem] rounded-md border border-border bg-surface p-1 shadow-pop',
+            side === 'top' ? 'bottom-full mb-1' : 'top-full mt-1',
             align === 'end' ? 'right-0' : 'left-0',
           )}
         >

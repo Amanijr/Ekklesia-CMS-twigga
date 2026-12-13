@@ -4,7 +4,11 @@ export type { AdminShellProps } from './admin-shell';
 export { MemberShell } from './member-shell';
 export type { MemberShellProps } from './member-shell';
 
-export { MemberSideRail } from './member-side-rail';
+export {
+  MemberSideRail,
+  MEMBER_RAIL_ITEM_CLASS,
+  useMemberRailCollapsed,
+} from './member-side-rail';
 export type { MemberSideRailProps } from './member-side-rail';
 
 export { Sidebar } from './sidebar';

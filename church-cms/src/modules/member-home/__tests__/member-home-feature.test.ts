@@ -125,4 +125,19 @@ describe('Feature 03 member home', () => {
     assert.match(home, /picked\.location|venueLabel/);
     assert.match(home, /countMyUnreadAnnouncements/);
   });
+
+  it('desktop member rail can retract to icons', () => {
+    const rail = fs.readFileSync(
+      path.join(srcRoot, 'app/_ekklesia/shell/member-side-rail.tsx'),
+      'utf8',
+    );
+    assert.match(rail, /ek-member-rail-collapsed/);
+    assert.match(rail, /MEMBER_RAIL_ITEM_CLASS/);
+    const mount = fs.readFileSync(
+      path.join(srcRoot, 'app/(member)/member-shell-mount.tsx'),
+      'utf8',
+    );
+    assert.match(mount, /tNav\('more'\)/);
+    assert.match(mount, /collapseSidebar/);
+  });
 });

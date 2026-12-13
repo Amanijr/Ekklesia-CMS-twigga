@@ -14,6 +14,8 @@ import {
 } from '@/app/_ekklesia/session';
 import {
   MemberShell,
+  MEMBER_RAIL_ITEM_CLASS,
+  useMemberRailCollapsed,
   type BottomNavItem,
   type NavGroup,
 } from '@/app/_ekklesia/shell';
@@ -28,6 +30,7 @@ import {
   MenuSeparator,
   Spinner,
   ToastProvider,
+  cn,
 } from '@/app/_ekklesia/ui';
 import { Icon } from '@/app/_ekklesia/icons';
 import { syncLocaleCookie } from '@/i18n/sync-locale-cookie';
@@ -144,6 +147,7 @@ export function MemberShellMount({ children }: MemberShellMountProps): React.Rea
   const tCommon = useTranslations('Common');
   const router = useRouter();
   const pathname = usePathname() ?? '/home';
+  const { collapsed, toggle: toggleRail } = useMemberRailCollapsed();
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -166,21 +170,18 @@ export function MemberShellMount({ children }: MemberShellMountProps): React.Rea
     [tNav],
   );
 
-  /** Desktop side rail — Instagram-style primary destinations. */
+  /** Desktop side rail — short Instagram-style primary list. */
   const desktopItems = useMemo<readonly BottomNavItem[]>(
     () => [
       { label: tNav('home'), href: '/home', icon: 'home' },
-      { label: tNav('events'), href: '/events', icon: 'calendar' },
       { label: tNav('community'), href: '/community', icon: 'users' },
+      { label: tNav('events'), href: '/events', icon: 'calendar' },
       {
         label: tNav('spiritualGrowth'),
         href: '/spiritual-growth',
         icon: 'book',
       },
       { label: tNav('giving'), href: '/giving', icon: 'hand' },
-      { label: tNav('projects'), href: '/projects', icon: 'briefcase' },
-      { label: tNav('attendance'), href: '/attendance', icon: 'calendar-check' },
-      { label: tNav('profile'), href: '/profile', icon: 'user' },
     ],
     [tNav],
   );
@@ -414,39 +415,86 @@ export function MemberShellMount({ children }: MemberShellMountProps): React.Rea
     </>
   );
 
+  const railItems = useMemo<readonly BottomNavItem[]>(
+    () => [
+      ...desktopItems,
+      {
+        label: tNav('notifications'),
+        href: '/notifications',
+        icon: 'bell',
+        endSlot:
+          unreadCount > 0 ? (
+            <span
+              aria-hidden
+              className="size-2 rounded-full bg-[color:var(--danger)]"
+            />
+          ) : undefined,
+      },
+    ],
+    [desktopItems, tNav, unreadCount],
+  );
+
   const railFooter = (
     <>
       <Link
-        href="/notifications"
-        className="relative inline-flex min-h-[var(--touch-target,2.75rem)] w-full items-center gap-3 rounded-lg px-3 text-sm font-medium text-muted-foreground hover:bg-surface-muted hover:text-foreground focus-ring"
+        href="/profile"
+        title={collapsed ? tNav('profile') : undefined}
+        aria-current={pathname.startsWith('/profile') ? 'page' : undefined}
+        className={cn(
+          MEMBER_RAIL_ITEM_CLASS,
+          pathname.startsWith('/profile') && 'font-semibold text-foreground',
+        )}
       >
-        <Icon name="bell" size={22} />
-        <span className="truncate">{tNav('notifications')}</span>
-        {unreadCount > 0 ? (
-          <span
-            aria-hidden
-            className="ml-auto size-2 shrink-0 rounded-full bg-[color:var(--danger)]"
-          />
-        ) : null}
+        <Avatar name={displayName} size="sm" />
+        <span className="min-w-0 truncate group-data-[collapsed=true]/rail:sr-only">
+          {tNav('profile')}
+        </span>
       </Link>
-      <Menu
-        align="start"
-        trigger={
-          <button
-            type="button"
-            aria-label={tNav('account')}
-            className="inline-flex min-h-[var(--touch-target,2.75rem)] w-full items-center gap-3 rounded-lg px-3 text-left hover:bg-surface-muted focus-ring"
+      <div className="w-full group-data-[collapsed=true]/rail:w-auto">
+        <Menu
+          align="start"
+          side="top"
+          label={tNav('more')}
+          trigger={
+            <button
+              type="button"
+              aria-label={tNav('more')}
+              title={collapsed ? tNav('more') : undefined}
+              className={MEMBER_RAIL_ITEM_CLASS}
+            >
+              <Icon name="menu" size={24} />
+              <span className="truncate group-data-[collapsed=true]/rail:sr-only">
+                {tNav('more')}
+              </span>
+            </button>
+          }
+        >
+          <MenuItem icon="briefcase" onClick={() => router.push('/projects')}>
+            {tNav('projects')}
+          </MenuItem>
+          <MenuItem icon="calendar-check" onClick={() => router.push('/attendance')}>
+            {tNav('attendance')}
+          </MenuItem>
+          <MenuItem icon="building" onClick={() => router.push('/church')}>
+            {tNav('myChurch')}
+          </MenuItem>
+          <MenuSeparator />
+          <MenuLabel>{tNav('language')}</MenuLabel>
+          <div className="px-2 pb-2">
+            <LocaleSwitcher tone="light" persistProfile />
+          </div>
+          <MenuSeparator />
+          <MenuItem
+            icon={collapsed ? 'chevron-right' : 'chevron-left'}
+            onClick={toggleRail}
           >
-            <Avatar name={displayName} size="sm" ring />
-            <span className="min-w-0 truncate text-sm font-medium text-foreground">
-              {displayName}
-            </span>
-          </button>
-        }
-      >
-        {accountMenu}
-      </Menu>
-      <LocaleSwitcher tone="light" persistProfile className="w-full justify-center" />
+            {collapsed ? tCommon('expandSidebar') : tCommon('collapseSidebar')}
+          </MenuItem>
+          <MenuItem icon="logout" onClick={() => void handleSignOut()} destructive>
+            {tNav('signOut')}
+          </MenuItem>
+        </Menu>
+      </div>
     </>
   );
 
@@ -505,7 +553,7 @@ export function MemberShellMount({ children }: MemberShellMountProps): React.Rea
           <MemberShell
             drawerGroups={drawerGroups}
             bottomItems={bottomItems}
-            desktopItems={desktopItems}
+            desktopItems={railItems}
             topbarEnd={topbarEnd}
             railFooter={railFooter}
             churchName={churchName}
@@ -518,14 +566,6 @@ export function MemberShellMount({ children }: MemberShellMountProps): React.Rea
                 <LocaleSwitcher tone="dark" persistProfile />
               </div>
             }
-            footerProps={{
-              tagline: (
-                <>
-                  <span className="font-semibold text-foreground">{tCommon('appName')}</span>
-                  {churchName ? <> · {churchName}</> : null}
-                </>
-              ),
-            }}
           >
             <MediaPlayerProvider>{children}</MediaPlayerProvider>
           </MemberShell>
