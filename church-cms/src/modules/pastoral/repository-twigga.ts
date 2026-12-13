@@ -3,6 +3,7 @@ import { churchCollection, assertTenantDoc } from '@/platform/db/tenant-docs';
 import { newId } from '@/platform/db/ids';
 import { validationFailed } from '@/platform/errors';
 import {
+  mapWithConcurrency,
   twiggaGetDocument,
   twiggaQueryDocuments,
   twiggaSetDocument,
@@ -1143,10 +1144,9 @@ export async function getDocsByIdsTwigga(
   ctx: Ctx,
   ids: string[],
 ): Promise<PastoralContentDoc[]> {
-  const out: PastoralContentDoc[] = [];
-  for (const id of ids) {
-    const doc = await getPastoralContentTwigga(ctx, id);
-    if (doc) out.push(doc);
-  }
-  return out;
+  const unique = [...new Set(ids.filter(Boolean))];
+  const docs = await mapWithConcurrency(unique, (id) =>
+    getPastoralContentTwigga(ctx, id),
+  );
+  return docs.filter((d): d is PastoralContentDoc => Boolean(d));
 }

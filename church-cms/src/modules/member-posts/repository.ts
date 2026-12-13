@@ -138,9 +138,17 @@ export async function listPublishedMemberPostRows(
   ctx: Ctx,
   limit: number,
 ): Promise<MemberPostRow[]> {
-  
-    const docs = await twigga.listPublishedMemberPostsTwigga(ctx, limit);
-    return docs.map((d) => fromTwiggaDoc(d).post);
+  const packed = await listPublishedMemberPostsWithMedia(db, ctx, limit);
+  return packed.map((p) => p.post);
+}
+
+export async function listPublishedMemberPostsWithMedia(
+  db: Db,
+  ctx: Ctx,
+  limit: number,
+): Promise<MemberPostWithMedia[]> {
+  const docs = await twigga.listPublishedMemberPostsTwigga(ctx, limit);
+  return docs.map(fromTwiggaDoc);
 }
 
 export async function countMemberPostsSince(
@@ -262,9 +270,12 @@ export async function listMediaForPosts(
 ): Promise<MemberPostMediaRow[]> {
   if (postIds.length === 0) return [];
   
+    const { mapWithConcurrency } = await import('@/platform/twigga/document');
+    const docs = await mapWithConcurrency(postIds, (id) =>
+      twigga.getMemberPostTwigga(ctx, id),
+    );
     const out: MemberPostMediaRow[] = [];
-    for (const id of postIds) {
-      const doc = await twigga.getMemberPostTwigga(ctx, id);
+    for (const doc of docs) {
       if (!doc) continue;
       out.push(...fromTwiggaDoc(doc).media);
     }

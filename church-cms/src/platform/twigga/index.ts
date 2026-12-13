@@ -10,5 +10,6 @@ export {
   twiggaSetDocument,
   twiggaDeleteDocument,
   twiggaQueryDocuments,
+  mapWithConcurrency,
   type TwiggaQueryFilter,
 } from './document';

@@ -313,8 +313,7 @@ export function MemberShellMount({ children }: MemberShellMountProps): React.Rea
   }, [router]);
 
   const gate =
-    !session &&
-    (loading || redirecting || Boolean(loadError));
+    !session && (redirecting || Boolean(loadError));
 
   const churchName =
     session?.church?.displayName?.trim() ||

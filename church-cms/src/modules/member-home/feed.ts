@@ -2,13 +2,17 @@ import type { Ctx } from '@/platform/auth';
 import { getDb } from '@/platform/db/client';
 import { notFound } from '@/platform/errors';
 import {
-  listAudiencesForContents,
-  listMediaForContents,
-  listMinistryTagsForContents,
-  listPublishedPastoralForMember,
-  listTranslationsForContents,
+  listPublishedPastoralDocsVisibleToMember,
   promoteDueScheduledPastoral,
 } from '@/modules/pastoral/repository';
+import {
+  audienceRowsFromDoc,
+  contentRowFromDoc,
+  mediaRowsFromDoc,
+  ministryTagRowsFromDoc,
+  translationRowsFromDoc,
+  type PastoralContentDoc,
+} from '@/modules/pastoral/repository-twigga';
 import { resolvePastoralLocalizedFields } from '@/modules/pastoral/resolve-translation';
 import { listAnnouncements } from '@/modules/messaging';
 import type { MemberFeedItem, MemberFeedPage, MemberPostMedia } from './feed-types';
@@ -23,7 +27,6 @@ import {
   mapPastoralToUnifiedPost,
 } from './post-mappers';
 import {
-  listPublishedMemberPostMedia,
   listPublishedMemberPostsForFeed,
   readMemberPostsSettings,
 } from '@/modules/member-posts';
@@ -80,69 +83,46 @@ function isBeforeCursor(
 
 async function loadPastoralEnrichment(
   ctx: Ctx,
-  contentIds: string[],
+  pastoralDocs: PastoralContentDoc[],
   personId: string,
-  rows: Array<{
-    id: string;
-    authoringUnitId: string | null;
-    eventId: string | null;
-    venueId: string | null;
-  }>,
 ) {
   const db = getDb();
-  
-    return loadPastoralEnrichmentOnTwigga(ctx, contentIds, personId, rows, db);
+  return loadPastoralEnrichmentOnTwigga(ctx, pastoralDocs, personId, db);
 }
 
 async function loadPastoralEnrichmentOnTwigga(
   ctx: Ctx,
-  contentIds: string[],
+  pastoralDocs: PastoralContentDoc[],
   personId: string,
-  rows: Array<{
-    id: string;
-    authoringUnitId: string | null;
-    eventId: string | null;
-    venueId: string | null;
-  }>,
   db: ReturnType<typeof getDb>,
 ) {
   const {
     loadPastoralEnrichmentTwigga,
   } = await import('./feed-twigga');
 
-  const mediaRows =
-    contentIds.length === 0
-      ? []
-      : await listMediaForContents(db, ctx, contentIds);
-  const audienceRows =
-    contentIds.length === 0
-      ? []
-      : await listAudiencesForContents(db, ctx, contentIds);
-  const translationRows =
-    contentIds.length === 0
-      ? []
-      : await listTranslationsForContents(db, ctx, contentIds);
-  const tagRows =
-    contentIds.length === 0
-      ? []
-      : (await listMinistryTagsForContents(db, ctx, contentIds)).map((r) => ({
-          contentId: r.contentId,
-          unitId: r.organisationalUnitId,
-        }));
-
-  const docs = await loadPastoralEnrichmentTwigga(
-    ctx,
-    contentIds,
-    personId,
-    rows,
-    tagRows.map((t) => t.unitId).filter((id): id is string => Boolean(id)),
+  const contentIds = pastoralDocs.map((d) => d.id);
+  const mediaRows = pastoralDocs.flatMap((d) => mediaRowsFromDoc(d));
+  const audienceRows = pastoralDocs.flatMap((d) => audienceRowsFromDoc(d));
+  const translationRows = pastoralDocs.flatMap((d) =>
+    translationRowsFromDoc(d),
+  );
+  const tagRows = pastoralDocs.flatMap((d) =>
+    ministryTagRowsFromDoc(d).map((r) => ({
+      contentId: r.contentId,
+      unitId: r.organisationalUnitId,
+    })),
   );
 
-  const assets = await loadMediaAssetsById(
-    db,
-    ctx,
-    collectAssetIds(mediaRows),
-  );
+  const [docs, assets] = await Promise.all([
+    loadPastoralEnrichmentTwigga(
+      ctx,
+      contentIds,
+      personId,
+      pastoralDocs,
+      tagRows.map((t) => t.unitId).filter((id): id is string => Boolean(id)),
+    ),
+    loadMediaAssetsById(db, ctx, collectAssetIds(mediaRows)),
+  ]);
   const mediaByContent = new Map<string, MemberPostMedia[]>();
   for (const link of mediaRows) {
     const mapped = mapLinkToMemberMedia(link, assets);
@@ -244,40 +224,62 @@ export async function listMemberFeed(
   const cursor = decodeCursor(query.cursor);
   const db = getDb();
 
-  const promoted = await promoteDueScheduledPastoral(db, ctx);
-  if (promoted.length > 0) {
-    const { recordPublicationNotice } = await import(
-      '@/modules/pastoral/notices'
-    );
-    for (const row of promoted) {
-      void recordPublicationNotice(ctx, row).catch(() => undefined);
-    }
-  }
+  const promoteP = promoteDueScheduledPastoral(db, ctx).then((promoted) => {
+    if (promoted.length === 0) return;
+    void import('@/modules/pastoral/notices').then(({ recordPublicationNotice }) => {
+      for (const row of promoted) {
+        void recordPublicationNotice(ctx, row).catch(() => undefined);
+      }
+    });
+  });
 
   const candidates: MemberFeedItem[] = [];
-  let pastoralRows: Awaited<
-    ReturnType<typeof listPublishedPastoralForMember>
-  > = [];
+  const [pastoralDocs, listedAnnouncements, memberPostBundle] =
+    await Promise.all([
+      listPublishedPastoralDocsVisibleToMember(db, ctx, personId, {
+        showInHome: true,
+        limit: 50,
+      }).catch(() => [] as PastoralContentDoc[]),
+      listAnnouncements(ctx).catch(() => ({ data: [] as Awaited<
+        ReturnType<typeof listAnnouncements>
+      >['data'] })),
+      (async () => {
+        try {
+          const settings = await readMemberPostsSettings(ctx);
+          if (!settings.enabled) return { rows: [] as Awaited<
+            ReturnType<typeof listPublishedMemberPostsForFeed>
+          >, nameById: new Map<string, string>() };
+          const rows = await listPublishedMemberPostsForFeed(ctx, 40);
+          const personIds = [...new Set(rows.map((r) => r.post.personId))];
+          let nameById = new Map<string, string>();
+          if (personIds.length > 0) {
+            const { loadPersonDisplayNamesTwigga } = await import('./feed-twigga');
+            nameById = await loadPersonDisplayNamesTwigga(ctx, personIds);
+          }
+          return { rows, nameById };
+        } catch {
+          return {
+            rows: [] as Awaited<
+              ReturnType<typeof listPublishedMemberPostsForFeed>
+            >,
+            nameById: new Map<string, string>(),
+          };
+        }
+      })(),
+    ]);
 
-  try {
-    pastoralRows = await listPublishedPastoralForMember(db, ctx, personId, {
-      showInHome: true,
-      limit: 50,
-    });
-  } catch {
-    /* feed degrades without pastoral */
-  }
+  void promoteP.catch(() => undefined);
 
   const enrichment = await loadPastoralEnrichment(
     ctx,
-    pastoralRows.map((r) => r.id),
+    pastoralDocs,
     personId,
-    pastoralRows,
   );
 
   const locale = ctx.locale ?? 'en';
 
-  for (const row of pastoralRows) {
+  for (const doc of pastoralDocs) {
+    const row = contentRowFromDoc(doc);
     const localized = resolvePastoralLocalizedFields(
       {
         title: row.title,
@@ -352,93 +354,63 @@ export async function listMemberFeed(
     );
   }
 
-  try {
-    const listed = await listAnnouncements(ctx);
-    for (const a of listed.data) {
-      if (a.status !== 'published' || !a.publishedAt) continue;
-      candidates.push(
-        mapAnnouncementToUnifiedPost({
-          id: a.id,
-          title: a.title,
-          body: a.body,
-          publishedAt: a.publishedAt,
-          churchName: enrichment.churchName,
-          churchLogoUrl: enrichment.churchLogoUrl,
-          audiences: a.audiences?.map((aud) => ({
-            audienceType: aud.audienceType,
-            organisationalUnitId: aud.organisationalUnitId,
-          })),
-        }),
-      );
-    }
-  } catch {
-    /* feed degrades without announcements */
+  for (const a of listedAnnouncements.data) {
+    if (a.status !== 'published' || !a.publishedAt) continue;
+    candidates.push(
+      mapAnnouncementToUnifiedPost({
+        id: a.id,
+        title: a.title,
+        body: a.body,
+        publishedAt: a.publishedAt,
+        churchName: enrichment.churchName,
+        churchLogoUrl: enrichment.churchLogoUrl,
+        audiences: a.audiences?.map((aud) => ({
+          audienceType: aud.audienceType,
+          organisationalUnitId: aud.organisationalUnitId,
+        })),
+      }),
+    );
   }
 
-  try {
-    const memberPostsSettings = await readMemberPostsSettings(ctx);
-    if (memberPostsSettings.enabled) {
-      const rows = await listPublishedMemberPostsForFeed(ctx, 40);
-      const mediaRows = await listPublishedMemberPostMedia(
-        ctx,
-        rows.map((r) => r.id),
-      );
-      const mediaByPost = new Map<string, typeof mediaRows>();
-      for (const m of mediaRows) {
-        const list = mediaByPost.get(m.postId) ?? [];
-        list.push(m);
-        mediaByPost.set(m.postId, list);
-      }
-
-      const personIds = [...new Set(rows.map((r) => r.personId))];
-      let nameById = new Map<string, string>();
-      if (personIds.length > 0) {
-        const { loadPersonDisplayNamesTwigga } = await import('./feed-twigga');
-        nameById = await loadPersonDisplayNamesTwigga(ctx, personIds);
-      }
-
-      for (const row of rows) {
-        const postMedia = (mediaByPost.get(row.id) ?? [])
-          .slice()
-          .sort((a, b) => a.sortOrder - b.sortOrder)
-          .map((m) => {
-            const assetId = m.mediaAssetId;
-            return {
-              id: m.id,
-              mediaAssetId: assetId,
-              role: 'attachment',
-              url: `/api/v1/media/${assetId}/content?size=card`,
-              kind: 'image' as const,
-              contentType: 'image/webp',
-              altText: m.altText,
-              variants: {
-                thumb: `/api/v1/media/${assetId}/content?size=thumb`,
-                card: `/api/v1/media/${assetId}/content?size=card`,
-                full: `/api/v1/media/${assetId}/content?size=full`,
-              },
-            };
-          });
-        candidates.push(
-          mapMemberPostToUnifiedPost({
-            id: row.id,
-            body: row.body,
-            publishedAt: row.publishedAt,
-            editedAt: row.editedAt,
-            displayName: nameById.get(row.personId) ?? null,
-            media: postMedia,
-            engagement: {
-              reactionTotal: 0,
-              commentTotal: 0,
-              myReaction: null,
-              saved: false,
-              showCounts: false,
-            },
-          }),
-        );
-      }
-    }
-  } catch {
-    /* feed degrades without member posts */
+  for (const packed of memberPostBundle.rows) {
+    const row = packed.post;
+    const postMedia = packed.media
+      .slice()
+      .sort((a, b) => a.sortOrder - b.sortOrder)
+      .map((m) => {
+        const assetId = m.mediaAssetId;
+        return {
+          id: m.id,
+          mediaAssetId: assetId,
+          role: 'attachment',
+          url: `/api/v1/media/${assetId}/content?size=card`,
+          kind: 'image' as const,
+          contentType: 'image/webp',
+          altText: m.altText,
+          variants: {
+            thumb: `/api/v1/media/${assetId}/content?size=thumb`,
+            card: `/api/v1/media/${assetId}/content?size=card`,
+            full: `/api/v1/media/${assetId}/content?size=full`,
+          },
+        };
+      });
+    candidates.push(
+      mapMemberPostToUnifiedPost({
+        id: row.id,
+        body: row.body,
+        publishedAt: row.publishedAt,
+        editedAt: row.editedAt,
+        displayName: memberPostBundle.nameById.get(row.personId) ?? null,
+        media: postMedia,
+        engagement: {
+          reactionTotal: 0,
+          commentTotal: 0,
+          myReaction: null,
+          saved: false,
+          showCounts: false,
+        },
+      }),
+    );
   }
 
   candidates.sort((a, b) => {

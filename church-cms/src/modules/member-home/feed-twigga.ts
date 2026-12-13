@@ -1,6 +1,7 @@
 import type { Ctx } from '@/platform/auth';
 import { churchCollection } from '@/platform/db/tenant-docs';
 import {
+  mapWithConcurrency,
   twiggaGetDocument,
   twiggaQueryDocuments,
 } from '@/platform/twigga/document';
@@ -55,7 +56,6 @@ export async function loadPastoralEnrichmentTwigga(
   }>,
   tagUnitIds: string[],
 ) {
-  const brand = await churchBrand(ctx);
   const empty = {
     reactionRows: [] as Array<{ contentId: string; total: number }>,
     commentRows: [] as Array<{ contentId: string; total: number }>,
@@ -68,13 +68,14 @@ export async function loadPastoralEnrichmentTwigga(
       name: string;
       addressLine: string | null;
     }>,
-    ...brand,
+    ...(await churchBrand(ctx)),
   };
   if (contentIds.length === 0) return empty;
 
   const wanted = new Set(contentIds);
-  const [reactions, comments, bookmarks, units, events, venues] =
+  const [brand, reactions, comments, bookmarks, units, events, venues] =
     await Promise.all([
+      churchBrand(ctx),
       docs(ctx, 'pastoral_content_reactions'),
       docs(ctx, 'pastoral_content_comments'),
       docs(ctx, 'member_spiritual_bookmarks'),
@@ -156,17 +157,18 @@ export async function loadPersonDisplayNamesTwigga(
   ctx: Ctx,
   personIds: string[],
 ) {
+  const unique = [...new Set(personIds.filter(Boolean))];
+  const rows = await mapWithConcurrency(unique, (personId) =>
+    twiggaGetDocument(churchCollection(ctx.churchId, 'people'), personId),
+  );
   const nameById = new Map<string, string>();
-  for (const personId of personIds) {
-    const fields = await twiggaGetDocument(
-      churchCollection(ctx.churchId, 'people'),
-      personId,
-    );
-    if (!fields || fields.deletedAt) continue;
-    if (String(fields.churchId) !== ctx.churchId) continue;
+  unique.forEach((personId, i) => {
+    const fields = rows[i];
+    if (!fields || fields.deletedAt) return;
+    if (String(fields.churchId) !== ctx.churchId) return;
     if (typeof fields.displayName === 'string') {
       nameById.set(personId, fields.displayName);
     }
-  }
+  });
   return nameById;
 }

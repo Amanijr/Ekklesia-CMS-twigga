@@ -226,19 +226,19 @@ export async function getSpiritualGrowthHub(
   }
 
   const db = getDb();
-  const promoted = await promoteDueScheduledPastoral(db, ctx);
-  if (promoted.length > 0) {
-    const { recordPublicationNotice } = await import(
-      '@/modules/pastoral/notices'
-    );
-    for (const row of promoted) {
-      void recordPublicationNotice(ctx, row).catch(() => undefined);
-    }
-  }
+  const promoteP = promoteDueScheduledPastoral(db, ctx).then((promoted) => {
+    if (promoted.length === 0) return;
+    void import('@/modules/pastoral/notices').then(({ recordPublicationNotice }) => {
+      for (const row of promoted) {
+        void recordPublicationNotice(ctx, row).catch(() => undefined);
+      }
+    });
+  });
   const rows = await listPublishedPastoralForMember(db, ctx, personId, {
     showInSpiritualGrowth: true,
     limit: 100,
   });
+  void promoteP.catch(() => undefined);
 
   let items = rows.map(toItem).filter((item) => inCategory(item.contentType, category));
   if (q) items = items.filter((item) => matchesQuery(item, q));

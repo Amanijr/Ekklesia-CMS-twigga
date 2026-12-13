@@ -2,6 +2,7 @@ import type { Ctx } from '@/platform/auth';
 import { churchCollection, assertTenantDoc } from '@/platform/db/tenant-docs';
 import { newId } from '@/platform/db/ids';
 import {
+  mapWithConcurrency,
   twiggaGetDocument,
   twiggaQueryDocuments,
   twiggaSetDocument,
@@ -302,9 +303,11 @@ export async function listAudiencesForAnnouncementsTwigga(
   ctx: Ctx,
   announcementIds: string[],
 ) {
+  const docs = await mapWithConcurrency(announcementIds, (id) =>
+    getAnnouncementTwigga(ctx, id),
+  );
   const out: ReturnType<typeof audienceRowsFromDoc> = [];
-  for (const id of announcementIds) {
-    const doc = await getAnnouncementTwigga(ctx, id);
+  for (const doc of docs) {
     if (doc) out.push(...audienceRowsFromDoc(doc));
   }
   return out.sort((a, b) => a.audienceType.localeCompare(b.audienceType));

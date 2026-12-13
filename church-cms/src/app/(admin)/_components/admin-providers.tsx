@@ -137,9 +137,7 @@ export function AdminProviders({ children }: AdminProvidersProps): React.ReactEl
   return (
     <SessionProvider session={session} loading={loading}>
       <ToastProvider>
-        {loading ||
-        !session ||
-        !adminAllowed ||
+        {(!loading && (!session || !adminAllowed)) ||
         outsideFinanceWorkspace ? (
           <div className="flex min-h-dvh items-center justify-center bg-[color:var(--ek-ivory)] text-sm text-[color:var(--ek-charcoal-muted)]">
             {loading ? 'Loading…' : null}

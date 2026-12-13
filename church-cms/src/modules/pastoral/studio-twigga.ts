@@ -1,6 +1,9 @@
 import type { Ctx } from '@/platform/auth';
 import { churchCollection } from '@/platform/db/tenant-docs';
-import { twiggaQueryDocuments } from '@/platform/twigga/document';
+import {
+  mapWithConcurrency,
+  twiggaQueryDocuments,
+} from '@/platform/twigga/document';
 import { getEventTwigga } from '@/modules/events/events-twigga';
 import { getUnitTwigga } from '@/modules/organisation/units-twigga';
 import { getVenueTwigga } from './leftovers-twigga';
@@ -16,11 +19,10 @@ export async function eventExistsTwigga(ctx: Ctx, eventId: string) {
 }
 
 export async function unitsExistTwigga(ctx: Ctx, unitIds: string[]) {
-  for (const id of unitIds) {
-    const unit = await getUnitTwigga(ctx, id);
-    if (!unit) return false;
-  }
-  return true;
+  const units = await mapWithConcurrency(unitIds, (id) =>
+    getUnitTwigga(ctx, id),
+  );
+  return units.every(Boolean);
 }
 
 export async function unitExistsTwigga(ctx: Ctx, unitId: string) {
@@ -108,17 +110,20 @@ export async function loadPreviewNamesTwigga(
     tagUnitIds: string[];
   },
 ) {
-  const church = await getChurchByIdTwigga(ctx.churchId);
-  const authoring = input.authoringUnitId
-    ? await getUnitTwigga(ctx, input.authoringUnitId)
-    : null;
-  const event = input.eventId ? await getEventTwigga(ctx, input.eventId) : null;
-  const venue = input.venueId ? await getVenueTwigga(ctx, input.venueId) : null;
+  const [church, authoring, event, venue, tagUnits] = await Promise.all([
+    getChurchByIdTwigga(ctx.churchId),
+    input.authoringUnitId
+      ? getUnitTwigga(ctx, input.authoringUnitId)
+      : Promise.resolve(null),
+    input.eventId ? getEventTwigga(ctx, input.eventId) : Promise.resolve(null),
+    input.venueId ? getVenueTwigga(ctx, input.venueId) : Promise.resolve(null),
+    mapWithConcurrency(input.tagUnitIds, (id) => getUnitTwigga(ctx, id)),
+  ]);
   const tagNames = new Map<string, string>();
-  for (const id of input.tagUnitIds) {
-    const unit = await getUnitTwigga(ctx, id);
+  input.tagUnitIds.forEach((id, i) => {
+    const unit = tagUnits[i];
     if (unit) tagNames.set(id, unit.name);
-  }
+  });
   return {
     churchName: church?.name ?? null,
     authoringUnitName: authoring?.name ?? null,
@@ -134,8 +139,10 @@ export async function loadPreviewNamesTwigga(
 
 export async function mediaWidthsTwigga(ctx: Ctx, assetIds: string[]) {
   const map = new Map<string, number | null>();
-  for (const id of assetIds) {
-    const asset = await getMediaAssetTwigga(ctx, id);
+  const assets = await mapWithConcurrency(assetIds, (id) =>
+    getMediaAssetTwigga(ctx, id),
+  );
+  for (const asset of assets) {
     if (!asset) continue;
     map.set(asset.id, asset.widthPx);
   }

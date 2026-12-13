@@ -98,8 +98,11 @@ export async function loadMediaAssetsById(
     const { getMediaAssetTwigga } = await import(
       '@/modules/media/repository-twigga'
     );
-    for (const id of unique) {
-      const asset = await getMediaAssetTwigga(ctx, id);
+    const { mapWithConcurrency } = await import('@/platform/twigga/document');
+    const assets = await mapWithConcurrency(unique, (id) =>
+      getMediaAssetTwigga(ctx, id),
+    );
+    for (const asset of assets) {
       if (!asset) continue;
       map.set(asset.id, {
         id: asset.id,

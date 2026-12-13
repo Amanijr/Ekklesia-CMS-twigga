@@ -302,13 +302,33 @@ export async function listPublishedPastoralForMember(
     limit?: number;
   } = {},
 ) {
-  const unitIdSet = new Set(
-    await listActiveUnitIdsForPerson(db, ctx, personId),
+  const docs = await listPublishedPastoralDocsVisibleToMember(
+    db,
+    ctx,
+    personId,
+    opts,
   );
+  return docs.map((d) => twigga.contentRowFromDoc(d));
+}
 
-  
-    const docs = await twigga.listPublishedPastoralDocsTwigga(ctx, opts);
-    const visible = docs.filter((doc) =>
+/** Same as listPublishedPastoralForMember but keeps nested media / audiences. */
+export async function listPublishedPastoralDocsVisibleToMember(
+  db: Db,
+  ctx: Ctx,
+  personId: string,
+  opts: {
+    showInHome?: boolean;
+    showInSpiritualGrowth?: boolean;
+    limit?: number;
+  } = {},
+) {
+  const [unitIds, docs] = await Promise.all([
+    listActiveUnitIdsForPerson(db, ctx, personId),
+    twigga.listPublishedPastoralDocsTwigga(ctx, opts),
+  ]);
+  const unitIdSet = new Set(unitIds);
+  return docs
+    .filter((doc) =>
       isAudienceVisibleToMember(
         twigga.audienceRowsFromDoc(doc).map((a) => ({
           audienceType: a.audienceType,
@@ -316,10 +336,8 @@ export async function listPublishedPastoralForMember(
         })),
         unitIdSet,
       ),
-    );
-    return visible
-      .slice(0, opts.limit ?? 50)
-      .map((d) => twigga.contentRowFromDoc(d));
+    )
+    .slice(0, opts.limit ?? 50);
 }
 
 /**

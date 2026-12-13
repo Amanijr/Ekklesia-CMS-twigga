@@ -149,3 +149,30 @@ export async function twiggaQueryDocuments(
     };
   });
 }
+
+const DEFAULT_GET_CONCURRENCY = 8;
+
+/**
+ * Run async work over a list with a bounded number of in-flight calls.
+ * Twigga has no batch GET; unbounded sequential GETs stall every feed.
+ */
+export async function mapWithConcurrency<T, R>(
+  items: readonly T[],
+  fn: (item: T, index: number) => Promise<R>,
+  concurrency = DEFAULT_GET_CONCURRENCY,
+): Promise<R[]> {
+  if (items.length === 0) return [];
+  const limit = Math.max(1, Math.min(concurrency, items.length));
+  const results = new Array<R>(items.length);
+  let next = 0;
+  async function worker(): Promise<void> {
+    for (;;) {
+      const index = next;
+      next += 1;
+      if (index >= items.length) return;
+      results[index] = await fn(items[index]!, index);
+    }
+  }
+  await Promise.all(Array.from({ length: limit }, () => worker()));
+  return results;
+}

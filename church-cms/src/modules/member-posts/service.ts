@@ -505,13 +505,14 @@ export async function listPublishedMemberPostsForFeed(
   const personId = requirePersonId(ctx);
   const db = getDb();
 
-  const unitIds = new Set(
-    await listActiveUnitIdsForPerson(db, ctx, personId),
-  );
+  const [unitIdList, packed] = await Promise.all([
+    listActiveUnitIdsForPerson(db, ctx, personId),
+    postsRepo.listPublishedMemberPostsWithMedia(db, ctx, limit * 2),
+  ]);
+  const unitIds = new Set(unitIdList);
   const inAnyMinistry = unitIds.size > 0;
 
-  const rows = await postsRepo.listPublishedMemberPostRows(db, ctx, limit * 2);
-  const visible = rows.filter((row) => {
+  const visible = packed.filter(({ post: row }) => {
     if (row.audienceType === 'church') return true;
     if (row.audienceType !== 'my_ministries') return false;
     if (!row.organisationalUnitId) return inAnyMinistry;

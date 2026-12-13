@@ -182,12 +182,14 @@ export async function listActiveUnitIdsForPersonTwigga(
       { fieldPath: 'personId', op: '==', value: personId },
       { fieldPath: 'status', op: '==', value: 'active' },
     ],
-    limit: 200,
+    limit: 500,
   });
   const ids: string[] = [];
   for (const row of rows) {
     assertTenantDoc(ctx, row.fields);
     if (row.fields.deletedAt) continue;
+    if (String(row.fields.personId) !== personId) continue;
+    if (String(row.fields.status) !== 'active') continue;
     ids.push(String(row.fields.organisationalUnitId));
   }
   return ids;
