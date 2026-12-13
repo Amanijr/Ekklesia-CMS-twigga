@@ -101,7 +101,7 @@ export function MemberSideRail({
       </nav>
 
       {footer ? (
-        <div className="flex flex-col gap-2 border-t border-border/70 p-3">
+        <div className="mt-auto flex flex-col gap-2 border-t border-border/70 p-3">
           {footer}
         </div>
       ) : null}

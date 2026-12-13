@@ -31,7 +31,6 @@ import {
 } from '@/app/_ekklesia/ui';
 import { Icon } from '@/app/_ekklesia/icons';
 import { syncLocaleCookie } from '@/i18n/sync-locale-cookie';
-import { ChurchThemeScope } from '@/app/_ekklesia/brand/church-theme-scope';
 import { MediaPlayerProvider } from './_shared/media-player-context';
 
 /** Shape returned by `/api/v1/auth/me`. */
@@ -356,6 +355,32 @@ export function MemberShellMount({ children }: MemberShellMountProps): React.Rea
     };
   }, [session]);
 
+  const accountMenu = (
+    <>
+      <MenuLabel>{displayName}</MenuLabel>
+      {churchName ? (
+        <div className="px-3 pb-2 text-xs text-muted-foreground">{churchName}</div>
+      ) : null}
+      <MenuSeparator />
+      <MenuItem icon="user" onClick={() => router.push('/profile')}>
+        {tNav('myProfile')}
+      </MenuItem>
+      <MenuItem icon="building" onClick={() => router.push('/church')}>
+        {tNav('myChurch')}
+      </MenuItem>
+      <MenuItem icon="hand" onClick={() => router.push('/giving')}>
+        {tNav('giving')}
+      </MenuItem>
+      <MenuItem icon="bell" onClick={() => router.push('/notifications')}>
+        {tNav('notifications')}
+      </MenuItem>
+      <MenuSeparator />
+      <MenuItem icon="logout" onClick={() => void handleSignOut()} destructive>
+        {tNav('signOut')}
+      </MenuItem>
+    </>
+  );
+
   const topbarEnd = (
     <>
       <LocaleSwitcher tone="light" persistProfile />
@@ -384,28 +409,44 @@ export function MemberShellMount({ children }: MemberShellMountProps): React.Rea
           </button>
         }
       >
-        <MenuLabel>{displayName}</MenuLabel>
-        {churchName ? (
-          <div className="px-3 pb-2 text-xs text-muted-foreground">{churchName}</div>
-        ) : null}
-        <MenuSeparator />
-        <MenuItem icon="user" onClick={() => router.push('/profile')}>
-          {tNav('myProfile')}
-        </MenuItem>
-        <MenuItem icon="building" onClick={() => router.push('/church')}>
-          {tNav('myChurch')}
-        </MenuItem>
-        <MenuItem icon="hand" onClick={() => router.push('/giving')}>
-          {tNav('giving')}
-        </MenuItem>
-        <MenuItem icon="bell" onClick={() => router.push('/notifications')}>
-          {tNav('notifications')}
-        </MenuItem>
-        <MenuSeparator />
-        <MenuItem icon="logout" onClick={() => void handleSignOut()} destructive>
-          {tNav('signOut')}
-        </MenuItem>
+        {accountMenu}
       </Menu>
+    </>
+  );
+
+  const railFooter = (
+    <>
+      <Link
+        href="/notifications"
+        className="relative inline-flex min-h-[var(--touch-target,2.75rem)] w-full items-center gap-3 rounded-lg px-3 text-sm font-medium text-muted-foreground hover:bg-surface-muted hover:text-foreground focus-ring"
+      >
+        <Icon name="bell" size={22} />
+        <span className="truncate">{tNav('notifications')}</span>
+        {unreadCount > 0 ? (
+          <span
+            aria-hidden
+            className="ml-auto size-2 shrink-0 rounded-full bg-[color:var(--danger)]"
+          />
+        ) : null}
+      </Link>
+      <Menu
+        align="start"
+        trigger={
+          <button
+            type="button"
+            aria-label={tNav('account')}
+            className="inline-flex min-h-[var(--touch-target,2.75rem)] w-full items-center gap-3 rounded-lg px-3 text-left hover:bg-surface-muted focus-ring"
+          >
+            <Avatar name={displayName} size="sm" ring />
+            <span className="min-w-0 truncate text-sm font-medium text-foreground">
+              {displayName}
+            </span>
+          </button>
+        }
+      >
+        {accountMenu}
+      </Menu>
+      <LocaleSwitcher tone="light" persistProfile className="w-full justify-center" />
     </>
   );
 
@@ -461,12 +502,12 @@ export function MemberShellMount({ children }: MemberShellMountProps): React.Rea
             </div>
           </div>
         ) : (
-          <ChurchThemeScope branding={session?.church?.config?.branding}>
           <MemberShell
             drawerGroups={drawerGroups}
             bottomItems={bottomItems}
             desktopItems={desktopItems}
             topbarEnd={topbarEnd}
+            railFooter={railFooter}
             churchName={churchName}
             churchLogoUrl={churchLogoUrl}
             drawerFooter={
@@ -488,7 +529,6 @@ export function MemberShellMount({ children }: MemberShellMountProps): React.Rea
           >
             <MediaPlayerProvider>{children}</MediaPlayerProvider>
           </MemberShell>
-          </ChurchThemeScope>
         )}
       </ToastProvider>
     </SessionProvider>

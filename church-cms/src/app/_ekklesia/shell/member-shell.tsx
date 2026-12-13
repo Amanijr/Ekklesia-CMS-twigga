@@ -23,11 +23,13 @@ export interface MemberShellProps {
    * Links in the desktop (lg+) side rail. Defaults to the bottom nav items.
    */
   desktopItems?: readonly BottomNavItem[];
-  /**
-   * Right cluster on phone topbar; on desktop this renders in the side-rail footer
-   * (notifications, language, account).
-   */
+  /** Right cluster on the phone topbar (notifications, language, account). */
   topbarEnd?: ReactNode;
+  /**
+   * Desktop rail footer. Stacked account/language chrome — not the phone
+   * topbar cluster (that wrapping row is what made the rail look broken).
+   */
+  railFooter?: ReactNode;
   /** Sticky banner above content (e.g. "Giving pledge due"). */
   banner?: ReactNode;
   /** Church name for the drawer / rail brand subline. */
@@ -52,6 +54,7 @@ export function MemberShell({
   bottomItems,
   desktopItems,
   topbarEnd,
+  railFooter,
   banner,
   churchName,
   churchLogoUrl,
@@ -69,11 +72,7 @@ export function MemberShell({
         items={railItems}
         churchName={churchName}
         churchLogoUrl={churchLogoUrl}
-        footer={
-          topbarEnd ? (
-            <div className="flex flex-wrap items-center gap-1">{topbarEnd}</div>
-          ) : null
-        }
+        footer={railFooter}
       />
       <div className="flex min-w-0 flex-1 flex-col">
         {banner ? (
