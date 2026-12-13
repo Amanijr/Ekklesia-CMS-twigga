@@ -31,6 +31,7 @@ import {
   Tabs,
   Textarea,
   imageUrlToFile,
+  prepareImageForUpload,
   useToast,
   useObjectUrl,
   buttonClassName,
@@ -383,8 +384,9 @@ export function ChurchProfileForm(): React.ReactElement {
     if (!logoFile) return logoMediaId;
     setLogoBusy(true);
     try {
+      const prepared = await prepareImageForUpload(logoFile);
       const form = new FormData();
-      form.append('file', logoFile);
+      form.append('file', prepared);
       form.append('kind', 'church_logo');
       const uploaded = await apiFetch<{ id: string }>('/api/v1/media/uploads', {
         method: 'POST',
@@ -400,8 +402,9 @@ export function ChurchProfileForm(): React.ReactElement {
     if (!coverFile) return coverMediaId;
     setLogoBusy(true);
     try {
+      const prepared = await prepareImageForUpload(coverFile);
       const form = new FormData();
-      form.append('file', coverFile);
+      form.append('file', prepared);
       form.append('kind', 'church_cover');
       const uploaded = await apiFetch<{ id: string }>('/api/v1/media/uploads', {
         method: 'POST',
@@ -448,8 +451,9 @@ export function ChurchProfileForm(): React.ReactElement {
     setSaving(true);
     setLogoBusy(true);
     try {
+      const prepared = await prepareImageForUpload(file);
       const form = new FormData();
-      form.append('file', file);
+      form.append('file', prepared);
       form.append('kind', 'church_logo');
       const uploaded = await apiFetch<{ id: string }>('/api/v1/media/uploads', {
         method: 'POST',

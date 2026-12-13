@@ -1,8 +1,7 @@
 import { apiFetch } from '@/app/_ekklesia/session';
+import { prepareImageForUpload } from '@/app/_ekklesia/ui';
 
 const SINGLE_REQUEST_MAX = 2 * 1024 * 1024;
-const MAX_IMAGE_EDGE = 2048;
-const IMAGE_QUALITY = 0.82;
 
 export type UploadProgress = {
   phase: 'preparing' | 'uploading' | 'resuming' | 'completing';
@@ -60,44 +59,11 @@ function sleep(ms: number): Promise<void> {
 }
 
 /**
- * Client-side image downscale before upload (max 2048px long edge).
- * Skips work when already small.
+ * Client-side image downscale + re-encode before upload.
+ * Re-exports the shared helper so pastoral uploads stay under platform body caps.
  */
 export async function prepareImage(file: File): Promise<File> {
-  if (!file.type.startsWith('image/') || file.type === 'image/gif') {
-    return file;
-  }
-  if (file.size <= 400_000) return file;
-
-  const bitmap = await createImageBitmap(file);
-  try {
-    const longEdge = Math.max(bitmap.width, bitmap.height);
-    if (longEdge <= MAX_IMAGE_EDGE) return file;
-
-    const scale = MAX_IMAGE_EDGE / longEdge;
-    const width = Math.round(bitmap.width * scale);
-    const height = Math.round(bitmap.height * scale);
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return file;
-    ctx.drawImage(bitmap, 0, 0, width, height);
-
-    const blob = await new Promise<Blob | null>((resolve) => {
-      canvas.toBlob(
-        (b) => resolve(b),
-        file.type === 'image/png' ? 'image/png' : 'image/webp',
-        IMAGE_QUALITY,
-      );
-    });
-    if (!blob) return file;
-    const ext = file.type === 'image/png' ? 'png' : 'webp';
-    const name = file.name.replace(/\.[^.]+$/, '') + `.${ext}`;
-    return new File([blob], name, { type: blob.type });
-  } finally {
-    bitmap.close();
-  }
+  return prepareImageForUpload(file);
 }
 
 /**

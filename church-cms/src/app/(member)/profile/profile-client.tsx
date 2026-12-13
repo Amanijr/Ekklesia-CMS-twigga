@@ -28,6 +28,7 @@ import {
   Select,
   Skeleton,
   StatusPill,
+  prepareImageForUpload,
   useToast,
 } from '@/app/_ekklesia/ui';
 import { Icon } from '@/app/_ekklesia/icons';
@@ -251,8 +252,9 @@ export function ProfileClient(): React.ReactElement {
       if (removePhoto) {
         photoMediaId = null;
       } else if (photoFile) {
+        const prepared = await prepareImageForUpload(photoFile);
         const body = new FormData();
-        body.append('file', photoFile);
+        body.append('file', prepared);
         body.append('kind', 'person_photo');
         const uploaded = await apiFetch<{ id: string }>('/api/v1/media/uploads', {
           method: 'POST',

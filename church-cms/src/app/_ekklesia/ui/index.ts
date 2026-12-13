@@ -60,6 +60,7 @@ export { AvatarCropDialog, imageUrlToFile } from './avatar-crop-dialog';
 export { FilePickerButton } from './file-picker-button';
 export type { FilePickerButtonProps } from './file-picker-button';
 export type { AvatarProps } from './avatar';
+export { prepareImageForUpload } from './prepare-image-for-upload';
 
 export { SearchField } from './search-field';
 export type { SearchFieldProps } from './search-field';

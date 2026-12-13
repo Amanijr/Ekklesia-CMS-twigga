@@ -171,7 +171,13 @@ async function buildApiError(res: Response): Promise<ApiError> {
     detail ||
     res.statusText ||
     `Request failed (${res.status})`;
-  return new ApiError(message, res.status, body, { code, detail });
+  // Platform gateways (e.g. Vercel) reject oversized bodies before our API runs.
+  const resolvedCode =
+    code ?? (res.status === 413 ? 'payload_too_large' : undefined);
+  return new ApiError(message, res.status, body, {
+    code: resolvedCode,
+    detail,
+  });
 }
 
 async function safeJson(res: Response): Promise<unknown> {

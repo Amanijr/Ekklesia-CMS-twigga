@@ -42,7 +42,8 @@ const FINANCE_ATTACHMENT_TYPES = new Set([
   'application/pdf',
 ]);
 
-const MAX_BYTES = 8 * 1024 * 1024;
+/** Keep under Vercel’s ~4.5MB serverless request body cap. */
+const MAX_BYTES = 4 * 1024 * 1024;
 
 function extensionFor(contentType: string): string {
   if (contentType === 'image/png') return 'png';
@@ -86,7 +87,7 @@ export async function uploadMedia(
       {
         field: 'file',
         code: 'invalid_size',
-        message: 'File must be between 1 byte and 8MB',
+        message: 'File must be between 1 byte and 4MB',
       },
     ]);
   }
