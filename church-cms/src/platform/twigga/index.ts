@@ -13,3 +13,8 @@ export {
   mapWithConcurrency,
   type TwiggaQueryFilter,
 } from './document';
+export {
+  ensureChurchQueryIndexes,
+  twiggaRegisterIndex,
+  CHURCH_QUERY_INDEXES,
+} from './indexes';

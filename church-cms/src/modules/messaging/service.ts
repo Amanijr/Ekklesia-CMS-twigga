@@ -382,6 +382,9 @@ export async function publishAnnouncement(ctx: Ctx, id: string) {
     entityId: id,
     metadata: { churchWide },
   });
+  void import('@/modules/member-home/feed-cards').then(({ syncMemberFeedCard }) =>
+    syncMemberFeedCard(ctx, 'announcement', id),
+  );
   return announcementResponse(ctx, id);
 }
 

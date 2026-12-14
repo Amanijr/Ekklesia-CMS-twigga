@@ -41,7 +41,6 @@ export function ReactionButton({
 }): React.ReactElement {
   const t = useTranslations('Home');
   const reducedMotion = usePrefersReducedMotion();
-  const [pending, setPending] = useState(false);
   const [pulse, setPulse] = useState<'like' | 'amen' | null>(null);
   const [burst, setBurst] = useState(false);
   const burstTimer = useRef<number | null>(null);
@@ -64,28 +63,23 @@ export function ReactionButton({
     }, BURST_MS);
   };
 
-  const apply = async (next: FeedReactionCode | null, kind: 'like' | 'amen') => {
-    setPending(true);
+  const apply = (next: FeedReactionCode | null, kind: 'like' | 'amen') => {
     if (kind === 'amen' && next === 'amen') playBurst();
     else if (!reducedMotion) {
       setPulse(kind);
       window.setTimeout(() => setPulse(null), 180);
     }
-    try {
-      await onChange(next);
-    } finally {
-      setPending(false);
-    }
+    void Promise.resolve(onChange(next));
   };
 
   const tap = (code: 'like' | 'amen') => {
-    if (disabled || pending) return;
-    void apply(nextReactionState(myReaction, { type: 'pick', code }), code);
+    if (disabled) return;
+    apply(nextReactionState(myReaction, { type: 'pick', code }), code);
   };
 
   const onKeyDown =
     (code: 'like' | 'amen') => (e: KeyboardEvent<HTMLButtonElement>) => {
-      if (disabled || pending) return;
+      if (disabled) return;
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
         tap(code);
@@ -94,7 +88,7 @@ export function ReactionButton({
 
   const liked = myReaction === 'like';
   const amened = myReaction === 'amen';
-  const busy = disabled || pending;
+  const busy = disabled;
 
   return (
     <div className="inline-flex items-center">

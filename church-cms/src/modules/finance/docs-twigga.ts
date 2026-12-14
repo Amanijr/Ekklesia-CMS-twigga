@@ -49,7 +49,7 @@ export async function listChurchFinanceDocs(
 ): Promise<Record<string, unknown>[]> {
   const rows = await twiggaQueryDocuments(
     churchCollection(ctx.churchId, collection),
-    { limit: 500 },
+    { limit: 200 },
   );
   return rows
     .map((r) => {

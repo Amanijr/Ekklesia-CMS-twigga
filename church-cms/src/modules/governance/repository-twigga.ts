@@ -2,6 +2,7 @@ import type { Ctx } from '@/platform/auth';
 import { churchCollection, assertTenantDoc } from '@/platform/db/tenant-docs';
 import { newId } from '@/platform/db/ids';
 import {
+  mapWithConcurrency,
   twiggaGetDocument,
   twiggaQueryDocuments,
   twiggaSetDocument,
@@ -272,8 +273,10 @@ export async function listApprovalActionsForRequestsTwigga(
     note: string | null;
     actedAt: Date;
   }> = [];
-  for (const id of approvalIds) {
-    const doc = await loadApproval(ctx, id);
+  const docs = await mapWithConcurrency([...approvalIds], (id) =>
+    loadApproval(ctx, id),
+  );
+  for (const doc of docs) {
     if (!doc) continue;
     for (const a of doc.actions) {
       out.push({

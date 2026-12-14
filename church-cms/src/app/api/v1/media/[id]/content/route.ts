@@ -25,7 +25,9 @@ export const GET = withApiHandler(async (ctx, request, routeCtx) => {
         'Accept-Ranges': 'bytes',
         'Content-Range': `bytes */${result.totalSize}`,
         'Content-Type': result.contentType,
-        'Cache-Control': 'private, max-age=3600',
+        'Cache-Control': size
+          ? 'private, max-age=86400, immutable'
+          : 'private, max-age=3600',
         [REQUEST_ID_HEADER]: ctx.requestId,
       },
     });
@@ -36,7 +38,9 @@ export const GET = withApiHandler(async (ctx, request, routeCtx) => {
     'Accept-Ranges': 'bytes',
     'Content-Type': result.contentType,
     'Content-Length': String(length),
-    'Cache-Control': 'private, max-age=3600',
+    'Cache-Control': size
+      ? 'private, max-age=86400, immutable'
+      : 'private, max-age=3600',
     [REQUEST_ID_HEADER]: ctx.requestId,
   };
 

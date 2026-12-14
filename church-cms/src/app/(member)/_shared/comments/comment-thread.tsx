@@ -62,18 +62,37 @@ export function CommentThread({
   const submitComment = async (): Promise<void> => {
     const body = draft.trim();
     if (!body) return;
+    const parentId = replyTo;
+    const optimistic: CommentItem = {
+      id: `local-${Date.now()}`,
+      displayName: t('you'),
+      parentId,
+      body,
+      status: 'visible',
+      isMine: true,
+      createdAt: new Date().toISOString(),
+    };
+    const snapshot = engagement;
+    onEngagement({
+      ...engagement,
+      comments: [...engagement.comments, optimistic],
+    });
+    setDraft('');
+    setReplyTo(null);
     setBusy('comment');
     try {
       const next = await apiFetch<EngagementPayload>(
         `/api/v1/member/pastoral/contents/${contentId}/comments`,
         {
           method: 'POST',
-          json: replyTo ? { body, parentId: replyTo } : { body },
+          json: parentId ? { body, parentId } : { body },
         },
       );
       onEngagement(next);
-      setDraft('');
-      setReplyTo(null);
+    } catch {
+      onEngagement(snapshot);
+      setDraft(body);
+      setReplyTo(parentId);
     } finally {
       setBusy(null);
     }

@@ -357,6 +357,11 @@ export async function liveEditPastoralContent(
       status: existing.status,
     },
   });
+  if (existing.status === 'published') {
+    void import('@/modules/member-home/feed-cards').then(({ syncMemberFeedCard }) =>
+      syncMemberFeedCard(ctx, 'pastoral', id),
+    );
+  }
   return contentResponse(ctx, id);
 }
 
@@ -672,6 +677,13 @@ export async function publishPastoralContent(ctx: Ctx, id: string) {
     throw conflict(`Cannot publish pastoral content in status ${row.status}.`);
   }
 
+  const mediaLinks = await repo.listPastoralContentMedia(db, ctx, id);
+  const { assertImageVariantsReady } = await import('@/modules/media');
+  await assertImageVariantsReady(ctx, [
+    row.coverMediaId,
+    ...mediaLinks.map((m) => m.mediaAssetId),
+  ]);
+
   const audiences = await repo.listPastoralContentAudiences(db, ctx, id);
   const churchWide = isChurchWideAudience(audiences);
   await repo.publishPastoralContentRow(db, ctx, id);
@@ -688,6 +700,9 @@ export async function publishPastoralContent(ctx: Ctx, id: string) {
     const { recordPublicationNotice } = await import('./notices');
     void recordPublicationNotice(ctx, published).catch(() => undefined);
   }
+  void import('@/modules/member-home/feed-cards').then(({ syncMemberFeedCard }) =>
+    syncMemberFeedCard(ctx, 'pastoral', id),
+  );
   return contentResponse(ctx, id);
 }
 
@@ -739,6 +754,9 @@ export async function unpublishPastoralContent(ctx: Ctx, id: string) {
     entityId: id,
     metadata: { fromStatus: row.status },
   });
+  void import('@/modules/member-home/feed-cards').then(({ deleteMemberFeedCard }) =>
+    deleteMemberFeedCard(ctx, 'pastoral', id),
+  );
   return contentResponse(ctx, id);
 }
 
@@ -773,6 +791,9 @@ export async function deletePastoralContent(ctx: Ctx, id: string) {
     entityId: id,
     metadata: { fromStatus: row.status, title: row.title },
   });
+  void import('@/modules/member-home/feed-cards').then(({ deleteMemberFeedCard }) =>
+    deleteMemberFeedCard(ctx, 'pastoral', id),
+  );
 
   return { ok: true as const, id };
 }

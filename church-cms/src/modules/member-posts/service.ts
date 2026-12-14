@@ -358,6 +358,12 @@ export async function approveMemberPost(ctx: Ctx, id: string) {
     throw forbidden('Only pending posts can be approved.');
   }
 
+  const { assertImageVariantsReady } = await import('@/modules/media');
+  await assertImageVariantsReady(
+    ctx,
+    loaded.media.map((m) => m.mediaAssetId),
+  );
+
   await postsRepo.patchMemberPostRow(db, ctx, id, {
     status: 'published',
     publishedAt: new Date(),
@@ -369,6 +375,9 @@ export async function approveMemberPost(ctx: Ctx, id: string) {
     entityType: 'member_post',
     entityId: id,
   });
+  void import('@/modules/member-home/feed-cards').then(({ syncMemberFeedCard }) =>
+    syncMemberFeedCard(ctx, 'member_post', id),
+  );
 
   return getMemberPost(ctx, id);
 }
@@ -440,6 +449,9 @@ export async function removeMemberPost(ctx: Ctx, id: string) {
     entityType: 'member_post',
     entityId: id,
   });
+  void import('@/modules/member-home/feed-cards').then(({ deleteMemberFeedCard }) =>
+    deleteMemberFeedCard(ctx, 'member_post', id),
+  );
 
   return { ok: true as const };
 }

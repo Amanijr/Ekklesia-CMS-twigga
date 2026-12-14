@@ -41,6 +41,7 @@ Read this whole file before ANY task. Then read the documents that match the tas
 | Church onboarding / member join (DEC-032)      | `docs/11-church-onboarding.md`         |
 | Church configuration engine (DEC-033)          | `docs/12-church-configuration.md` (+ ADR-0004) |
 | Ecosystem vision, social modules & privacy firewall (DEC-035) | `docs/13-ecosystem-and-social-platform-vision.md` (+ `05_SOCIAL_EXTENSION_MAP.md`) |
+| Read performance, Twigga indexes, list/media payloads | `docs/14-platform-read-and-media.md` |
 
 ## 4. The Ten Non-Negotiable Rules
 

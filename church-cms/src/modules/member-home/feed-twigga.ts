@@ -73,15 +73,42 @@ export async function loadPastoralEnrichmentTwigga(
   if (contentIds.length === 0) return empty;
 
   const wanted = new Set(contentIds);
-  const [brand, reactions, comments, bookmarks, units, events, venues] =
+  const unitIds = [
+    ...new Set([
+      ...rows
+        .map((r) => r.authoringUnitId)
+        .filter((id): id is string => Boolean(id)),
+      ...tagUnitIds,
+    ]),
+  ];
+  const eventIds = [
+    ...new Set(
+      rows.map((r) => r.eventId).filter((id): id is string => Boolean(id)),
+    ),
+  ];
+  const venueIds = [
+    ...new Set(
+      rows.map((r) => r.venueId).filter((id): id is string => Boolean(id)),
+    ),
+  ];
+  const [brand, reactions, comments, bookmarks, unitDocs, eventDocs, venueDocs] =
     await Promise.all([
       churchBrand(ctx),
       docs(ctx, 'pastoral_content_reactions'),
       docs(ctx, 'pastoral_content_comments'),
       docs(ctx, 'member_spiritual_bookmarks'),
-      docs(ctx, 'organisational_units'),
-      docs(ctx, 'events'),
-      docs(ctx, 'church_venues'),
+      mapWithConcurrency(unitIds, (id) =>
+        twiggaGetDocument(
+          churchCollection(ctx.churchId, 'organisational_units'),
+          id,
+        ),
+      ),
+      mapWithConcurrency(eventIds, (id) =>
+        twiggaGetDocument(churchCollection(ctx.churchId, 'events'), id),
+      ),
+      mapWithConcurrency(venueIds, (id) =>
+        twiggaGetDocument(churchCollection(ctx.churchId, 'church_venues'), id),
+      ),
     ]);
 
   const reactionTotals = new Map<string, number>();
@@ -112,19 +139,6 @@ export async function loadPastoralEnrichmentTwigga(
     )
     .map((row) => ({ contentId: String(row.contentId) }));
 
-  const unitIds = new Set([
-    ...rows
-      .map((r) => r.authoringUnitId)
-      .filter((id): id is string => Boolean(id)),
-    ...tagUnitIds,
-  ]);
-  const eventIds = new Set(
-    rows.map((r) => r.eventId).filter((id): id is string => Boolean(id)),
-  );
-  const venueIds = new Set(
-    rows.map((r) => r.venueId).filter((id): id is string => Boolean(id)),
-  );
-
   return {
     reactionRows: [...reactionTotals.entries()].map(([contentId, total]) => ({
       contentId,
@@ -136,14 +150,14 @@ export async function loadPastoralEnrichmentTwigga(
     })),
     mineRows,
     bookmarkRows,
-    unitRows: units
-      .filter((u) => unitIds.has(String(u.id)))
+    unitRows: unitDocs
+      .filter((u): u is Record<string, unknown> => Boolean(u && !u.deletedAt))
       .map((u) => ({ id: String(u.id), name: String(u.name ?? '') })),
-    eventRows: events
-      .filter((e) => eventIds.has(String(e.id)))
+    eventRows: eventDocs
+      .filter((e): e is Record<string, unknown> => Boolean(e && !e.deletedAt))
       .map((e) => ({ id: String(e.id), title: String(e.title ?? '') })),
-    venueRows: venues
-      .filter((v) => venueIds.has(String(v.id)))
+    venueRows: venueDocs
+      .filter((v): v is Record<string, unknown> => Boolean(v && !v.deletedAt))
       .map((v) => ({
         id: String(v.id),
         name: String(v.name ?? ''),

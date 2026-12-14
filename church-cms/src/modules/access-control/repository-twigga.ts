@@ -2,6 +2,7 @@ import type { Ctx } from '@/platform/auth';
 import { churchCollection, assertTenantDoc } from '@/platform/db/tenant-docs';
 import { newId } from '@/platform/db/ids';
 import {
+  mapWithConcurrency,
   twiggaGetDocument,
   twiggaQueryDocuments,
   twiggaSetDocument,
@@ -98,17 +99,16 @@ export async function getRoleByIdTwigga(ctx: Ctx, roleId: string) {
 }
 
 export async function listPermissionCodesForRolesTwigga(roleIds: string[]) {
-  const map = new Map<string, string[]>();
-  for (const roleId of roleIds) {
+  const unique = [...new Set(roleIds.filter(Boolean))];
+  const pairs = await mapWithConcurrency(unique, async (roleId) => {
     const churchId = await churchIdForRole(roleId);
-    if (!churchId) {
-      map.set(roleId, []);
-      continue;
-    }
+    if (!churchId) return { roleId, codes: [] as string[] };
     const fields = await loadRole(churchId, roleId);
     const codes = fields ? permissionCodesOf(fields).slice().sort() : [];
-    map.set(roleId, codes);
-  }
+    return { roleId, codes };
+  });
+  const map = new Map<string, string[]>();
+  for (const row of pairs) map.set(row.roleId, row.codes);
   return map;
 }
 
@@ -612,15 +612,19 @@ export async function listActiveUnitIdsTwigga(
   churchId: string,
   unitIds: string[],
 ) {
-  const active = new Set<string>();
-  for (const unitId of unitIds) {
-    const fields = await twiggaGetDocument(
+  const unique = [...new Set(unitIds.filter(Boolean))];
+  const rows = await mapWithConcurrency(unique, (unitId) =>
+    twiggaGetDocument(
       churchCollection(churchId, 'organisational_units'),
       unitId,
-    );
-    if (!fields || fields.deletedAt) continue;
+    ),
+  );
+  const active = new Set<string>();
+  unique.forEach((unitId, i) => {
+    const fields = rows[i];
+    if (!fields || fields.deletedAt) return;
     if (String(fields.status) === 'active') active.add(unitId);
-  }
+  });
   return active;
 }
 

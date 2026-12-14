@@ -19,6 +19,35 @@ function coverUrl(mediaId: string | null | undefined): string | null {
   return mediaId ? `/api/v1/media/${mediaId}/content?size=card` : null;
 }
 
+function sizedMediaUrl(assetId: string, size: 'thumb' | 'card'): string {
+  return `/api/v1/media/${assetId}/content?size=${size}`;
+}
+
+/** List DTO: card/thumb only — never original or `full`. */
+export function toListMedia(media: MemberPostMedia[]): MemberPostMedia[] {
+  return media.map((m) => {
+    if (m.kind !== 'image') return m;
+    const assetId = m.mediaAssetId;
+    const cardUrl =
+      m.variants?.card ??
+      (assetId
+        ? sizedMediaUrl(assetId, 'card')
+        : m.url.includes('?size=')
+          ? m.url.replace(/size=\w+/, 'size=card')
+          : `${m.url}?size=card`);
+    const thumbUrl =
+      m.variants?.thumb ??
+      (assetId
+        ? sizedMediaUrl(assetId, 'thumb')
+        : cardUrl.replace('size=card', 'size=thumb'));
+    return {
+      ...m,
+      url: cardUrl,
+      variants: { thumb: thumbUrl, card: cardUrl },
+    };
+  });
+}
+
 function authorInitials(label: string | null | undefined): string | null {
   if (!label) return null;
   const parts = label.trim().split(/\s+/).filter(Boolean);
@@ -111,10 +140,12 @@ export function mapPastoralToUnifiedPost(input: {
     null;
   const sourceLabel = ministryAuthor ? 'ministry' : 'pastoral';
 
-  const media: MemberPostMedia[] = (input.media ?? []).map((m) => ({
-    ...m,
-    kind: m.kind || mediaKind(m.contentType, m.role),
-  }));
+  const media: MemberPostMedia[] = toListMedia(
+    (input.media ?? []).map((m) => ({
+      ...m,
+      kind: m.kind || mediaKind(m.contentType, m.role),
+    })),
+  );
 
   if (
     input.coverMediaId &&
@@ -130,7 +161,6 @@ export function mapPastoralToUnifiedPost(input: {
       variants: {
         thumb: `/api/v1/media/${input.coverMediaId}/content?size=thumb`,
         card: `/api/v1/media/${input.coverMediaId}/content?size=card`,
-        full: `/api/v1/media/${input.coverMediaId}/content?size=full`,
       },
     });
   }
@@ -238,7 +268,7 @@ export function mapMemberPostToUnifiedPost(input: {
     typeof input.editedAt === 'string'
       ? input.editedAt
       : (input.editedAt?.toISOString() ?? null);
-  const media = input.media ?? [];
+  const media = toListMedia(input.media ?? []);
   const coverFromMedia =
     media.find((m) => m.kind === 'image')?.variants?.card ??
     media.find((m) => m.kind === 'image')?.url ??

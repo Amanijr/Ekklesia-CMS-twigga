@@ -66,19 +66,41 @@ export function MemberPostCommentSheet({
   const submit = async () => {
     const body = draft.trim();
     if (!body) return;
+    const parentId = replyTo;
+    const optimistic: MemberComment = {
+      id: `local-${Date.now()}`,
+      displayName: t('you'),
+      parentId,
+      body,
+      status: 'visible',
+      isMine: true,
+      createdAt: new Date().toISOString(),
+    };
+    const snapshot = engagement;
+    setEngagement((prev) =>
+      prev
+        ? {
+            comments: [...prev.comments, optimistic],
+            commentTotal: prev.commentTotal + 1,
+          }
+        : { comments: [optimistic], commentTotal: 1 },
+    );
+    setDraft('');
+    setReplyTo(null);
     setBusy(true);
     try {
       const next = await apiFetch<MemberEngagement>(
         `/api/v1/member/posts/${postId}/comments`,
         {
           method: 'POST',
-          json: replyTo ? { body, parentId: replyTo } : { body },
+          json: parentId ? { body, parentId } : { body },
         },
       );
       setEngagement(next);
-      setDraft('');
-      setReplyTo(null);
     } catch (err) {
+      setEngagement(snapshot);
+      setDraft(body);
+      setReplyTo(parentId);
       push({
         tone: 'danger',
         message: err instanceof ApiError ? err.message : t('commentsLoadError'),

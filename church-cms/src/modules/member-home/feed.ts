@@ -1,4 +1,5 @@
 import type { Ctx } from '@/platform/auth';
+import { ensureChurchQueryIndexes } from '@/platform/twigga/indexes';
 import { getDb } from '@/platform/db/client';
 import { notFound } from '@/platform/errors';
 import {
@@ -204,34 +205,18 @@ async function loadPastoralEnrichmentOnTwigga(
 }
 
 /**
- * Aggregated member feed as unified Posts:
- * published pastoral (showInHome) + announcements.
+ * Source-of-truth merge used to write `member_feed` cards and as GET fallback.
+ * Combines pastoral, announcement, and member_post rows.
  */
-export async function listMemberFeed(
+export async function assembleMemberFeedCandidates(
   ctx: Ctx,
-  query: { limit?: number; cursor?: string } = {},
-): Promise<MemberFeedPage> {
+): Promise<MemberFeedItem[]> {
   if (!ctx.churchId) throw notFound();
   const personId = ctx.actor.personId;
-  if (!personId) {
-    return { items: [], nextCursor: null };
-  }
+  if (!personId) return [];
 
-  const limit = Math.min(
-    Math.max(query.limit ?? DEFAULT_LIMIT, 1),
-    MAX_LIMIT,
-  );
-  const cursor = decodeCursor(query.cursor);
   const db = getDb();
-
-  const promoteP = promoteDueScheduledPastoral(db, ctx).then((promoted) => {
-    if (promoted.length === 0) return;
-    void import('@/modules/pastoral/notices').then(({ recordPublicationNotice }) => {
-      for (const row of promoted) {
-        void recordPublicationNotice(ctx, row).catch(() => undefined);
-      }
-    });
-  });
+  void ensureChurchQueryIndexes(ctx.churchId);
 
   const candidates: MemberFeedItem[] = [];
   const [pastoralDocs, listedAnnouncements, memberPostBundle] =
@@ -267,8 +252,6 @@ export async function listMemberFeed(
         }
       })(),
     ]);
-
-  void promoteP.catch(() => undefined);
 
   const enrichment = await loadPastoralEnrichment(
     ctx,
@@ -390,7 +373,6 @@ export async function listMemberFeed(
           variants: {
             thumb: `/api/v1/media/${assetId}/content?size=thumb`,
             card: `/api/v1/media/${assetId}/content?size=card`,
-            full: `/api/v1/media/${assetId}/content?size=full`,
           },
         };
       });
@@ -420,6 +402,56 @@ export async function listMemberFeed(
     if (bySource !== 0) return bySource;
     return b.sourceId.localeCompare(a.sourceId);
   });
+  return candidates;
+}
+
+/**
+ * Aggregated member feed as unified Posts.
+ * Prefers write-time `member_feed` cards; falls back to a source merge.
+ */
+export async function listMemberFeed(
+  ctx: Ctx,
+  query: { limit?: number; cursor?: string } = {},
+): Promise<MemberFeedPage> {
+  if (!ctx.churchId) throw notFound();
+  const personId = ctx.actor.personId;
+  if (!personId) {
+    return { items: [], nextCursor: null };
+  }
+
+  const limit = Math.min(
+    Math.max(query.limit ?? DEFAULT_LIMIT, 1),
+    MAX_LIMIT,
+  );
+  const cursor = decodeCursor(query.cursor);
+  const db = getDb();
+  void ensureChurchQueryIndexes(ctx.churchId);
+
+  const promoteP = promoteDueScheduledPastoral(db, ctx).then((promoted) => {
+    if (promoted.length === 0) return;
+    void import('@/modules/pastoral/notices').then(({ recordPublicationNotice }) => {
+      for (const row of promoted) {
+        void recordPublicationNotice(ctx, row).catch(() => undefined);
+      }
+    });
+    void import('./feed-cards').then(({ syncMemberFeedCard }) => {
+      for (const row of promoted) {
+        void syncMemberFeedCard(ctx, 'pastoral', row.id).catch(() => undefined);
+      }
+    });
+  });
+  void promoteP.catch(() => undefined);
+
+  const { listMemberFeedCards, upsertMemberFeedCard } = await import(
+    './feed-cards'
+  );
+  let candidates = await listMemberFeedCards(ctx, limit).catch(() => []);
+  if (candidates.length === 0) {
+    candidates = await assembleMemberFeedCandidates(ctx);
+    void Promise.all(
+      candidates.map((item) => upsertMemberFeedCard(ctx, item)),
+    ).catch(() => undefined);
+  }
 
   const filtered = cursor
     ? candidates.filter((item) => isBeforeCursor(item, cursor))

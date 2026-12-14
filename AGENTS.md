@@ -1,7 +1,7 @@
 # AGENTS.md — Ekklesia Universal Agent Constitution
 
 **Status:** MANDATORY for every AI coding agent (Cursor, Claude Code, OpenAI Codex, GitHub Copilot, Gemini, Windsurf, Cline/Roo, OpenCode, Aider, Devin) and human contributor.  
-**Canonical deep references:** [`docs/AGENTS.md`](docs/AGENTS.md) (full engineering constitution) · [`docs/13-ecosystem-and-social-platform-vision.md`](docs/13-ecosystem-and-social-platform-vision.md) (ecosystem north star, social module inventory, privacy firewall).
+**Canonical deep references:** [`docs/AGENTS.md`](docs/AGENTS.md) (full engineering constitution) · [`docs/13-ecosystem-and-social-platform-vision.md`](docs/13-ecosystem-and-social-platform-vision.md) (ecosystem north star, social module inventory, privacy firewall) · [`docs/14-platform-read-and-media.md`](docs/14-platform-read-and-media.md) (indexes, slim read APIs, image variants, ~1s Home shell).
 
 ---
 
@@ -59,4 +59,5 @@ Ekklesia is **both** a Church Management System today **and** the foundational b
 | Layers, modules & future package/backend extraction | [`docs/01-system-architecture.md`](docs/01-system-architecture.md), [`docs/07-backend-extraction.md`](docs/07-backend-extraction.md) |
 | REST API conventions & auth/RBAC/tenancy security | [`docs/03-api-architecture.md`](docs/03-api-architecture.md), [`docs/04-security.md`](docs/04-security.md), [`docs/09-adr-0005-twigga-platform.md`](docs/09-adr-0005-twigga-platform.md) |
 | Posting, `UnifiedPost` feed & member surfaces | [`church-cms/docs/MEMBER_FEED_POST_MODEL.md`](church-cms/docs/MEMBER_FEED_POST_MODEL.md), [`church-cms/docs/POSTING_AND_FEED_IMPLEMENTATION_PLAN.md`](church-cms/docs/POSTING_AND_FEED_IMPLEMENTATION_PLAN.md), [`docs/ekklesia/visual-direction.md`](docs/ekklesia/visual-direction.md) |
+| Read performance, Twigga indexes, list/media payloads | [`docs/14-platform-read-and-media.md`](docs/14-platform-read-and-media.md), [`church-cms/src/platform/twigga/indexes.ts`](church-cms/src/platform/twigga/indexes.ts) |
 | Church onboarding, configuration & releases | [`docs/11-church-onboarding.md`](docs/11-church-onboarding.md), [`docs/12-church-configuration.md`](docs/12-church-configuration.md), [`docs/10-release-versioning.md`](docs/10-release-versioning.md) |

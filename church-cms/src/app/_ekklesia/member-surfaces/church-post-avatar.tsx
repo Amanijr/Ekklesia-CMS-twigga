@@ -32,6 +32,8 @@ export function ChurchPostAvatar({
           <img
             src={author.avatarUrl}
             alt=""
+            loading="lazy"
+            decoding="async"
             className="h-full w-full object-cover"
           />
         ) : (

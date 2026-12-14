@@ -1,6 +1,7 @@
 export { getMemberHomeDashboard } from './service';
 export { getMemberChurchProfile } from './member-church';
-export { listMemberFeed } from './feed';
+export { listMemberFeed, assembleMemberFeedCandidates } from './feed';
+export { backfillMemberFeedCards } from './feed-cards';
 export type {
   MemberFeedItem,
   MemberFeedPage,

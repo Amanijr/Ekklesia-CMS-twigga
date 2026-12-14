@@ -164,7 +164,10 @@ export function mapLinkToMemberMedia(
     id: link.id,
     mediaAssetId: link.mediaAssetId,
     role: link.role,
-    url: `/api/v1/media/${link.mediaAssetId}/content`,
+    url:
+      kind === 'image'
+        ? `/api/v1/media/${link.mediaAssetId}/content?size=card`
+        : `/api/v1/media/${link.mediaAssetId}/content`,
     kind,
     contentType,
     variants: variantUrls(link.mediaAssetId, meta),

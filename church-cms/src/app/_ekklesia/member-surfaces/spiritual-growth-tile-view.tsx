@@ -64,7 +64,13 @@ export function SpiritualGrowthTileView({
     <>
       <span className="inline-flex h-14 w-14 shrink-0 overflow-hidden rounded-xl bg-surface-muted">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={thumb} alt="" className="h-full w-full object-cover" />
+        <img
+          src={thumb}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          className="h-full w-full object-cover"
+        />
       </span>
       <span className="min-w-0 flex-1 py-0.5">
         <span className="block text-sm font-medium text-foreground line-clamp-1">

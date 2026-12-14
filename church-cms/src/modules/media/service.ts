@@ -163,7 +163,8 @@ export async function getMediaContent(ctx: Ctx, mediaId: string) {
 
 /**
  * Stream media bytes with optional HTTP Range and image variant selection.
- * Unknown/missing variants fall back to the original blob.
+ * A requested `size` that has no variant is 404 — never the original on lists.
+ * Omitting `size` still serves the stored original (staff download / edit).
  */
 export async function getMediaStream(
   ctx: Ctx,
@@ -197,6 +198,7 @@ export async function getMediaStream(
     row.metadata as Record<string, unknown> | null,
     opts.size,
   );
+  if (opts.size && !variantKey) throw notFound();
   const storageKey = variantKey ?? row.storageKey;
   const storage = getMediaStorage();
   const { size: totalSize } = await storage.stat(storageKey);

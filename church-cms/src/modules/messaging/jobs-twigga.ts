@@ -3,6 +3,7 @@ import { conflict } from '@/platform/errors';
 import { churchCollection, assertTenantDoc } from '@/platform/db/tenant-docs';
 import { newId } from '@/platform/db/ids';
 import {
+  mapWithConcurrency,
   twiggaGetDocument,
   twiggaQueryDocuments,
   twiggaSetDocument,
@@ -355,12 +356,13 @@ export async function listBlastCandidatesTwigga(
     whatsappOptIn: boolean | null;
     emailOptIn: boolean | null;
   }> = [];
-  for (const personId of personIds.slice(0, limit)) {
-    const person = await twiggaGetDocument(
-      churchCollection(ctx.churchId, 'people'),
-      personId,
-    );
-    if (!person || person.deletedAt) continue;
+  const slice = personIds.slice(0, limit);
+  const people = await mapWithConcurrency(slice, (personId) =>
+    twiggaGetDocument(churchCollection(ctx.churchId, 'people'), personId),
+  );
+  slice.forEach((personId, i) => {
+    const person = people[i];
+    if (!person || person.deletedAt) return;
     const pref = prefByPerson.get(personId);
     out.push({
       personId,
@@ -370,7 +372,7 @@ export async function listBlastCandidatesTwigga(
       whatsappOptIn: pref?.whatsappOptIn ?? null,
       emailOptIn: pref?.emailOptIn ?? null,
     });
-  }
+  });
   return out;
 }
 
@@ -380,14 +382,14 @@ export async function mapPeoplePreferredLocalesTwigga(
 ): Promise<Map<string, string>> {
   const unique = [...new Set(personIds.filter(Boolean))];
   const out = new Map<string, string>();
-  for (const id of unique) {
-    const person = await twiggaGetDocument(
-      churchCollection(ctx.churchId, 'people'),
-      id,
-    );
-    if (!person || person.deletedAt) continue;
+  const people = await mapWithConcurrency(unique, (id) =>
+    twiggaGetDocument(churchCollection(ctx.churchId, 'people'), id),
+  );
+  unique.forEach((id, i) => {
+    const person = people[i];
+    if (!person || person.deletedAt) return;
     out.set(id, String(person.preferredLocale ?? 'sw'));
-  }
+  });
   return out;
 }
 

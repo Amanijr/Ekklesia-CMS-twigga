@@ -206,6 +206,8 @@ export function ReaderBodyView({
                         <img
                           src={m.posterUrl}
                           alt={m.altText ?? ''}
+                          loading="lazy"
+                          decoding="async"
                           className="h-full w-full object-cover"
                         />
                       ) : (
@@ -261,6 +263,8 @@ export function ReaderBodyView({
             srcSet={coverSrcSet}
             sizes="(max-width: 640px) 100vw, 720px"
             alt={coverMedia?.altText ?? ''}
+            loading="lazy"
+            decoding="async"
             className={
               aspectClass
                 ? 'h-full w-full object-cover'

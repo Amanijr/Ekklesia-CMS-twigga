@@ -47,6 +47,11 @@ export function HomeClient(): React.ReactElement {
   const [data, setData] = useState<MemberHomeDashboard | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [feedPage, setFeedPage] = useState<{
+    items: MemberFeedItem[];
+    nextCursor: string | null;
+  }>({ items: [], nextCursor: null });
+  const [feedLoading, setFeedLoading] = useState(true);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -62,9 +67,31 @@ export function HomeClient(): React.ReactElement {
     }
   }, [t]);
 
+  const loadFeed = useCallback(async () => {
+    setFeedLoading(true);
+    try {
+      const page = await apiFetch<{
+        items: MemberFeedItem[];
+        nextCursor: string | null;
+      }>(`/api/v1/member/feed?limit=${FEED_PAGE_SIZE}`);
+      setFeedPage({
+        items: page.items ?? [],
+        nextCursor: page.nextCursor ?? null,
+      });
+    } catch {
+      setFeedPage({ items: [], nextCursor: null });
+    } finally {
+      setFeedLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    void loadFeed();
+  }, [loadFeed]);
 
   const displayName =
     data?.member?.displayName ?? user?.displayName ?? t('friend');
@@ -74,7 +101,7 @@ export function HomeClient(): React.ReactElement {
     : 'greetingMorning';
   const greeting = `${t(greetingKey)}, ${givenName}`;
 
-  if (loading && !data) {
+  if (loading && !data && !user) {
     return <HomeSkeleton />;
   }
 
@@ -94,10 +121,12 @@ export function HomeClient(): React.ReactElement {
     );
   }
 
+  const waitingHome = loading && !data;
   const membershipStatus = data?.membership?.status;
   const restricted =
-    membershipStatus === 'inactive' ||
-    (membershipStatus == null && !data?.member);
+    !waitingHome &&
+    (membershipStatus === 'inactive' ||
+      (membershipStatus == null && !data?.member));
 
   return (
     <div className="member-home relative flex w-full flex-col gap-4 pb-5 min-[360px]:gap-5 min-[360px]:pb-6 sm:gap-6">
@@ -159,15 +188,15 @@ export function HomeClient(): React.ReactElement {
           </div>
           <div className="member-home-enter relative mt-1 [animation-delay:180ms]">
             <ImmediateAnnouncementsSection
-              items={data?.feed?.items ?? []}
-              loading={loading}
+              items={feedPage.items}
+              loading={feedLoading}
             />
           </div>
           <div className="member-home-enter relative [animation-delay:220ms]">
             <SocialFeedSection
-              initialItems={data?.feed?.items ?? []}
-              initialCursor={data?.feed?.nextCursor ?? null}
-              loading={loading}
+              initialItems={feedPage.items}
+              initialCursor={feedPage.nextCursor}
+              loading={feedLoading}
             />
           </div>
         </>
@@ -452,10 +481,11 @@ function ImmediateAnnouncementsSection({
         </p>
       ) : (
         <ul className="flex flex-col gap-4">
-          {preview.map((item) => (
+          {preview.map((item, index) => (
             <li key={item.key}>
               <PostCard
                 item={item}
+                priority={index === 0}
                 onOpenPost={() => setViewerKey(item.key)}
               />
             </li>
@@ -596,10 +626,11 @@ function SocialFeedSection({
         </div>
       ) : (
         <ul className="flex flex-col gap-4 min-[360px]:gap-5">
-          {items.map((item) => (
+          {items.map((item, index) => (
             <li key={item.key}>
               <PostCard
                 item={item}
+                priority={index === 0}
                 onOpenPost={() => setViewerKey(item.key)}
               />
             </li>

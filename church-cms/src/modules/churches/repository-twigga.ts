@@ -1,6 +1,7 @@
 import type { Ctx } from '@/platform/auth';
 import { churchCollection } from '@/platform/db/tenant-docs';
 import { newId } from '@/platform/db/ids';
+import { createTtlCache } from '@/platform/cache/ttl-cache';
 import {
   twiggaGetDocument,
   twiggaQueryDocuments,
@@ -14,6 +15,14 @@ const SLUG_INDEX = 'church_slug_index';
 const CHURCH_INDEX = 'church_index';
 const PROFILE_ID = 'self';
 const SETTINGS_ID = 'self';
+
+const CHURCH_TTL_MS = 60_000;
+const churchProfileCache = createTtlCache<ReturnType<
+  typeof churchRowFromDoc
+> | null>(CHURCH_TTL_MS);
+const churchSettingsCache = createTtlCache<ReturnType<
+  typeof settingsRowFromDoc
+> | null>(CHURCH_TTL_MS);
 
 function asString(v: unknown): string | null {
   return typeof v === 'string' ? v : null;
@@ -65,12 +74,20 @@ function settingsRowFromDoc(fields: Record<string, unknown>) {
 }
 
 export async function getChurchByIdTwigga(churchId: string) {
+  const cached = churchProfileCache.get(churchId);
+  if (cached !== undefined) return cached;
   const fields = await twiggaGetDocument(profilePath(churchId), PROFILE_ID);
-  if (!fields || fields.deletedAt) return null;
-  if (String(fields.id) !== churchId && String(fields.churchId) !== churchId) {
+  if (!fields || fields.deletedAt) {
+    churchProfileCache.set(churchId, null);
     return null;
   }
-  return churchRowFromDoc({ ...fields, id: churchId });
+  if (String(fields.id) !== churchId && String(fields.churchId) !== churchId) {
+    churchProfileCache.set(churchId, null);
+    return null;
+  }
+  const row = churchRowFromDoc({ ...fields, id: churchId });
+  churchProfileCache.set(churchId, row);
+  return row;
 }
 
 export async function isSlugTakenTwigga(
@@ -121,6 +138,7 @@ export async function updateChurchTwigga(ctx: Ctx, body: UpdateChurchBody) {
     deletedAt: null,
   };
   const previousSlug = asString(current?.slug);
+  churchProfileCache.delete(ctx.churchId);
   await twiggaSetDocument(profilePath(ctx.churchId), PROFILE_ID, next);
   await twiggaSetDocument(CHURCH_INDEX, ctx.churchId, {
     id: ctx.churchId,
@@ -155,19 +173,30 @@ export async function updateChurchTwigga(ctx: Ctx, body: UpdateChurchBody) {
 }
 
 export async function getChurchSettingsTwigga(ctx: Ctx) {
+  const cached = churchSettingsCache.get(ctx.churchId);
+  if (cached !== undefined) return cached;
   const fields = await twiggaGetDocument(
     settingsPath(ctx.churchId),
     SETTINGS_ID,
   );
-  if (!fields || fields.deletedAt) return null;
-  if (String(fields.churchId) !== ctx.churchId) return null;
-  return settingsRowFromDoc(fields);
+  if (!fields || fields.deletedAt) {
+    churchSettingsCache.set(ctx.churchId, null);
+    return null;
+  }
+  if (String(fields.churchId) !== ctx.churchId) {
+    churchSettingsCache.set(ctx.churchId, null);
+    return null;
+  }
+  const row = settingsRowFromDoc(fields);
+  churchSettingsCache.set(ctx.churchId, row);
+  return row;
 }
 
 export async function upsertChurchSettingsTwigga(
   ctx: Ctx,
   nextSettings: Record<string, unknown>,
 ) {
+  churchSettingsCache.delete(ctx.churchId);
   const existing = await getChurchSettingsTwigga(ctx);
   const now = new Date().toISOString();
   const id = existing?.id ?? newId();
@@ -181,5 +210,6 @@ export async function upsertChurchSettingsTwigga(
     updatedBy: ctx.actor.userAccountId,
     deletedAt: null,
   });
+  churchSettingsCache.delete(ctx.churchId);
   return id;
 }

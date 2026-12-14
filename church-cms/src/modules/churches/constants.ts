@@ -16,9 +16,10 @@ export const CHURCH_LOGO_MEDIA_SETTING = 'logoMediaId';
 /** Authorised content URL for a church-scoped media asset. */
 export function churchLogoContentUrl(
   mediaId: string | null | undefined,
+  size: 'thumb' | 'card' | 'full' = 'thumb',
 ): string | null {
   if (!mediaId || typeof mediaId !== 'string') return null;
-  return `/api/v1/media/${mediaId}/content`;
+  return `/api/v1/media/${mediaId}/content?size=${size}`;
 }
 
 /** Alias for cover / any church media content URL. */

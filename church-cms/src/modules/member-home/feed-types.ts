@@ -35,7 +35,8 @@ export interface MemberPostAuthor {
 export interface MemberPostMediaVariants {
   thumb: string;
   card: string;
-  full: string;
+  /** Omitted on list DTOs; present on detail / viewer. */
+  full?: string;
 }
 
 export interface MemberPostMedia {

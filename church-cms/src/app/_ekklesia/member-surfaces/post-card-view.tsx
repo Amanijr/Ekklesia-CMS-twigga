@@ -82,6 +82,7 @@ export function PostCardView({
   onOpenComments,
   onShare,
   onOpenPost,
+  priority = false,
 }: {
   item: SurfacePost;
   interactive?: boolean;
@@ -98,6 +99,8 @@ export function PostCardView({
   onOpenComments?: () => void;
   /** When set, media tap opens the feed viewer instead of navigating away. */
   onOpenPost?: () => void;
+  /** First above-the-fold card should fetch eagerly. */
+  priority?: boolean;
 }): React.ReactElement {
   const t = useTranslations('Home');
   const router = useRouter();
@@ -166,7 +169,15 @@ export function PostCardView({
     coverMedia?.url ||
     null;
   const coverSrcSet = coverMedia?.variants
-    ? `${coverMedia.variants.thumb} 320w, ${coverMedia.variants.card} 720w, ${coverMedia.variants.full} 1440w`
+    ? [
+        `${coverMedia.variants.thumb} 320w`,
+        `${coverMedia.variants.card} 720w`,
+        coverMedia.variants.full
+          ? `${coverMedia.variants.full} 1440w`
+          : null,
+      ]
+        .filter(Boolean)
+        .join(', ')
     : undefined;
   // Use stored aspect; if unknown, show the full image (no forced crop box).
   const aspectClass =
@@ -234,7 +245,8 @@ export function PostCardView({
         srcSet={coverSrcSet}
         sizes="(max-width: 640px) 100vw, 720px"
         alt={coverMedia?.altText ?? ''}
-        loading="lazy"
+        loading={priority ? 'eager' : 'lazy'}
+        fetchPriority={priority ? 'high' : 'low'}
         decoding="async"
         draggable={false}
         className={

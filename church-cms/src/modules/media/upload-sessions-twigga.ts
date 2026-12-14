@@ -2,6 +2,7 @@ import type { Ctx } from '@/platform/auth';
 import { newId } from '@/platform/db/ids';
 import { churchCollection, assertTenantDoc } from '@/platform/db/tenant-docs';
 import {
+  mapWithConcurrency,
   twiggaGetDocument,
   twiggaQueryDocuments,
   twiggaSetDocument,
@@ -180,12 +181,14 @@ export async function listExpiredSessionIdsTwigga(
   ids: string[],
 ): Promise<string[]> {
   if (ids.length === 0) return [];
+  const rows = await mapWithConcurrency(ids, (id) =>
+    getUploadSessionTwigga(ctx, id),
+  );
   const found: string[] = [];
-  for (const id of ids) {
-    const row = await getUploadSessionTwigga(ctx, id);
+  for (const row of rows) {
     if (!row) continue;
     if (['expired', 'failed', 'completed'].includes(row.status)) {
-      found.push(id);
+      found.push(row.id);
     }
   }
   return found;

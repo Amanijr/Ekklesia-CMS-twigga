@@ -3,7 +3,6 @@ import { getDb } from '@/platform/db/client';
 import { notFound } from '@/platform/errors';
 import {
   churchLogoContentUrl,
-  churchMediaContentUrl,
   readCoverMediaId,
   readLogoMediaId,
 } from '@/modules/churches/constants';
@@ -13,7 +12,7 @@ import { listEvents } from '@/modules/events';
 import { getMyMembership } from '@/modules/membership';
 import { countMyUnreadAnnouncements } from '@/modules/messaging';
 import { getMyProfile, listMyAffiliations } from '@/modules/people';
-import { listMemberFeed } from './feed';
+import type { MemberFeedItem } from './feed-types';
 import {
   selectNextService,
   type NextServiceCandidate,
@@ -32,7 +31,7 @@ function firstName(displayName: string): string {
 }
 
 function photoUrl(mediaId: string | null | undefined): string | null {
-  return mediaId ? `/api/v1/media/${mediaId}/content` : null;
+  return mediaId ? `/api/v1/media/${mediaId}/content?size=thumb` : null;
 }
 
 function formatChurchAddress(location: {
@@ -81,10 +80,11 @@ export async function getMemberHomeDashboard(ctx: Ctx) {
         timezone: churchRow.timezone,
         defaultLocale: churchRow.defaultLocale,
         logoMediaId,
-        logoUrl: churchLogoContentUrl(logoMediaId),
+        logoUrl: churchLogoContentUrl(logoMediaId, 'thumb'),
         coverMediaId,
         coverUrl:
-          churchMediaContentUrl(coverMediaId) ?? '/brand/imagery/hero-church.jpg',
+          churchLogoContentUrl(coverMediaId, 'card') ??
+          '/brand/imagery/hero-church.jpg',
         hasCustomCover: Boolean(coverMediaId),
         description: config.identity.description,
         motto: config.identity.motto,
@@ -98,13 +98,12 @@ export async function getMemberHomeDashboard(ctx: Ctx) {
       }
     : null;
 
-  const [profileResult, membershipResult, affiliationsResult, eventsResult, feedResult, unreadResult] =
+  const [profileResult, membershipResult, affiliationsResult, eventsResult, unreadResult] =
     await Promise.allSettled([
       getMyProfile(ctx),
       getMyMembership(ctx),
       listMyAffiliations(ctx),
-      listEvents(ctx, { from: todayIso(), limit: 30 }),
-      listMemberFeed(ctx, { limit: 4 }),
+      listEvents(ctx, { from: todayIso(), limit: 5 }),
       countMyUnreadAnnouncements(ctx),
     ]);
 
@@ -199,28 +198,19 @@ export async function getMemberHomeDashboard(ctx: Ctx) {
     nextService = null;
   }
 
-  let feed: Awaited<ReturnType<typeof listMemberFeed>> = {
+  /** Feed arrives on the next request (`GET /member/feed`) — keep Home under ~1s. */
+  const feed: { items: MemberFeedItem[]; nextCursor: string | null } = {
     items: [],
     nextCursor: null,
   };
-  try {
-    // Short first page — Home lazy-loads the rest via /api/v1/member/feed.
-    if (feedResult.status !== 'fulfilled') throw feedResult.reason;
-    feed = feedResult.value;
-  } catch {
-    feed = { items: [], nextCursor: null };
-  }
 
   /** @deprecated Prefer `feed` — kept for older clients during Phase 5. */
-  const announcements = feed.items
-    .filter((i) => i.source === 'announcement')
-    .slice(0, 5)
-    .map((i) => ({
-      id: i.sourceId,
-      title: i.title,
-      body: i.bodyPreview ?? '',
-      publishedAt: i.publishedAt,
-    }));
+  const announcements: Array<{
+    id: string;
+    title: string;
+    body: string;
+    publishedAt: string;
+  }> = [];
 
   let unreadNotificationCount = 0;
   try {

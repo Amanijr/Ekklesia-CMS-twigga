@@ -5,6 +5,7 @@ export {
   getMediaMeta,
   retireMediaAsset,
 } from './service';
+export { assertImageVariantsReady } from './variants-ready';
 export type { MediaVariantSize } from './service';
 export { parseRangeHeader } from './range';
 export { processImageBuffer } from './image-pipeline';

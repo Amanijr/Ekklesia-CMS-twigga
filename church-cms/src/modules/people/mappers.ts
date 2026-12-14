@@ -40,6 +40,9 @@ export function toPersonResponse(
     preferredLocale: person.preferredLocale,
     directoryOptIn: person.directoryOptIn,
     photoMediaId: person.photoMediaId ?? null,
+    photoUrl: person.photoMediaId
+      ? `/api/v1/media/${person.photoMediaId}/content?size=thumb`
+      : null,
     contacts: contacts.map((c) => ({
       id: c.id,
       channel: c.channel as 'phone' | 'email',

@@ -83,6 +83,7 @@ describe('unified post mappers', () => {
       (m) => m.mediaAssetId === '01900000-0000-7000-8000-0000000000dd',
     );
     assert.ok(image?.variants?.card);
+    assert.equal(image?.variants?.full, undefined);
     assert.equal(image?.altText, 'Sunday cover');
     assert.equal(image?.focal?.y, 0.4);
   });
@@ -118,9 +119,14 @@ describe('unified post mappers', () => {
     });
     assert.equal(
       post.coverUrl,
-      '/api/v1/media/01900000-0000-7000-8000-0000000000ff/content',
+      '/api/v1/media/01900000-0000-7000-8000-0000000000ff/content?size=card',
     );
-    assert.equal(post.media[0]?.variants ?? null, null);
+    assert.equal(
+      post.media[0]?.url,
+      '/api/v1/media/01900000-0000-7000-8000-0000000000ff/content?size=card',
+    );
+    assert.ok(post.media[0]?.variants?.card);
+    assert.equal(post.media[0]?.variants?.full, undefined);
   });
 
   it('maps member posts with person author and hidden counts', () => {

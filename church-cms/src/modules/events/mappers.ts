@@ -66,7 +66,7 @@ export function toEventResponse(
     status: row.status,
     posterMediaId: row.posterMediaId ?? null,
     posterUrl: row.posterMediaId
-      ? `/api/v1/media/${row.posterMediaId}/content`
+      ? `/api/v1/media/${row.posterMediaId}/content?size=card`
       : null,
   };
 }

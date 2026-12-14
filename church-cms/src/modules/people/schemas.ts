@@ -123,6 +123,7 @@ export const personResponseSchema = z.object({
   preferredLocale: z.string(),
   directoryOptIn: z.boolean(),
   photoMediaId: z.guid().nullable().optional(),
+  photoUrl: z.string().nullable().optional(),
   contacts: z.array(
     z.object({
       id: z.guid(),

@@ -1,0 +1,1 @@
+export { getAdminHomeDashboard } from './service';

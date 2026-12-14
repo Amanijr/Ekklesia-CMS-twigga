@@ -41,10 +41,12 @@ function reactionBase(item: MemberFeedItem): string {
 export function PostCard({
   item,
   onOpenPost,
+  priority = false,
 }: {
   item: MemberFeedItem;
   /** Opens the Instagram-style feed viewer for this post. */
   onOpenPost?: () => void;
+  priority?: boolean;
 }): React.ReactElement {
   const t = useTranslations('Home');
   const { push } = useToast();
@@ -154,6 +156,7 @@ export function PostCard({
         onOpenComments={() => setCommentsOpen(true)}
         onShare={() => setShareOpen(true)}
         onOpenPost={onOpenPost}
+        priority={priority}
       />
       {policy?.commentsEnabled &&
       (item.source === 'pastoral' || item.source === 'member_post') ? (

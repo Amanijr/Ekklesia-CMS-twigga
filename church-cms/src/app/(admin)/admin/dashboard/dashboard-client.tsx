@@ -20,16 +20,9 @@ import { Icon } from '@/app/_ekklesia/icons';
 import type {
   ApprovalRequest,
   EventRow,
-  ListEnvelope,
-  ListMeta,
-  Membership,
-  OrganisationalUnit,
-  Offering,
-  Person,
 } from '../../_lib/api-types';
 import { demographicFromDay } from '../../_lib/attendance-demography';
 import { formatCount, formatDate, formatDateTime, formatMoney, titleCase } from '../../_lib/format';
-import { asList } from '../../_lib/list';
 import { WelcomeHero } from '../../_components/welcome-hero';
 
 interface DashboardCounts {
@@ -71,82 +64,23 @@ export function DashboardClient(): React.ReactElement {
   const refresh = useCallback(async (): Promise<void> => {
     setLoading(true);
     setError(null);
-
-    const results = await Promise.allSettled([
-      apiFetch<ListEnvelope<Person> & { meta?: ListMeta }>('/api/v1/people?limit=1'),
-      apiFetch<ListEnvelope<Membership> & { meta?: ListMeta }>(
-        '/api/v1/memberships?status=active&limit=100',
-      ),
-      apiFetch<OrganisationalUnit[] | { data: OrganisationalUnit[] }>(
-        '/api/v1/organisational-units',
-      ),
-      apiFetch<ApprovalRequest[] | { data: ApprovalRequest[] }>(
-        '/api/v1/approval-requests?status=pending',
-      ),
-      apiFetch<EventRow[] | { data: EventRow[] }>(
-        `/api/v1/events?from=${isoToday()}&limit=5`,
-      ),
-      apiFetch<Offering[] | { data: Offering[] }>('/api/v1/offerings?limit=30'),
-    ]);
-
-    const [
-      peopleRes,
-      membersRes,
-      ministriesRes,
-      approvalsRes,
-      eventsRes,
-      offeringsRes,
-    ] = results;
-
-    const nextCounts: DashboardCounts = { ...EMPTY_COUNTS };
-
-    if (peopleRes.status === 'fulfilled') {
-      nextCounts.people = countFromEnvelope(peopleRes.value);
-    }
-    if (membersRes.status === 'fulfilled') {
-      nextCounts.members = countFromEnvelope(membersRes.value);
-      const meta = (membersRes.value as { meta?: ListMeta }).meta;
-      nextCounts.membersMore = Boolean(meta?.hasMore);
-    }
-    if (ministriesRes.status === 'fulfilled') {
-      nextCounts.ministries = asList(ministriesRes.value).length;
-    }
-    if (approvalsRes.status === 'fulfilled') {
-      const list = asList(approvalsRes.value);
-      nextCounts.pendingApprovals = list.length;
-      setApprovals(list.slice(0, 5));
-    } else {
-      setApprovals([]);
-    }
-    if (offeringsRes.status === 'fulfilled') {
-      const offerings = asList(offeringsRes.value);
-      if (offerings.length > 0) {
-        nextCounts.offeringsCurrency = offerings[0]?.currency ?? 'TZS';
-        nextCounts.offeringsTotalMinor = offerings.reduce(
-          (sum, o) => sum + (o.amountMinor ?? 0),
-          0,
-        );
-      } else {
-        nextCounts.offeringsTotalMinor = 0;
-      }
-    }
-    if (eventsRes.status === 'fulfilled') {
-      const events = asList(eventsRes.value);
-      setUpcoming(events.slice(0, 5));
-      nextCounts.upcomingEvents = events.length;
-    } else {
+    try {
+      const home = await apiFetch<{
+        counts: DashboardCounts & { peopleMore?: boolean };
+        upcoming: EventRow[];
+        approvals: ApprovalRequest[];
+      }>('/api/v1/admin/home');
+      setCounts({
+        ...EMPTY_COUNTS,
+        ...home.counts,
+        membersMore: Boolean(home.counts.membersMore),
+      });
+      setUpcoming(home.upcoming ?? []);
+      setApprovals(home.approvals ?? []);
+    } catch (reason) {
       setUpcoming([]);
-      nextCounts.upcomingEvents = null;
-    }
-
-    setCounts(nextCounts);
-
-    const anySucceeded = results.some((r) => r.status === 'fulfilled');
-    if (!anySucceeded) {
-      const first = results.find((r) => r.status === 'rejected') as
-        | PromiseRejectedResult
-        | undefined;
-      const reason = first?.reason;
+      setApprovals([]);
+      setCounts(EMPTY_COUNTS);
       setError(
         reason instanceof ApiError
           ? reason.message
@@ -598,16 +532,6 @@ function AttendanceTrend(): React.ReactElement {
       </figcaption>
     </figure>
   );
-}
-
-function countFromEnvelope<T>(
-  envelope: (ListEnvelope<T> & { meta?: ListMeta }) | T[],
-): number {
-  return asList(envelope).length;
-}
-
-function isoToday(): string {
-  return new Date().toISOString().slice(0, 10);
 }
 
 function statusToneForEvent(status: string): 'neutral' | 'info' | 'warning' | 'success' {
