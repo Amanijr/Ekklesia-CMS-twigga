@@ -62,13 +62,14 @@ export async function getAdminHomeDashboard(ctx: Ctx) {
   const offerings =
     offeringsRes.status === 'fulfilled' ? offeringsRes.value.data : [];
 
-  const firstOffering = offerings[0] as
-    | { currency?: string; amountMinor?: number }
-    | undefined;
-  const offeringsTotalMinor = offerings.reduce((sum, row) => {
-    const o = row as { amountMinor?: number };
-    return sum + (o.amountMinor ?? 0);
-  }, 0);
+  const offeringRows: Array<{ currency?: string; amountMinor?: number }> =
+    offerings;
+  const firstOffering = offeringRows[0];
+  const offeringsTotalMinor = offeringRows.reduce(
+    (sum: number, row: { amountMinor?: number }) =>
+      sum + (row.amountMinor ?? 0),
+    0,
+  );
 
   return {
     counts: {
