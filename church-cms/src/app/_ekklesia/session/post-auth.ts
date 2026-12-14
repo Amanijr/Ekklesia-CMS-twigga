@@ -147,7 +147,13 @@ export async function resolvePostAuthPath(
 
     if (plane === 'church_admin') {
       if (churchAdmin) {
-        if (safe?.startsWith('/admin')) return safe;
+        if (
+          safe?.startsWith('/admin') ||
+          safe?.startsWith('/preview/') ||
+          safe?.startsWith('/p/')
+        ) {
+          return safe;
+        }
         return '/admin/dashboard';
       }
       return '/access-denied';

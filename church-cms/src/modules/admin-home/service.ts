@@ -1,6 +1,5 @@
 import type { Ctx } from '@/platform/auth';
 import { notFound } from '@/platform/errors';
-import { ensureChurchQueryIndexes } from '@/platform/twigga/indexes';
 import { listEvents } from '@/modules/events';
 import { listOfferings } from '@/modules/finance';
 import { listApprovalRequests } from '@/modules/governance';
@@ -21,7 +20,6 @@ function todayIso(now = new Date()): string {
  */
 export async function getAdminHomeDashboard(ctx: Ctx) {
   if (!ctx.churchId) throw notFound();
-  void ensureChurchQueryIndexes(ctx.churchId);
 
   const results = await Promise.allSettled([
     listPeople(ctx, { limit: 1 }),

@@ -1,11 +1,7 @@
 import type { Ctx } from '@/platform/auth';
-import { ensureChurchQueryIndexes } from '@/platform/twigga/indexes';
 import { getDb } from '@/platform/db/client';
 import { notFound } from '@/platform/errors';
-import {
-  listPublishedPastoralDocsVisibleToMember,
-  promoteDueScheduledPastoral,
-} from '@/modules/pastoral/repository';
+import { listPublishedPastoralDocsVisibleToMember } from '@/modules/pastoral/repository';
 import {
   audienceRowsFromDoc,
   contentRowFromDoc,
@@ -216,7 +212,6 @@ export async function assembleMemberFeedCandidates(
   if (!personId) return [];
 
   const db = getDb();
-  void ensureChurchQueryIndexes(ctx.churchId);
 
   const candidates: MemberFeedItem[] = [];
   const [pastoralDocs, listedAnnouncements, memberPostBundle] =
@@ -424,23 +419,6 @@ export async function listMemberFeed(
     MAX_LIMIT,
   );
   const cursor = decodeCursor(query.cursor);
-  const db = getDb();
-  void ensureChurchQueryIndexes(ctx.churchId);
-
-  const promoteP = promoteDueScheduledPastoral(db, ctx).then((promoted) => {
-    if (promoted.length === 0) return;
-    void import('@/modules/pastoral/notices').then(({ recordPublicationNotice }) => {
-      for (const row of promoted) {
-        void recordPublicationNotice(ctx, row).catch(() => undefined);
-      }
-    });
-    void import('./feed-cards').then(({ syncMemberFeedCard }) => {
-      for (const row of promoted) {
-        void syncMemberFeedCard(ctx, 'pastoral', row.id).catch(() => undefined);
-      }
-    });
-  });
-  void promoteP.catch(() => undefined);
 
   const { listMemberFeedCards, upsertMemberFeedCard } = await import(
     './feed-cards'

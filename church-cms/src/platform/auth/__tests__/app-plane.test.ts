@@ -33,6 +33,11 @@ describe('planeAllowsPagePath', () => {
     assert.equal(planeAllowsPagePath('member', '/admin/dashboard'), false);
     assert.equal(planeAllowsPagePath('member', '/platform'), false);
     assert.equal(planeAllowsPagePath('church_admin', '/admin/people'), true);
+    assert.equal(
+      planeAllowsPagePath('church_admin', '/preview/abcTokenValue'),
+      true,
+    );
+    assert.equal(planeAllowsPagePath('church_admin', '/p/content-id'), true);
     assert.equal(planeAllowsPagePath('church_admin', '/home'), false);
     assert.equal(planeAllowsPagePath('platform', '/platform/analytics'), true);
     assert.equal(planeAllowsPagePath('platform', '/admin/dashboard'), false);

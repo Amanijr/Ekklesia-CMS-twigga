@@ -2,11 +2,14 @@
 
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
-import { useCallback, useState } from 'react';
+import { useCallback, useLayoutEffect, useState } from 'react';
 import {
   apiFetch,
   ApiError,
   useLoadEffect,
+  readSnapshot,
+  writeSnapshot,
+  SNAPSHOT_KEYS,
 } from '@/app/_ekklesia/session';
 import {
   buttonClassName,
@@ -61,15 +64,29 @@ export function DashboardClient(): React.ReactElement {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  type AdminHomePayload = {
+    counts: DashboardCounts & { peopleMore?: boolean };
+    upcoming: EventRow[];
+    approvals: ApprovalRequest[];
+  };
+
+  useLayoutEffect(() => {
+    const snap = readSnapshot<AdminHomePayload>(SNAPSHOT_KEYS.adminHome);
+    if (!snap) return;
+    setCounts({
+      ...EMPTY_COUNTS,
+      ...snap.counts,
+      membersMore: Boolean(snap.counts.membersMore),
+    });
+    setUpcoming(snap.upcoming ?? []);
+    setApprovals(snap.approvals ?? []);
+    setLoading(false);
+  }, []);
+
   const refresh = useCallback(async (): Promise<void> => {
-    setLoading(true);
     setError(null);
     try {
-      const home = await apiFetch<{
-        counts: DashboardCounts & { peopleMore?: boolean };
-        upcoming: EventRow[];
-        approvals: ApprovalRequest[];
-      }>('/api/v1/admin/home');
+      const home = await apiFetch<AdminHomePayload>('/api/v1/admin/home');
       setCounts({
         ...EMPTY_COUNTS,
         ...home.counts,
@@ -77,10 +94,8 @@ export function DashboardClient(): React.ReactElement {
       });
       setUpcoming(home.upcoming ?? []);
       setApprovals(home.approvals ?? []);
+      writeSnapshot(SNAPSHOT_KEYS.adminHome, home);
     } catch (reason) {
-      setUpcoming([]);
-      setApprovals([]);
-      setCounts(EMPTY_COUNTS);
       setError(
         reason instanceof ApiError
           ? reason.message

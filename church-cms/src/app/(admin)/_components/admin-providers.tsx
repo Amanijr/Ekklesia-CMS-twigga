@@ -1,12 +1,15 @@
 'use client';
 
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   apiFetch,
   ApiError,
   hasAdminShellAccess,
   SessionProvider,
+  readSnapshot,
+  writeSnapshot,
+  SNAPSHOT_KEYS,
   type Session,
 } from '@/app/_ekklesia/session';
 import { AdminShell } from '@/app/_ekklesia/shell';
@@ -58,13 +61,22 @@ export function AdminProviders({ children }: AdminProvidersProps): React.ReactEl
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<ApiError | Error | null>(null);
 
+  useLayoutEffect(() => {
+    const snap = readSnapshot<Session>(SNAPSHOT_KEYS.adminSession);
+    if (!snap) return;
+    setSession(snap);
+    setLoading(false);
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
     const load = async (): Promise<void> => {
       try {
         const me = await apiFetch<AuthMeResponse>('/api/v1/auth/me');
         if (cancelled) return;
-        setSession(toUiSession(me));
+        const next = toUiSession(me);
+        setSession(next);
+        writeSnapshot(SNAPSHOT_KEYS.adminSession, next);
         setError(null);
         // Align cookie with profile locale after paint — hard reload if it
         // changed so SSR and client catalogs never diverge mid-hydrate.

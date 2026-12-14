@@ -3,11 +3,23 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import {
   ApiError,
   apiFetch,
   SessionProvider,
+  readSnapshot,
+  writeSnapshot,
+  clearSnapshot,
+  SNAPSHOT_KEYS,
   type Session,
   type SessionChurch,
   type SessionUser,
@@ -153,6 +165,12 @@ export function MemberShellMount({ children }: MemberShellMountProps): React.Rea
   const pathname = usePathname() ?? '/home';
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
+  useLayoutEffect(() => {
+    const snap = readSnapshot<Session>(SNAPSHOT_KEYS.memberSession);
+    if (!snap) return;
+    setSession(snap);
+    setLoading(false);
+  }, []);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [redirecting, setRedirecting] = useState(false);
@@ -255,7 +273,9 @@ export function MemberShellMount({ children }: MemberShellMountProps): React.Rea
           window.location.replace(`/access-denied?reason=${reason}`);
           return;
         }
-        setSession(toSession(me, tShell('you'), tShell('yourChurch')));
+        const next = toSession(me, tShell('you'), tShell('yourChurch'));
+        setSession(next);
+        writeSnapshot(SNAPSHOT_KEYS.memberSession, next);
         // Profile locale is source of truth when signed in.
         const localeChanged = await syncLocaleCookie(me.locale);
         if (!alive) return;
@@ -309,6 +329,9 @@ export function MemberShellMount({ children }: MemberShellMountProps): React.Rea
     } catch {
       // Best-effort: still redirect even if logout API fails.
     }
+    clearSnapshot(SNAPSHOT_KEYS.memberSession);
+    clearSnapshot(SNAPSHOT_KEYS.memberHome);
+    clearSnapshot(SNAPSHOT_KEYS.memberFeed);
     router.push('/sign-in');
   }, [router]);
 

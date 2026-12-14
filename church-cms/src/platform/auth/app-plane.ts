@@ -99,6 +99,16 @@ export function isChurchAdminPath(pathname: string): boolean {
   return pathname === '/admin' || pathname.startsWith('/admin/');
 }
 
+/** 24h staff phone preview (`/preview/{token}`). Copied from admin origin. */
+export function isStaffPreviewPath(pathname: string): boolean {
+  return pathname === '/preview' || pathname.startsWith('/preview/');
+}
+
+/** Audience-gated pastoral share permalink. */
+export function isSharePermalinkPath(pathname: string): boolean {
+  return pathname === '/p' || pathname.startsWith('/p/');
+}
+
 export function isPlatformApiPath(pathname: string): boolean {
   return pathname.startsWith('/api/v1/platform');
 }
@@ -120,7 +130,12 @@ export function planeAllowsPagePath(plane: AppPlane, pathname: string): boolean 
     return isPlatformPath(pathname) || pathname === '/';
   }
   if (plane === 'church_admin') {
-    return isChurchAdminPath(pathname) || pathname === '/';
+    return (
+      isChurchAdminPath(pathname) ||
+      isStaffPreviewPath(pathname) ||
+      isSharePermalinkPath(pathname) ||
+      pathname === '/'
+    );
   }
   return !isPlatformPath(pathname) && !isChurchAdminPath(pathname);
 }

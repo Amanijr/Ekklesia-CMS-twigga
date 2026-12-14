@@ -11,6 +11,12 @@ export { SessionProvider, useSessionContext } from './session-context';
 export type { SessionProviderProps } from './session-context';
 
 export { useSession } from './use-session';
+export {
+  readSnapshot,
+  writeSnapshot,
+  clearSnapshot,
+  SNAPSHOT_KEYS,
+} from './local-snapshot';
 export { useLoadEffect } from './use-load-effect';
 
 export {

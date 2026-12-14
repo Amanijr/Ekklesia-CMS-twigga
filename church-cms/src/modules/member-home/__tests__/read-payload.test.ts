@@ -14,6 +14,12 @@ describe('member home read payload', () => {
     assert.match(home, /limit: 5/);
   });
 
+  it('feed GET does not register indexes or promote scheduled posts', () => {
+    const feed = fs.readFileSync(path.join(moduleRoot, 'feed.ts'), 'utf8');
+    assert.doesNotMatch(feed, /ensureChurchQueryIndexes/);
+    assert.doesNotMatch(feed, /promoteDueScheduledPastoral/);
+  });
+
   it('sized media GET does not fall back to the original', () => {
     const media = fs.readFileSync(
       path.join(moduleRoot, '../media/service.ts'),

@@ -5,11 +5,19 @@ import { useTranslations } from 'next-intl';
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from 'react';
-import { ApiError, apiFetch, useSession } from '@/app/_ekklesia/session';
+import {
+  ApiError,
+  apiFetch,
+  useSession,
+  readSnapshot,
+  writeSnapshot,
+  SNAPSHOT_KEYS,
+} from '@/app/_ekklesia/session';
 import {
   Avatar,
   Button,
@@ -53,33 +61,50 @@ export function HomeClient(): React.ReactElement {
   }>({ items: [], nextCursor: null });
   const [feedLoading, setFeedLoading] = useState(true);
 
+  useLayoutEffect(() => {
+    const home = readSnapshot<MemberHomeDashboard>(SNAPSHOT_KEYS.memberHome);
+    const feed = readSnapshot<{
+      items: MemberFeedItem[];
+      nextCursor: string | null;
+    }>(SNAPSHOT_KEYS.memberFeed);
+    if (home) {
+      setData(home);
+      setLoading(false);
+    }
+    if (feed?.items?.length) {
+      setFeedPage(feed);
+      setFeedLoading(false);
+    }
+  }, []);
+
   const load = useCallback(async () => {
-    setLoading(true);
     setError(null);
     try {
       const res = await apiFetch<MemberHomeDashboard>('/api/v1/member/home');
       setData(res);
+      writeSnapshot(SNAPSHOT_KEYS.memberHome, res);
     } catch (e) {
-      setData(null);
       setError(e instanceof ApiError ? e.message : t('somethingWrong'));
+      setData((prev) => prev);
     } finally {
       setLoading(false);
     }
   }, [t]);
 
   const loadFeed = useCallback(async () => {
-    setFeedLoading(true);
     try {
       const page = await apiFetch<{
         items: MemberFeedItem[];
         nextCursor: string | null;
       }>(`/api/v1/member/feed?limit=${FEED_PAGE_SIZE}`);
-      setFeedPage({
+      const next = {
         items: page.items ?? [],
         nextCursor: page.nextCursor ?? null,
-      });
+      };
+      setFeedPage(next);
+      writeSnapshot(SNAPSHOT_KEYS.memberFeed, next);
     } catch {
-      setFeedPage({ items: [], nextCursor: null });
+      setFeedPage((prev) => prev);
     } finally {
       setFeedLoading(false);
     }
